@@ -2,7 +2,9 @@
 
 **Lecteur gratuit de Data Matrix, QR codes et codes-barres, toutes marques, avec webcam ou fichier image.**
 
-ScanCam 1.5.1 fonctionne dans un fichier HTML autonome et en **application Android**. Le moteur de lecture est inclus : aucune installation, aucun abonnement, aucun compte et aucun serveur local ne sont nécessaires pour utiliser le fichier téléchargé. Le traitement des images reste sur l’appareil.
+ScanCam 1.6.0 fonctionne dans un fichier HTML autonome et en **application Android**. Le moteur de lecture est inclus : aucune installation, aucun abonnement, aucun compte et aucun serveur local ne sont nécessaires pour utiliser le fichier téléchargé. Le traitement des images reste sur l’appareil.
+
+La version **1.6.0** remplace l’historique par des **listes** et garde le résultat sur l’écran de lecture. Le dernier code lu s’affiche dans une carte sous l’aperçu, avec **Copier**, **Ouvrir le lien** et **Annuler** ; un appui sur la carte ouvre ses détails. Chaque lecture va dans la **liste active**, choisie depuis la pastille de l’aperçu : la liste par défaut (« Liste 1 »), que l’on peut renommer, ou une nouvelle liste créée au lieu de purger l’ancienne. Un code déjà présent dans la liste n’y est pas dupliqué : son compteur augmente et il remonte en tête. L’écran **Listes** crée, renomme, vide, supprime, exporte et importe des listes, et déplace ou copie des codes de l’une à l’autre. Le **journal** garde les 1 000 dernières lectures, toutes listes confondues, même effacées d’une liste. La navigation passe à trois écrans : **Scanner**, **Listes** et **Réglages**. L’historique d’une version précédente devient « Liste 1 » à la première ouverture. L’APK Android 1.6.0 suivra la validation de cette version web.
 
 La version **1.5.1** rend la visée plus fluide : le décodage tourne dans un **fil séparé** (Web Worker) et les images de la caméra lui sont transmises sans copie, si bien que l’interface ne se fige plus pendant une analyse ; les animations du viseur ne sollicitent plus que le compositeur et le flou derrière les barres disparaît. Les résultats de lecture sont inchangés ; un navigateur qui refuse les workers garde l’ancien fonctionnement. Dans l’application Android, **Enregistrer** place le CSV sur le téléphone (« Enregistrer sous » d’Android) et **Partager** l’envoie. L’APK publié devient l’application finale **ScanCam** (`fr.estrasse.scancam`) : non débogable, signée avec la clé du projet (rangée dans le dépôt privé) et lancée dans un émulateur avant chaque publication. Elle remplace les compilations de test, qui restent une autre application : voir [la migration](docs/ANDROID.md#depuis-une-ancienne-compilation-de-test).
 
@@ -46,29 +48,33 @@ La page hébergée nécessite une connexion Internet pour être chargée ; son a
 
 Le fichier doit être téléchargé et ouvert dans le navigateur. Un aperçu de fichier dans GitHub, une messagerie ou une autre application peut empêcher l’accès à la caméra.
 
-La distribution `ScanCam-1.5.1-PROD.zip` contient la version prête à utiliser, sous forme de fichier HTML à ouvrir dans le navigateur. Le pack `ScanCam-1.5.1-DEV.zip` contient les sources, y compris celles de l’application Android, et les fichiers nécessaires à la reconstruction. Après une compilation depuis les sources, le résultat se trouve dans `dist/ScanCam.html`. Les fichiers générés sont distribués dans les Releases et ne sont pas suivis dans Git.
+La distribution `ScanCam-1.6.0-PROD.zip` contient la version prête à utiliser, sous forme de fichier HTML à ouvrir dans le navigateur. Le pack `ScanCam-1.6.0-DEV.zip` contient les sources, y compris celles de l’application Android, et les fichiers nécessaires à la reconstruction. Après une compilation depuis les sources, le résultat se trouve dans `dist/ScanCam.html`. Les fichiers générés sont distribués dans les Releases et ne sont pas suivis dans Git.
 
 Trois images de démonstration entièrement fictives sont fournies dans `examples/` : un Data Matrix avec une paire d’identifiants fictifs, un QR contenant du texte et `data-matrix-pale.png`, un petit Data Matrix peu contrasté sur fond texturé.
 
 ### Application Android
 
-1. Sur le téléphone, télécharger `ScanCam-x.y.z.apk` dans les [Releases du projet](https://github.com/M4D135/ScanCam/releases) (préversion **android-preview** ou release d’une version). C’est l’application **ScanCam** (`fr.estrasse.scancam`) ; chaque version s’installe par-dessus la précédente, historique et réglages conservés. Une ancienne compilation de test (« ScanCam test ») est une autre application : enregistrer son historique en CSV, puis la désinstaller.
+1. Sur le téléphone, télécharger `ScanCam-x.y.z.apk` dans les [Releases du projet](https://github.com/M4D135/ScanCam/releases) (préversion **android-preview** ou release d’une version). C’est l’application **ScanCam** (`fr.estrasse.scancam`) ; chaque version s’installe par-dessus la précédente, listes et réglages conservés. Une ancienne compilation de test (« ScanCam test ») est une autre application : enregistrer son historique en CSV, puis la désinstaller.
 2. Autoriser l’installation lorsque Android le demande, puis ouvrir **ScanCam**.
 3. Appuyer sur **Caméra** et accepter l’accès à la caméra. En mode **Manuel**, viser puis appuyer sur **Scanner** ou sur un **bouton Volume**.
 
-Android 8.0 ou supérieur et une version à jour d’Android System WebView sont nécessaires. L’application conserve son historique par défaut et ne demande que la caméra : pas d’accès Internet. Installation, signature, fonctionnement et limites : [`docs/ANDROID.md`](docs/ANDROID.md).
+Android 8.0 ou supérieur et une version à jour d’Android System WebView sont nécessaires. L’application mémorise ses listes et ne demande que la caméra : pas d’accès Internet. Installation, signature, fonctionnement et limites : [`docs/ANDROID.md`](docs/ANDROID.md).
 
 ## Navigation sur PC et mobile
 
-**Scanner** réunit l’aperçu, le choix **Manuel / Auto**, la lampe et les actions caméra/image. Lorsque la caméra est active en manuel, le bouton **Scanner** déclenche une lecture. Les paramètres de détection sont regroupés dans **Réglages → Lecture**.
+**Scanner** réunit l’aperçu, le choix **Manuel / Auto**, la lampe, les actions caméra/image et la **carte du dernier code lu**. Lorsque la caméra est active en manuel, le bouton **Scanner** déclenche une lecture. Les paramètres de détection sont regroupés dans **Réglages → Lecture**.
 
-L’application tient dans la fenêtre, **sans défilement global des pages**, sur PC comme sur mobile. Sur PC, l’aperçu et le résultat occupent des panneaux alignés. **Historique** regroupe recherche, pages, sélection, copie, export et suppression. **Réglages** propose les catégories **Lecture**, **Déclenchement**, **Caméra**, **Commandes**, **Son**, **Copie et historique** et **Interface**, ouvertes une à une. Les commandes matérielles de la caméra se parcourent également par pages si nécessaire.
+L’application tient dans la fenêtre, **sans défilement global des pages**, sur PC comme sur mobile. Sur PC, la colonne de droite montre la **liste active** : ses compteurs, ses dernières lectures et **Nouvelle liste**. **Listes** regroupe les listes, le contenu de chacune (recherche, pages, sélection, copie, export, déplacement et suppression) et le journal. **Réglages** propose les catégories **Lecture**, **Déclenchement**, **Caméra**, **Commandes**, **Son**, **Copie et listes** et **Interface**, ouvertes une à une. Les commandes matérielles de la caméra se parcourent également par pages si nécessaire.
 
-Sur mobile, la barre fixée en bas donne accès à quatre écrans : **Scanner**, **Résultat**, **Historique** et **Réglages**. Son fond englobe la zone de sécurité indiquée par le navigateur pour la barre d’accueil de l’appareil. La visée reste fixe sous les gestes du doigt. Dans **Résultat**, les vues **Contenu / Champs** séparent le texte brut des informations reconnues. Un texte long peut défiler à l’intérieur de son champ sans déplacer la page ; le zoom du navigateur reste possible.
+Sur mobile, la barre fixée en bas donne accès à trois écrans : **Scanner**, **Listes** et **Réglages**. Son fond englobe la zone de sécurité indiquée par le navigateur pour la barre d’accueil de l’appareil. La visée reste fixe sous les gestes du doigt. Téléphone en paysage, l’aperçu passe à gauche, la carte et les boutons à droite. Les fenêtres (détails d’un code, choix de liste, confirmations) s’ouvrent en bas de l’écran sur mobile et au centre sur PC ; le bouton Retour d’Android ou du navigateur les ferme avant de changer d’écran.
 
-Une lecture caméra affiche brièvement une coche verte, sans quitter le scanner ni déplacer son contenu. Les contours de détection ne restent pas sur la vidéo. L’onglet **Résultat** permet de consulter le dernier code et un indicateur signale un nouveau résultat sur mobile. Après un import d’images réussi, le résultat s’ouvre à la fin du lot uniquement si l’écran Scanner est toujours actif ; un autre écran consulté pendant l’import reste affiché.
+Une lecture caméra affiche brièvement une coche verte, sans quitter le scanner ni déplacer son contenu. Les contours de détection ne restent pas sur la vidéo. La carte sous l’aperçu indique le format, l’heure, la liste qui a reçu le code et, pour une relecture, le nombre de lectures (×2, ×3…). **Annuler** retire cette lecture de la liste et du journal. Un appui sur la carte ouvre les détails : vues **Contenu / Champs**, liste, nombre de lectures, première et dernière lecture, **Copier**, **Ouvrir le lien** et **Retirer de la liste**. Un texte long défile à l’intérieur de son champ sans déplacer la page ; le zoom du navigateur reste possible.
 
-Le bouton **Afficher** d’une entrée de l’historique et les lectures récentes ouvrent le résultat correspondant. Le retour à l’historique conserve la recherche et la page consultée, dans les limites du nombre d’entrées encore présentes.
+Le bouton **Afficher** d’une ligne de liste et les dernières lectures de la colonne PC ouvrent les mêmes détails. Le retour à la liste conserve la recherche et la page consultée, dans les limites du nombre d’entrées encore présentes.
+
+![Scanner, Listes, contenu d’une liste et journal dans ScanCam 1.6.0](docs/screenshots/scancam-1.6.0.png)
+
+Aperçu de 1.6.0 dans quatre cadres de 390 × 844 px, avec une caméra simulée et des codes fictifs.
 
 ![Confirmation brève après une lecture caméra dans ScanCam 1.4.1](docs/screenshots/scancam-1.4.1.png)
 
@@ -107,9 +113,9 @@ Un Data Matrix utilise un format différent d’un QR code. Pour une étiquette 
 
 **Manuel est le mode initial.** L’aperçu sert à viser ; aucun décodage ne tourne tant que **Scanner** n’a pas été déclenché. À chaque appui, le lecteur recherche dans le cadre central et enregistre **un seul code**, le plus proche du centre parmi les codes reconnus. La recherche s’arrête dès cette lecture ou à la fin du délai choisi dans **Réglages → Déclenchement** : **1,5 seconde**, **3 secondes** par défaut, ou **5 secondes**. Si aucun code n’est lu, ajuster la visée puis réessayer. Les appuis reçus pendant une recherche ne s’empilent pas.
 
-Un nouvel appui peut relire le même article sans le sortir du cadre : son compteur augmente d’une lecture. Une petite coche confirme le code retenu, puis l’aperçu reste dégagé jusqu’au prochain appui, qui réaffiche le cadre. Son contenu apparaît dans **Résultat**. Le passage en **Auto** lance explicitement la lecture continue et mémorise ce choix. Dans ce mode, la zone choisie dans **Réglages → Lecture** s’applique ; un code restant devant la caméra ne compte pas à chaque image et ne répète pas la confirmation visuelle. Pour le relire automatiquement, le retirer quelques secondes puis le représenter. Le cadre du mode Auto revient lorsque la vue ne contient plus de code détecté. Le mode manuel utilise toujours son cadre central, quel que soit le réglage de zone du mode Auto.
+Un nouvel appui peut relire le même article sans le sortir du cadre : son compteur augmente d’une lecture. Une petite coche confirme le code retenu, puis l’aperçu reste dégagé jusqu’au prochain appui, qui réaffiche le cadre. Son contenu apparaît dans la carte sous l’aperçu. Le passage en **Auto** lance explicitement la lecture continue et mémorise ce choix. Dans ce mode, la zone choisie dans **Réglages → Lecture** s’applique ; un code restant devant la caméra ne compte pas à chaque image et ne répète pas la confirmation visuelle. Pour le relire automatiquement, le retirer quelques secondes puis le représenter. Le cadre du mode Auto revient lorsque la vue ne contient plus de code détecté. Le mode manuel utilise toujours son cadre central, quel que soit le réglage de zone du mode Auto.
 
-Dans Scanner, **Annuler** remplace le bouton caméra pendant son ouverture ; **Arrêter** le remplace une fois la capture active. Pendant une recherche manuelle, **Échap** annule cette tentative et laisse l’aperçu actif ; hors recherche, il arrête la caméra. **Arrêter** libère toujours la webcam. Elle s’arrête également en ouvrant **Historique**, en ouvrant **Résultat** sur mobile ou lorsque l’onglet passe en arrière-plan ; au retour, cliquer de nouveau sur **Activer la webcam** (**Caméra** sur mobile). Elle reste active dans **Réglages** pour observer les ajustements, mais une tentative manuelle en cours est annulée en quittant Scanner. L’application ne demande pas d’accès au microphone.
+Dans Scanner, **Annuler** remplace le bouton caméra pendant son ouverture ; **Arrêter** le remplace une fois la capture active. Pendant une recherche manuelle, **Échap** annule cette tentative et laisse l’aperçu actif ; hors recherche, il arrête la caméra. **Arrêter** libère toujours la webcam. Elle s’arrête également en ouvrant **Listes** ou lorsque l’onglet passe en arrière-plan ; au retour, cliquer de nouveau sur **Activer la webcam** (**Caméra** sur mobile). Elle reste active dans **Réglages** pour observer les ajustements, mais une tentative manuelle en cours est annulée en quittant Scanner. L’application ne demande pas d’accès au microphone.
 
 ### Déclencher avec un bouton ou une touche
 
@@ -162,11 +168,11 @@ Utiliser **Ouvrir une image** (**Image** sur mobile), déposer les fichiers dans
 | Définition d’une image | 60 mégapixels maximum |
 | Dimension utilisée pour le décodage | Réduction proportionnelle à 4 096 pixels sur le plus grand côté si nécessaire |
 
-Les images sont lues l’une après l’autre. Pendant l’import, **Annuler** remplace le bouton caméra dans Scanner et permet d’interrompre le traitement. Le lecteur affiche les erreurs éventuelles et conserve les résultats des images déjà lues. Un import lancé depuis un autre écran ouvre Scanner ; sur mobile, le résultat s’ouvre après la fin d’un lot réussi si Scanner est toujours affiché.
+Les images sont lues l’une après l’autre. Pendant l’import, **Annuler** remplace le bouton caméra dans Scanner et permet d’interrompre le traitement. Le lecteur affiche les erreurs éventuelles et conserve les résultats des images déjà lues. Un import lancé depuis un autre écran ouvre Scanner ; le dernier code lu s’affiche dans la carte sous l’aperçu.
 
 ## Copier les informations
 
-Le menu **Contenu à copier**, dans **Réglages → Copie et historique**, s’applique au bouton principal, aux copies individuelles ou groupées de l’historique et à la copie automatique :
+Le menu **Contenu à copier**, dans **Réglages → Copie et listes**, s’applique au bouton **Copier** de la carte et des détails, aux copies individuelles ou groupées d’une liste et à la copie automatique :
 
 - **Contenu complet** : texte exact renvoyé par le code.
 - **Numéro de série (si identifié)** : champ explicitement nommé ou extrait d’une structure reconnue.
@@ -188,35 +194,39 @@ Activer **Copie automatique** pour mettre les nouveaux résultats dans le presse
 
 Un lien HTTP ou HTTPS peut être ouvert avec **Ouvrir le lien**. La lecture seule n’ouvre aucune page automatiquement.
 
-## Historique et export CSV
+## Listes, journal et export CSV
 
-L’historique contient au maximum **500 codes distincts**, identifiés par leur format et leur contenu. Une nouvelle lecture d’un code déjà connu actualise sa date, son compteur et sa position dans la liste. Lorsque la limite est atteinte, les entrées les plus anciennes sortent du journal. Les compteurs affichés portent sur les entrées conservées.
+Chaque lecture est rangée dans la **liste active**, affichée par la pastille en haut de l’aperçu. Toucher la pastille pour choisir une autre liste ou en créer une, qui devient aussitôt active. Au premier lancement, la liste s’appelle « Liste 1 » ; l’historique d’une version 1.5 ou antérieure y est repris avec ses dates et ses compteurs.
 
-**Date et heure** désigne la **dernière lecture** de la ligne, et non sa première apparition. La date et l’heure locale sont affichées séparément, avec secondes et millisecondes. Le fuseau du navigateur figure dans l’en-tête du tableau ; l’horodatage ISO est également disponible dans l’infobulle.
+Une liste contient au plus **2 000 codes distincts**, identifiés par leur format et leur contenu, et l’application garde au plus **100 listes**. Relire un code déjà présent dans la liste n’ajoute pas de ligne : son compteur augmente, sa date de dernière lecture est mise à jour et il remonte en tête. Une liste pleine refuse les nouveaux codes et propose **Nouvelle liste** ; aucune lecture n’est effacée pour faire de la place.
 
-Par défaut, les résultats restent en mémoire pendant la session. Activer **Conserver l’historique** dans **Réglages → Copie et historique** pour les enregistrer dans le stockage local du navigateur. Désactiver cette option supprime la copie enregistrée, tout en gardant la liste de la session ouverte. Cette mémorisation dépend des autorisations de stockage du navigateur. Les préférences d’affichage et de lecture sont enregistrées séparément ; les images ne sont pas conservées.
+L’écran **Listes** montre une carte par liste : nombre de codes et de lectures, date de la dernière lecture. Le menu **⋯** d’une carte propose **Ouvrir**, **Utiliser pour les lectures**, **Renommer**, **Exporter en CSV** (**Enregistrer** et **Partager** dans l’application Android), **Vider la liste** et **Supprimer la liste**. Vider et supprimer demandent confirmation ; la dernière liste ne peut pas être supprimée. **Nouvelle liste** crée une liste vide et l’active. **Importer** lit un CSV de ScanCam, de n’importe quelle version, et en fait de nouvelles listes sans changer la liste active. **Tout exporter** réunit toutes les listes dans un seul fichier.
 
-L’historique utilise des pages dont le nombre de lignes s’adapte à la hauteur disponible. Les flèches changent de page sans faire défiler l’application ; une suppression ou une recherche ramène au besoin sur une page existante.
+Dans une liste, **Date et heure** désigne la **dernière lecture** de la ligne, et non sa première apparition ; un compteur ×2, ×3… signale les relectures. La date et l’heure locale sont affichées séparément, avec secondes et millisecondes. Le fuseau du navigateur figure dans l’en-tête du tableau ; l’horodatage ISO est également disponible dans l’infobulle. Les lignes se répartissent sur des pages dont le nombre de lignes s’adapte à la hauteur disponible ; une suppression ou une recherche ramène au besoin sur une page existante.
 
-Cocher les lignes à traiter. **Tout sélectionner** sélectionne l’ensemble de l’historique. Lorsqu’une recherche est active, **Sélectionner les résultats** sélectionne **toutes les lignes correspondant au filtre, sur toutes les pages**. La sélection reste active en changeant de page ou de recherche. Le nombre de scans cochés sur d’autres pages ou masqués par le filtre est indiqué par **non affichés**. La croix **Tout désélectionner** retire toute la sélection, y compris ces lignes.
+Cocher les lignes à traiter. **Tout sélectionner** sélectionne l’ensemble de la liste. Lorsqu’une recherche est active, **Sélectionner les résultats** sélectionne **toutes les lignes correspondant au filtre, sur toutes les pages**. La sélection reste active en changeant de page ou de recherche. Le nombre de scans cochés sur d’autres pages ou masqués par le filtre est indiqué par **non affichés**. La croix **Tout désélectionner** retire toute la sélection, y compris ces lignes.
 
-Le bouton **Copier** de la barre de sélection réunit les scans cochés dans l’ordre de l’historique, séparés par un retour à la ligne. Le réglage **Contenu à copier** s’applique à chaque entrée. **Supprimer** dans cette barre demande confirmation du nombre de scans concernés, en précisant combien ne sont pas affichés sur la page courante. **Annuler** ou **Échap** conserve les données.
+Le bouton **Copier** de la barre de sélection réunit les scans cochés dans l’ordre de la liste, séparés par un retour à la ligne ; le réglage **Contenu à copier** s’applique à chaque entrée. **Vers une liste** déplace les scans cochés dans une autre liste, ou les y copie si **Garder aussi dans la liste actuelle** est activé ; un code déjà présent dans la liste d’arrivée y cumule ses lectures. **Supprimer** demande confirmation du nombre de scans concernés, en précisant combien ne sont pas affichés sur la page courante. **Annuler** ou **Échap** conserve les données. La **corbeille** d’une ligne supprime un seul scan, avec confirmation **Annuler / Supprimer** dans cette ligne.
 
-La **corbeille** d’une ligne permet aussi de supprimer un seul scan, avec confirmation **Annuler / Supprimer** dans cette ligne. Une suppression retire l’entrée entière et ses relectures regroupées. Les autres entrées et la recherche restent en place ; les compteurs, lectures récentes et données enregistrées sont actualisés. Si le résultat courant fait partie des entrées supprimées, son panneau revient à son état vide.
-
-**Vider** demande une confirmation intégrée à l’écran Historique. **Annuler** conserve les données ; confirmer efface l’historique, le résultat courant et les compteurs. Aucun dialogue séparé du navigateur n’est nécessaire.
-
-Lorsqu’au moins une ligne est cochée, le bouton devient **Exporter la sélection** et exporte seulement les scans cochés, y compris ceux sur d’autres pages ou masqués par le filtre. Sans sélection, **Exporter CSV** exporte tout l’historique, indépendamment de la page et du filtre affichés. Dans l’application Android, le bouton s’appelle **Enregistrer CSV** (ou **Enregistrer la sélection**) et ouvre « Enregistrer sous » ; **Partager**, à côté, envoie le même fichier par mail, Drive ou Bluetooth. Le fichier utilise UTF-8 avec BOM, le séparateur `;` et les colonnes suivantes :
+Lorsqu’au moins une ligne est cochée, le bouton devient **Exporter la sélection** et exporte seulement les scans cochés, y compris ceux sur d’autres pages ou masqués par le filtre. Sans sélection, **Exporter CSV** exporte toute la liste, indépendamment de la page et du filtre affichés. Dans l’application Android, le bouton s’appelle **Enregistrer CSV** (ou **Enregistrer la sélection**) et ouvre « Enregistrer sous » ; **Partager**, à côté, envoie le même fichier par mail, Drive ou Bluetooth. Le fichier (`ScanCam-<liste>-AAAA-MM-JJ.csv`) utilise UTF-8 avec BOM, le séparateur `;` et les colonnes suivantes :
 
 | Colonne | Contenu |
 | --- | --- |
+| Liste | Nom de la liste. |
 | Date | Date et heure de la dernière lecture au format ISO, en UTC, avec millisecondes. |
 | Format | Famille de code reconnue. |
 | Contenu | Texte décodé. |
 | Numéro de série | Champ lorsqu’il est identifié. |
 | Référence produit | Champ lorsqu’il est identifié. |
+| Lectures | Nombre de lectures du code dans la liste. |
 
-Les guillemets, accents et sauts de ligne sont conservés. Les valeurs susceptibles d’être interprétées comme des formules de tableur sont précédées d’une apostrophe dans le CSV. Le texte affiché et copié dans l’application reste inchangé.
+Les guillemets, accents et sauts de ligne sont conservés. Les valeurs susceptibles d’être interprétées comme des formules de tableur sont précédées d’une apostrophe dans le CSV ; l’import retire cette apostrophe. Le texte affiché et copié dans l’application reste inchangé.
+
+L’import accepte un fichier de 5 Mo au plus, séparé par `;`, `,` ou une tabulation, avec au moins une colonne **Contenu**. Les colonnes **Liste**, **Format**, **Date** et **Lectures** sont reprises lorsqu’elles existent ; sans colonne **Liste**, le nom du fichier sert de nom de liste. Une date doit être au format ISO, comme dans les exports de ScanCam : une date de tableur (« 03/12/2026 ») est remplacée par l’heure de l’import. Un nom de liste déjà pris reçoit un numéro, par exemple « Inventaire (2) ».
+
+Le **journal des lectures**, en bas de l’écran Listes, garde chaque lecture dans l’ordre, la plus récente en premier, avec la liste qui l’a reçue : les **1 000 dernières**, toutes listes confondues. Il se consulte, se recherche, s’exporte en CSV (mêmes colonnes, sans **Lectures**) et s’efface après confirmation ; il ne se modifie pas. Supprimer un code d’une liste ou une liste entière ne l’efface pas du journal ; **Annuler** sur la carte du scanner retire la lecture des deux.
+
+Dans l’application Android, listes et journal sont mémorisés sur le téléphone. Dans un navigateur, ils restent par défaut en mémoire pendant la session : l’écran Listes le signale et propose **Mémoriser sur cet appareil**, qui active **Mémoriser les listes** dans **Réglages → Copie et listes**. Désactiver cette option supprime la copie enregistrée des listes et du journal, tout en gardant la session ouverte. Cette mémorisation dépend des autorisations de stockage du navigateur. Les préférences d’affichage et de lecture sont enregistrées séparément ; les images ne sont pas conservées.
 
 ## Fonctionnement local
 
@@ -233,14 +243,15 @@ Le fichier téléchargé ne démarre aucun serveur et n’ouvre aucun port local
 | Data Matrix très pâle | Dans **Réglages → Lecture**, utiliser **Équilibré** ou **Précision** avec **Lecture renforcée** activée. La correction locale est automatique ; conserver le code entier et ses marges, puis ajuster l’angle si un reflet masque des modules. |
 | Demande caméra refusée | Vérifier l’autorisation caméra du site ou du fichier dans le navigateur et les autorisations du navigateur dans les réglages de l’appareil. Une règle d’entreprise peut empêcher cet accès. |
 | Webcam occupée | Fermer Caméra Windows, Teams ou l’application qui utilise déjà la webcam, puis réessayer. |
-| Caméra arrêtée après une navigation | Revenir dans Scanner et cliquer sur **Activer la webcam** (**Caméra** sur mobile). L’arrêt est prévu en arrière-plan, dans Historique et dans Résultat sur mobile. |
+| Caméra arrêtée après une navigation | Revenir dans Scanner et cliquer sur **Activer la webcam** (**Caméra** sur mobile). L’arrêt est prévu en arrière-plan et dans Listes. |
 | Lampe indisponible ou sans effet | Vérifier la caméra sélectionnée. Le navigateur doit exposer et appliquer cette commande ; le bouton signale une commande absente, refusée ou ignorée. |
 | Bouton du téléphone non reçu | Utiliser **Associer un bouton**, puis **Tester le bouton** dans **Réglages → Déclenchement**. Les boutons Volume restent souvent réservés au système ; utiliser le bouton **Scanner** ou une touche de clavier reconnue. |
 | Copie refusée | Utiliser la copie manuelle proposée et **Ctrl+C**, puis **Ctrl+V** dans le logiciel de destination. |
-| Historique non conservé | Vérifier l’option **Conserver l’historique**. Si le stockage du navigateur n’est pas disponible, exporter le CSV avant de fermer la fenêtre. |
+| Listes perdues à la fermeture | Dans un navigateur, vérifier **Mémoriser les listes** (**Réglages → Copie et listes**). Si le stockage du navigateur n’est pas disponible, exporter les listes en CSV avant de fermer la fenêtre. |
+| Une liste refuse les nouveaux codes | Elle contient 2 000 codes distincts : créer une **Nouvelle liste** depuis la pastille de l’aperçu ou l’écran Listes. |
 | Moteur indisponible ou aperçu intégré | Ouvrir le lien hébergé directement dans le navigateur ou le fichier HTML complet téléchargé, puis recharger. |
 | Android : les boutons Volume règlent le son | Ils ne déclenchent la lecture que dans **Scanner**, caméra active, en mode **Manuel**, avec **Boutons de volume** ou un bouton associé dans **Réglages → Déclenchement**. |
-| Android : « application non installée » lors d’une mise à jour | L’APK est signé avec une autre clé (version de test contre production). Installer la même variante, ou exporter l’historique en CSV avant de désinstaller. |
+| Android : « application non installée » lors d’une mise à jour | L’APK est signé avec une autre clé (version de test contre production). Installer la même variante, ou enregistrer les listes en CSV avant de désinstaller. |
 | Le site de test privé demande une connexion | Utiliser le compte ChatGPT associé au projet, ou ouvrir le site principal [scan.estrasse.fr](https://scan.estrasse.fr). Le fichier HTML téléchargé fonctionne sans compte. |
 
 **Qualification :** les vérifications réalisées et leurs limites sont décrites dans [`docs/VALIDATION.md`](docs/VALIDATION.md). Une interface adaptée au mobile ne remplace pas un essai de la caméra et du son sur l’appareil cible.
@@ -279,9 +290,10 @@ Ouvrir ensuite **`dist/camera-check.html` dans l’aperçu local** du projet. Ce
 | Élément | Rôle |
 | --- | --- |
 | `src/index.html`, `src/styles.css` | Interface française, thèmes sombre et clair. |
-| `src/app.js` | Webcam, images, résultats, presse-papiers et historique. |
-| `src/history.js` | Identité des entrées, sélection à travers les pages et filtres, pagination et séparation des lignes à conserver ou supprimer. |
-| `src/ui.js` | Navigation dans les écrans fixes, catégories de réglages, vues du résultat, notifications et préférences d’animation/densité. |
+| `src/app.js` | Webcam, images, carte de résultat, presse-papiers, listes, journal et fenêtres. |
+| `src/lists.js` | Listes et journal : modèle de données, relectures, annulation, limites, déplacement entre listes, reprise de l’historique 1.5, lecture des CSV importés. |
+| `src/history.js` | Identité des entrées, sélection à travers les pages et filtres, pagination et séparation des lignes à conserver ou supprimer dans une liste. |
+| `src/ui.js` | Navigation dans les écrans fixes (adresses `#scanner`, `#listes`, `#reglages`), catégories de réglages, vues du résultat, notifications et préférences d’animation/densité. |
 | `src/manual-scan.js` | Recherche manuelle bornée, choix d’un seul code près du centre, annulations et rejet des résultats tardifs. |
 | `src/scan-shortcuts.js` | Validation des touches enregistrées, association et correspondance des événements clavier reçus. |
 | `src/decoder.js`, `src/detection.js`, `src/scan-region.js` | Moteur local, profils de lecture, contraste et zone centrale. |
@@ -289,7 +301,7 @@ Ouvrir ensuite **`dist/camera-check.html` dans l’aperçu local** du projet. Ce
 | `src/datamatrix-compat.js` | Vérification ECC200 et compatibilité strictement limitée au terminateur Data Matrix redondant. |
 | `src/camera.js` | Capacités caméra, application et vérification des réglages. |
 | `src/sound.js` | Volume et génération du bip de confirmation. |
-| `src/core.js` | Extraction de champs nommés, validation des liens et export CSV. |
+| `src/core.js` | Extraction de champs nommés, validation des liens, export et lecture des CSV. |
 | `src/platform.js` | Pont vers l’application Android (boutons, enregistrement et partage du CSV, copie, vibration, images partagées) ; absent du comportement web. |
 | `android/` | Application Android : coque Kotlin et WebView qui embarque `dist/ScanCam.html`. Voir [`docs/ANDROID.md`](docs/ANDROID.md). |
 | `scripts/build.mjs` | Construction du fichier HTML autonome. |

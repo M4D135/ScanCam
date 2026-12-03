@@ -1,6 +1,41 @@
-# Validation de ScanCam 1.5.1
+# Validation de ScanCam 1.6.0
 
-État de qualification du **3 décembre 2026**. La version 1.5.1 sort le décodage du fil principal, allège les animations et, dans l’application Android, ajoute **Enregistrer** (« Enregistrer sous ») à côté de **Partager**. Les qualifications antérieures ci-dessous restent attachées à leur version et à leur date.
+État de qualification du **3 décembre 2026**. La version 1.6.0 remplace l’historique par des listes et un journal, et affiche le résultat sous l’aperçu au lieu d’un écran séparé. Cette qualification porte sur le **lecteur web** ; l’APK 1.6.0 sera compilé et qualifié après la revue de la maquette. Les qualifications antérieures ci-dessous restent attachées à leur version et à leur date.
+
+## Qualification 1.6.0 (lecteur web) — 3 décembre 2026
+
+**Aucun essai sur téléphone physique n’est revendiqué.** Les contrôles ont été faits dans **Chromium sans écran (Playwright, Linux)** avec la caméra synthétique de `tests/browser-camera-harness.mjs`, et pour l’application avec un faux objet `ScanCamHost`. Les mesures de fluidité reprennent le protocole de 1.5.1 (bridage CPU ×4, une seule série).
+
+### Tests et parcours
+
+| Périmètre | Résultat | Portée |
+| --- | --- | --- |
+| Tests automatisés | **112 réussis, 1 ignoré, aucun échec** | 113 tests, dont 12 pour `src/lists.js` : relecture d’un code (compteur, remontée), annulation, liste pleine, création, renommage, activation, vidage et suppression (la dernière liste reste), limite de 100 listes, noms uniques, déplacement et copie entre listes, réparation des données lues, reprise de l’historique 1.5, journal limité à 1 000 lectures, CSV exporté puis réimporté, CSV de 1.5 importé, séparateur virgule. |
+| Parcours 1.6 | **23 contrôles sur 23** | Viewport 390 × 844 puis 1280 × 800, caméra synthétique : trois écrans, pastille de liste active, carte de résultat sous l’aperçu, relecture (×2, toujours un code), **Annuler**, détails en fenêtre et fermeture par Retour sans quitter le scanner, nouvelle liste créée depuis la pastille puis remplie, écran Listes (liste active en premier, journal, caméra arrêtée, avertissement de mémoire dans le navigateur), contenu d’une liste et adresse `#listes/<id>`, déplacement de la sélection, Retour du contenu vers les listes, renommage, suppression confirmée, ordre du journal, export CSV d’une liste, import de ce CSV en nouvelle liste, colonne de la liste active sur PC, aucune erreur JavaScript. |
+| Application simulée | **39 contrôles sur 39** | Faux `ScanCamHost`, 390 × 844 : contrôles de 1.5.1, plus la copie depuis la carte, Retour qui ferme le choix de liste, caméra libérée dans Listes, image partagée affichée sur le scanner, **Enregistrer CSV** et **Partager** d’une liste (`ScanCam-Liste-1-AAAA-MM-JJ.csv`, colonnes Liste et Lectures), enregistrement du journal, listes et journal retrouvés après rechargement ; dans le navigateur, **Exporter CSV** seul. |
+| Résultats de lecture | **Identiques à 1.5.1** | Douze scènes (QR, Data Matrix, Data Matrix pâle, deux codes, code hors cadre, vue vide ; Manuel et Auto) : mêmes codes lus. |
+| Démarrage du moteur | **Contrôlé** | `file://`, http, `Worker` refusé et worker en erreur : le lecteur devient prêt et lit le QR dans les quatre cas. |
+| Écrans | **Contrôlés sur captures** | 360 × 740, 390 × 844, téléphone en paysage 844 × 390 (aperçu à gauche, carte et boutons à droite ; listes sur trois colonnes ; titre et recherche d’une liste sur une ligne), 1280 × 800, thème clair. |
+
+### Fluidité (1.5.1 → 1.6.0)
+
+| Scénario | Images par seconde | Plus longue tâche du fil principal | Temps bloquant |
+| --- | --- | --- | --- |
+| Manuel, appuis Volume répétés | 44–57 → **56** | 88–124 → **76** ms | 53 → **7** ms par seconde |
+| Auto, aucun code visible | 47–56 → **57** | 104–144 → **71** ms | 22–33 → **4** ms par seconde |
+| Auto, Data Matrix pâle | 54–56 → **54** | 66–157 → **71** ms | 5–14 → **3** ms par seconde |
+| Auto, QR visible | 53–57 → **55** | 51–202 → **55** ms | 0–48 → **1** ms par seconde |
+| Démarrage : premier affichage / lecteur prêt | 336–384 / 858–1 448 → **328 / 934** ms | | |
+
+Une seule série 1.6.0 : l’écart avec 1.5.1 est dans la dispersion des mesures, sans régression constatée.
+
+### Maquette de revue
+
+La page de revue publiée pour cette version est le lecteur compilé, auquel s’ajoutent des listes de démonstration, une caméra simulée et un bouton **Maquette** pour choisir le code filmé ; elle n’est pas dans le dépôt. Elle a été ouverte dans un cadre isolé avec une politique de sécurité stricte, puis dans un cadre sans stockage : lecteur prêt, lectures, listes et journal sans erreur JavaScript.
+
+### Reste à qualifier
+
+L’APK 1.6.0 (sélecteur de fichiers Android pour **Importer**, Retour d’Android avec les fenêtres, enregistrement et partage du journal dans l’émulateur), puis l’usage sur un téléphone : caméra réelle, boutons Volume, listes longues.
 
 ## Qualification 1.5.1 — 3 décembre 2026
 

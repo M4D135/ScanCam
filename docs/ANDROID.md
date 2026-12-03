@@ -1,6 +1,6 @@
 # ScanCam pour Android
 
-L’application Android reprend **le même lecteur** que la version web : le fichier `dist/ScanCam.html` est embarqué tel quel dans l’APK. Le moteur, les profils de lecture, la récupération des Data Matrix pâles, l’historique, le CSV et les réglages sont identiques. L’application ajoute ce qu’une page web ne peut pas obtenir sur un téléphone.
+L’application Android reprend **le même lecteur** que la version web : le fichier `dist/ScanCam.html` est embarqué tel quel dans l’APK. Le moteur, les profils de lecture, la récupération des Data Matrix pâles, les listes, le journal, le CSV et les réglages sont identiques. L’application ajoute ce qu’une page web ne peut pas obtenir sur un téléphone.
 
 | Fonction | Dans le navigateur | Dans l’application |
 | --- | --- | --- |
@@ -11,12 +11,12 @@ L’application Android reprend **le même lecteur** que la version web : le fic
 | Copie | Autorisation du navigateur | Presse-papiers Android |
 | Lecture validée | Bip | Bip et vibration (selon les réglages de retour tactile du téléphone) |
 | Écran | Peut se mettre en veille | Reste allumé tant que la caméra est active |
-| Historique | En mémoire par défaut | Conservé par défaut : Android peut fermer l’application en arrière-plan |
+| Listes et journal | En mémoire par défaut, avec un bouton **Mémoriser sur cet appareil** | Mémorisés par défaut : Android peut fermer l’application en arrière-plan |
 | Réseau | Page chargée depuis le site | **Aucune autorisation Internet** : rien ne peut sortir du téléphone |
 
 ## Installer
 
-1. Sur le téléphone, ouvrir les [Releases du projet](https://github.com/M4D135/ScanCam/releases) et télécharger **`ScanCam-x.y.z.apk`** : dans la préversion **android-preview** (dernière compilation) ou dans la release d’une version. C’est l’application **ScanCam** (`fr.estrasse.scancam`, compilation finale signée avec la clé du projet) : chaque nouvelle version s’installe par-dessus la précédente, réglages et historique conservés.
+1. Sur le téléphone, ouvrir les [Releases du projet](https://github.com/M4D135/ScanCam/releases) et télécharger **`ScanCam-x.y.z.apk`** : dans la préversion **android-preview** (dernière compilation) ou dans la release d’une version. C’est l’application **ScanCam** (`fr.estrasse.scancam`, compilation finale signée avec la clé du projet) : chaque nouvelle version s’installe par-dessus la précédente, réglages et listes conservés (l’historique d’une version 1.5 devient « Liste 1 »).
 2. Autoriser l’installation depuis le navigateur ou le gestionnaire de fichiers lorsque Android le demande.
 3. Ouvrir **ScanCam**, appuyer sur **Caméra** et accepter l’accès à la caméra.
 
@@ -27,7 +27,7 @@ Android 8.0 ou supérieur et une version à jour d’**Android System WebView** 
 Les APK publiés avant la clé de ScanCam (« ScanCam test », puis « ScanCam » 1.5.1, paquet `fr.estrasse.scancam.debug`) sont une **autre application** : la nouvelle s’installe à côté et ne reprend pas leurs données.
 
 1. Installer `ScanCam-x.y.z.apk` et vérifier que la caméra fonctionne.
-2. Dans l’ancienne (celle qui contient l’historique) : **Historique → Enregistrer CSV**, si l’historique doit être gardé. Il ne peut pas être réimporté : le CSV sert d’archive.
+2. Dans l’ancienne (celle qui contient l’historique) : **Historique → Enregistrer CSV**, si l’historique doit être gardé. À partir de ScanCam 1.6, ce fichier peut être réimporté dans **Listes → Importer** ; avant, il sert d’archive.
 3. Désinstaller l’ancienne.
 
 « ScanCam debug » (`fr.estrasse.scancam.debug`) est la compilation de développement locale ; elle n’est plus publiée.
@@ -50,14 +50,14 @@ android/app ── MainActivity ── WebView ── https://appassets.androidp
                      └── HostBridge ⇄ ScanCamHost (src/platform.js)
 ```
 
-- La page est servie par `WebViewAssetLoader` sur une origine **https privée** : le navigateur intégré la traite comme un contexte sécurisé (caméra, presse-papiers). Cette origine est fixe : la changer ferait perdre l’historique enregistré.
+- La page est servie par `WebViewAssetLoader` sur une origine **https privée** : le navigateur intégré la traite comme un contexte sécurisé (caméra, presse-papiers). Cette origine est fixe : la changer ferait perdre les listes enregistrées.
 - `src/platform.js` détecte l’objet `ScanCamHost`, injecté par `WebViewCompat.addWebMessageListener` **uniquement** sur cette origine. Hors de l’application, il n’existe pas et le lecteur garde son comportement web.
 - Les échanges sont des messages JSON validés des deux côtés : aucune méthode Java n’est exposée à la page. L’application n’accepte que des liens `http(s)` sans identifiants, des noms de fichiers CSV nettoyés et les touches Volume + / − / Caméra.
 - La page indique à l’application quelles touches lui appartiennent à cet instant (`keys` : par exemple Volume + et Volume − en visée manuelle, rien ailleurs), si la caméra tourne (écran allumé) et les couleurs à afficher derrière les barres système. Une touche non réservée garde son rôle Android.
 - Lorsque l’application passe en arrière-plan, elle prévient la page, qui libère la caméra.
 - Au lancement, l’écran de démarrage reste affiché jusqu’au premier message de la page (1,5 s au plus) : pas d’écran vide entre les deux.
 - **Enregistrer** écrit d’abord le CSV dans le cache privé de l’application, puis ouvre « Enregistrer sous » ; le fichier est copié à l’endroit choisi et la page affiche le nom retenu. Si Android ferme l’application pendant ce choix, le fichier attend dans le cache et l’enregistrement se termine au retour.
-- Pas de sauvegarde dans le cloud (`allowBackup="false"`) : l’historique peut contenir des numéros de série. Le transfert direct vers un nouveau téléphone reste possible selon le constructeur.
+- Pas de sauvegarde dans le cloud (`allowBackup="false"`) : les listes peuvent contenir des numéros de série. Le transfert direct vers un nouveau téléphone reste possible selon le constructeur.
 
 ## Compiler
 
@@ -91,12 +91,12 @@ La clé de ScanCam est **rangée dans le dépôt privé**, avec son mot de passe
 
 Avant publication, la CI vérifie l’APK (paquet `fr.estrasse.scancam`, non débogable, signé par ce certificat), puis l’installe et le lance deux fois dans un **émulateur Android 14**, à froid puis après arrêt forcé : ni plantage ni « ne répond pas », page chargée, pont actif et moteur de lecture prêt (messages `Page prête` et `moteur de lecture prêt` du journal). La capture de l’écran est jointe à la préversion.
 
-- Ne jamais supprimer ni remplacer `release.p12` : un APK signé par une autre clé ne peut pas remplacer l’application installée, il faudrait la désinstaller et perdre son historique.
+- Ne jamais supprimer ni remplacer `release.p12` : un APK signé par une autre clé ne peut pas remplacer l’application installée, il faudrait la désinstaller et perdre ses listes.
 - Compilation locale signée : `./gradlew assembleRelease`, depuis `android/`.
 
 ## Mettre à jour
 
-L’application n’a pas d’accès réseau : elle ne vérifie pas elle-même les nouvelles versions. Installer le nouvel APK par-dessus l’ancien ; les réglages et l’historique sont conservés tant que la clé de signature est la même.
+L’application n’a pas d’accès réseau : elle ne vérifie pas elle-même les nouvelles versions. Installer le nouvel APK par-dessus l’ancien ; les réglages et les listes sont conservés tant que la clé de signature est la même.
 
 ## Limites connues
 
@@ -105,4 +105,4 @@ L’application n’a pas d’accès réseau : elle ne vérifie pas elle-même l
 | Lampe, mise au point, zoom | Passent par la caméra du WebView (même moteur que Chrome) ; à vérifier sur chaque modèle de téléphone |
 | Photos HEIC | Le WebView ne décode pas toujours ce format : préférer JPEG ou une capture d’écran |
 | Mise à jour automatique | Absente par conception (pas d’accès Internet) |
-| Historique du navigateur | Non repris : les données du site et de l’application sont séparées |
+| Listes du navigateur | Non reprises automatiquement : les données du site et de l’application sont séparées. À partir de 1.6, exporter en CSV sur le site puis **Importer** dans l’application |
