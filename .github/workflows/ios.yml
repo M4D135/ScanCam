@@ -1,0 +1,131 @@
+name: iOS
+
+# App iOS : le lecteur compilé (dist/ScanCam.html) dans la coque native ios/
+# (WKWebView, Swift), projet Xcode généré par XcodeGen.
+#
+# Chaque compilation : tests JS, tests Swift dans un simulateur d'iPhone, app
+# lancée deux fois dans ce simulateur (page prête, pont actif, moteur de
+# lecture chargé, contexte sécurisé), puis compilation pour iPhone.
+# ScanCam-x.y.z-ios.ipa n'est pas signée : elle s'installe avec un identifiant
+# Apple (Sideloadly, AltStore…), voir docs/IOS.md. Préversion ios-preview.
+
+on:
+  push:
+    branches: [main, android]
+    tags: ['v*']
+    paths:
+      - 'ios/**'
+      - 'src/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/ios.yml'
+      - '.github/scripts/ios-smoke.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-app
+  cancel-in-progress: false
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 50
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Lecteur web (tests et compilation)
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Version et projet Xcode
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          code=$(node -p "const [a,b,c]=require('./package.json').version.split('.').map(Number); if (b>99||c>99) throw new Error('version'); a*10000+b*100+c")
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$code" >> "$GITHUB_ENV"
+          mkdir -p ios/ScanCam/Web
+          cp dist/ScanCam.html ios/ScanCam/Web/index.html
+          brew list xcodegen > /dev/null 2>&1 || brew install xcodegen
+          (cd ios && xcodegen generate)
+          xcodebuild -version
+
+      - name: Simulateur d'iPhone
+        run: |
+          set -euo pipefail
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          for runtime in sorted(devices, reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for device in devices[runtime]:
+                  if device["name"].startswith("iPhone") and device.get("isAvailable", True):
+                      print(device["udid"]); sys.exit(0)
+          sys.exit("aucun simulateur iPhone")')
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid" || true
+
+      - name: Tests Swift (simulateur)
+        run: |
+          set -euo pipefail
+          xcodebuild test -project ios/ScanCam.xcodeproj -scheme ScanCam \
+            -destination "id=$SIM_UDID" -derivedDataPath build/sim \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO | tail -n 40
+
+      - name: Lancement dans le simulateur
+        run: |
+          set -euo pipefail
+          app=$(find build/sim/Build/Products -maxdepth 2 -name ScanCam.app -path '*iphonesimulator*' | head -n 1)
+          test -n "$app"
+          mkdir -p out
+          .github/scripts/ios-smoke.sh "$SIM_UDID" "$app" "out/ScanCam-$VERSION-ios-simulateur.png"
+
+      - name: Compilation pour iPhone (IPA non signée)
+        run: |
+          set -euo pipefail
+          xcodebuild build -project ios/ScanCam.xcodeproj -scheme ScanCam -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/device \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -n 20
+          app=build/device/Build/Products/Release-iphoneos/ScanCam.app
+          test -f "$app/Web/index.html"
+          plutil -p "$app/Info.plist" | grep -E 'CFBundleIdentifier|CFBundleShortVersionString|CFBundleVersion|NSCameraUsageDescription'
+          rm -rf Payload && mkdir Payload && cp -R "$app" Payload/
+          ipa="out/ScanCam-$VERSION-ios.ipa"
+          ditto -c -k --sequesterRsrc --keepParent Payload "$ipa"
+          (cd out && shasum -a 256 *.ipa > SHA256SUMS.txt)
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ScanCam-ios
+          path: out/
+
+      - name: Préversion ios-preview
+        if: github.ref_type == 'branch'
+        run: |
+          set -euo pipefail
+          notes="ScanCam-$VERSION-ios.ipa : l'app iOS (fr.estrasse.scancam), compilée depuis ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Non signée : à installer avec un identifiant Apple (Sideloadly, AltStore…), voir docs/IOS.md. Lancée deux fois dans un simulateur d'iPhone avant publication (capture jointe). Somme SHA-256 dans SHA256SUMS.txt."
+          gh release delete ios-preview --cleanup-tag --yes > /dev/null 2>&1 || true
+          gh release create ios-preview --prerelease --target "$GITHUB_SHA" \
+            --title "ScanCam iOS $VERSION — préversion (${GITHUB_REF_NAME})" --notes "$notes" \
+            out/*.ipa out/SHA256SUMS.txt out/*.png
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        run: gh release upload "$GITHUB_REF_NAME" out/*.ipa --clobber
