@@ -5,6 +5,8 @@
     <string name="export_chooser">Envoyer l’historique CSV</string>
     <string name="no_browser">Aucune application ne peut ouvrir ce lien.</string>
     <string name="no_share_target">Aucune application ne peut recevoir ce fichier.</string>
+    <string name="export_saved">Enregistré : %1$s</string>
+    <string name="export_failed">Le fichier CSV n’a pas pu être enregistré.</string>
     <string name="webview_missing">ScanCam a besoin d’Android System WebView. Installe-le ou réactive-le depuis le Play Store, puis relance l’application.</string>
     <string name="webview_outdated">Android System WebView est trop ancien : boutons Volume, partage et copie indisponibles. Mets-le à jour depuis le Play Store.</string>
 </resources>

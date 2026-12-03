@@ -731,7 +731,7 @@ kbd { display: inline-block; padding: .04rem .3rem; color: var(--muted); backgro
   .history-actions { justify-content: flex-start; gap: 4px; }
   .history-actions .button { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 8px; }
   .history-actions .button span, .history-selection-actions .button span, .history-select-all > span { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); clip-path: inset(50%); white-space: nowrap; }
-  .history-actions #exportCsv { flex: 0 0 44px; }
+  .history-actions #exportCsv, .history-actions #shareCsv { flex: 0 0 44px; }
   .history-actions #clearHistory { min-width: 44px; }
   .history-table-wrap { --history-row-height: 144px; --history-row-gap: 8px; max-height: none; overflow: hidden; margin: 0; }
   .history-table { display: block; }

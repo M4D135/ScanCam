@@ -24,6 +24,7 @@ class HostBridge(private val webView: WebView, private val actions: Actions) : W
         fun onStateChanged(state: State)
         fun copyText(text: String)
         fun shareCsv(name: String, text: String)
+        fun saveCsv(name: String, text: String)
         fun openExternal(url: String)
         fun haptic()
         fun openAppSettings()
@@ -79,10 +80,11 @@ class HostBridge(private val webView: WebView, private val actions: Actions) : W
             "state" -> updateState(json)
             "copy" -> json.optString("text").takeIf { it.isNotEmpty() && it.length <= HostProtocol.MAX_COPY_CHARS }
                 ?.let(actions::copyText)
-            "share-file" -> {
+            "share-file", "save-file" -> {
                 val csv = json.optString("text")
                 if (json.optString("mime") == "text/csv" && csv.length <= HostProtocol.MAX_EXPORT_CHARS) {
-                    actions.shareCsv(json.optString("name"), csv)
+                    val name = json.optString("name")
+                    if (json.optString("type") == "save-file") actions.saveCsv(name, csv) else actions.shareCsv(name, csv)
                 }
             }
             "open-url" -> HostProtocol.safeExternalUrl(json.optString("url"))?.let(actions::openExternal)
@@ -131,6 +133,13 @@ class HostBridge(private val webView: WebView, private val actions: Actions) : W
 
     fun sendKey(action: String, key: String, repeat: Boolean) {
         post(JSONObject().put("type", "key").put("action", action).put("key", key).put("repeat", repeat))
+    }
+
+    /** Outcome of « Enregistrer sous »: saved (with the file's name), failed or cancelled. False without a page. */
+    fun sendSaveResult(status: String, name: String?): Boolean {
+        val json = JSONObject().put("type", "save-result").put("status", status)
+        if (name != null) json.put("name", name)
+        return post(json)
     }
 
     fun sendLifecycle(visible: Boolean) {

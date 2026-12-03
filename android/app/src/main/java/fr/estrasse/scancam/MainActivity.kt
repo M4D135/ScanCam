@@ -5,12 +5,14 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentResolver
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -51,8 +53,8 @@ import java.util.concurrent.RejectedExecutionException
 /**
  * ScanCam for Android: the self-contained web reader (assets/index.html),
  * served from a private https origin, plus what a browser cannot give it —
- * the volume and camera buttons as a trigger, the share sheet, the system
- * photo picker, the clipboard and haptics.
+ * the volume and camera buttons as a trigger, « Enregistrer sous » and the
+ * share sheet for the CSV, the system photo picker, the clipboard and haptics.
  */
 class MainActivity : ComponentActivity(), HostBridge.Actions {
 
@@ -65,6 +67,8 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
     private var pendingShared: SharedImages.Batch? = null
     private var lightBars: Boolean? = null
     private var pageVisible = false
+    /** CSV waiting in the cache for its place, chosen in « Enregistrer sous ». */
+    private var pendingExport: File? = null
 
     private val assetLoader by lazy {
         WebViewAssetLoader.Builder()
@@ -84,6 +88,10 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
 
     private val pickImages = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
         finishFileChooser(uris.takeIf { it.isNotEmpty() }?.toTypedArray())
+    }
+
+    private val createCsv = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        finishSave(uri)
     }
 
     /** Back walks the reader's own screens (#scanner, #settings…), then leaves. */
@@ -113,6 +121,9 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
             WindowInsetsCompat.CONSUMED
         }
         onBackPressedDispatcher.addCallback(this, back)
+        // Android may close the app while « Enregistrer sous » is open: the CSV waits in the cache.
+        pendingExport = savedInstanceState?.getString(STATE_PENDING_EXPORT)?.let(::File)
+            ?.takeIf { it.parentFile == exportDirectory() && it.isFile }
         holdFirstFrame()
         // A restored activity must not import the images of its original share again.
         if (createWebView() && savedInstanceState == null) receiveShare(intent)
@@ -295,6 +306,11 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
         super.onStop()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingExport?.let { outState.putString(STATE_PENDING_EXPORT, it.path) }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         receiveShare(intent)
@@ -366,16 +382,35 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
         getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("ScanCam", text))
     }
 
-    override fun shareCsv(name: String, text: String) {
-        val file = try {
-            val directory = File(cacheDir, "exports")
-            directory.mkdirs()
-            directory.listFiles()?.forEach { it.delete() }
-            File(directory, HostProtocol.csvFileName(name)).also { it.writeText(text, Charsets.UTF_8) }
-        } catch (error: IOException) {
-            Toast.makeText(this, R.string.no_share_target, Toast.LENGTH_SHORT).show()
-            return
+    private fun exportDirectory() = File(cacheDir, "exports")
+
+    /** Writes the CSV in the app's cache, off the main thread, then hands the file over. */
+    private fun prepareExport(name: String, text: String, then: (File) -> Unit) {
+        val directory = exportDirectory()
+        try {
+            io.execute {
+                val file = try {
+                    directory.mkdirs()
+                    directory.listFiles()?.forEach { it.delete() }
+                    File(directory, HostProtocol.csvFileName(name)).also { it.writeText(text, Charsets.UTF_8) }
+                } catch (error: IOException) {
+                    null
+                }
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    if (file != null) then(file) else Toast.makeText(this, R.string.export_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+        } catch (error: RejectedExecutionException) {
+            // The activity is closing.
         }
+    }
+
+    override fun shareCsv(name: String, text: String) {
+        prepareExport(name, text, ::shareExport)
+    }
+
+    private fun shareExport(file: File) {
         val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/csv"
@@ -389,6 +424,68 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
         } catch (error: ActivityNotFoundException) {
             Toast.makeText(this, R.string.no_share_target, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /**
+     * « Enregistrer sous » of Android: Téléchargements, the phone's storage, an
+     * SD card or a cloud folder, chosen by the user. No storage permission.
+     */
+    override fun saveCsv(name: String, text: String) {
+        prepareExport(name, text) { file ->
+            pendingExport = file
+            try {
+                createCsv.launch(file.name)
+            } catch (error: ActivityNotFoundException) {
+                // No document picker on this device: the share sheet is the way out.
+                pendingExport = null
+                shareExport(file)
+            }
+        }
+    }
+
+    private fun finishSave(destination: Uri?) {
+        val file = pendingExport ?: return
+        pendingExport = null
+        if (destination == null) {
+            bridge?.sendSaveResult("cancelled", null)
+            return
+        }
+        val resolver = contentResolver
+        try {
+            io.execute {
+                val saved = try {
+                    // A new, empty document: "w" needs no truncation.
+                    (resolver.openOutputStream(destination, "w") ?: throw IOException("No output stream")).use { output ->
+                        file.inputStream().use { it.copyTo(output) }
+                    }
+                    displayName(resolver, destination) ?: file.name
+                } catch (error: IOException) {
+                    null
+                } catch (error: RuntimeException) {
+                    // SecurityException or IllegalArgumentException from the chosen provider.
+                    null
+                }
+                runOnUiThread { reportSave(saved) }
+            }
+        } catch (error: RejectedExecutionException) {
+            // The activity is closing.
+        }
+    }
+
+    private fun reportSave(name: String?) {
+        if (isDestroyed) return
+        if (bridge?.sendSaveResult(if (name != null) "saved" else "failed", name) == true) return
+        // No page to tell yet (it is reloading): Android says it.
+        val text = if (name != null) getString(R.string.export_saved, name) else getString(R.string.export_failed)
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    }
+
+    private fun displayName(resolver: ContentResolver, uri: Uri): String? = try {
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    } catch (error: RuntimeException) {
+        null
     }
 
     override fun openExternal(url: String) {
@@ -415,5 +512,6 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
 
     private companion object {
         const val FIRST_FRAME_TIMEOUT_MS = 1500L
+        const val STATE_PENDING_EXPORT = "pendingExport"
     }
 }

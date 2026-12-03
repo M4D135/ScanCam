@@ -6,7 +6,7 @@ L’application Android reprend **le même lecteur** que la version web : le fic
 | --- | --- | --- |
 | Boutons Volume + / − | Réservés au système | Déclenchent **Scanner** quand la caméra est active en mode manuel ; ailleurs, ils règlent le volume |
 | Touche Caméra (certains modèles) | Réservée au système | Peut être associée dans **Réglages → Déclenchement** |
-| Export CSV | Téléchargement | Feuille de partage Android : mail, Drive, Teams, Fichiers… |
+| Export CSV | Téléchargement | **Enregistrer** : « Enregistrer sous » d’Android (Téléchargements, stockage du téléphone, carte SD, Drive…), sans autorisation de stockage ; **Partager** : mail, Drive, Bluetooth… |
 | Image | Sélecteur du navigateur | Sélecteur de photos du système, sans autorisation de stockage, et **Partager → Lire avec ScanCam** depuis la galerie |
 | Copie | Autorisation du navigateur | Presse-papiers Android |
 | Lecture validée | Bip | Bip et vibration (selon les réglages de retour tactile du téléphone) |
@@ -16,15 +16,13 @@ L’application Android reprend **le même lecteur** que la version web : le fic
 
 ## Installer
 
-1. Sur le téléphone, ouvrir les [Releases du projet](https://github.com/M4D135/ScanCam/releases) et télécharger l’APK :
-   - `ScanCam-x.y.z.apk` : version de production (`fr.estrasse.scancam`) ;
-   - `ScanCam-x.y.z-test.apk` dans la préversion **android-preview** : application **ScanCam test** (`fr.estrasse.scancam.debug`), installable à côté de la production.
+1. Sur le téléphone, ouvrir les [Releases du projet](https://github.com/M4D135/ScanCam/releases) et télécharger **`ScanCam-x.y.z.apk`** : dans la préversion **android-preview** (dernière compilation) ou dans la release d’une version. C’est l’application **ScanCam** (`fr.estrasse.scancam.debug`, signée avec la clé du dépôt) : chaque nouvelle version s’installe par-dessus la précédente, réglages et historique conservés.
 2. Autoriser l’installation depuis le navigateur ou le gestionnaire de fichiers lorsque Android le demande.
 3. Ouvrir **ScanCam**, appuyer sur **Caméra** et accepter l’accès à la caméra.
 
 Android 8.0 ou supérieur et une version à jour d’**Android System WebView** (ou de Chrome) sont nécessaires. Une flotte gérée peut distribuer le même APK signé par sa console MDM.
 
-Les deux applications ont des données séparées : l’historique de ScanCam test ne passe pas dans la version de production. Pour le transférer, l’exporter en CSV.
+`ScanCam-x.y.z-cle-privee.apk` n’apparaît que si le secret de la clé privée existe (voir **Signature**) : c’est une autre application (`fr.estrasse.scancam`), installable à côté, avec ses propres données. L’historique ne passe pas de l’une à l’autre ; l’enregistrer en CSV pour le garder.
 
 ## Déclencher avec les boutons
 
@@ -49,6 +47,8 @@ android/app ── MainActivity ── WebView ── https://appassets.androidp
 - Les échanges sont des messages JSON validés des deux côtés : aucune méthode Java n’est exposée à la page. L’application n’accepte que des liens `http(s)` sans identifiants, des noms de fichiers CSV nettoyés et les touches Volume + / − / Caméra.
 - La page indique à l’application quelles touches lui appartiennent à cet instant (`keys` : par exemple Volume + et Volume − en visée manuelle, rien ailleurs), si la caméra tourne (écran allumé) et les couleurs à afficher derrière les barres système. Une touche non réservée garde son rôle Android.
 - Lorsque l’application passe en arrière-plan, elle prévient la page, qui libère la caméra.
+- Au lancement, l’écran de démarrage reste affiché jusqu’au premier message de la page (1,5 s au plus) : pas d’écran vide entre les deux.
+- **Enregistrer** écrit d’abord le CSV dans le cache privé de l’application, puis ouvre « Enregistrer sous » ; le fichier est copié à l’endroit choisi et la page affiche le nom retenu. Si Android ferme l’application pendant ce choix, le fichier attend dans le cache et l’enregistrement se termine au retour.
 - Pas de sauvegarde dans le cloud (`allowBackup="false"`) : l’historique peut contenir des numéros de série. Le transfert direct vers un nouveau téléphone reste possible selon le constructeur.
 
 ## Compiler
@@ -66,7 +66,7 @@ La tâche `copyWebApp…` copie `dist/ScanCam.html` dans les ressources de l’A
 
 | Fichier | Rôle |
 | --- | --- |
-| `MainActivity.kt` | WebView, autorisation caméra, sélecteur de photos, boutons, cycle de vie, retour, barres système |
+| `MainActivity.kt` | WebView, autorisation caméra, sélecteur de photos, Enregistrer sous et partage du CSV, boutons, cycle de vie, retour, barres système, écran de démarrage |
 | `HostBridge.kt` | Messages avec la page, état transmis par la page |
 | `HostProtocol.kt` | Règles pures (touches, origine, liens, noms de fichiers, couleurs), couvertes par les tests JVM |
 | `SharedImages.kt` | Lecture bornée des images partagées vers l’application |
@@ -76,8 +76,10 @@ La tâche `copyWebApp…` copie `dist/ScanCam.html` dans les ressources de l’A
 
 | APK | Clé | Où |
 | --- | --- | --- |
-| Test (`.debug`) | Clé de debug Android publique, `android/signing/debug.keystore` | Toutes les branches |
-| Production | `android/signing/release.p12`, RSA 4096, protégée par mot de passe | `main` et tags `v*` |
+| ScanCam (`fr.estrasse.scancam.debug`) | Clé du dépôt, `android/signing/debug.keystore` (mot de passe public `android`) | Toutes les branches et tags `v*` |
+| Clé privée (`fr.estrasse.scancam`) | `android/signing/release.p12`, RSA 4096, protégée par mot de passe | `main` et tags `v*`, si le secret existe |
+
+La clé du dépôt n’est pas secrète : toute personne qui a le dépôt ou le pack DEV peut signer un APK capable de remplacer ScanCam, à condition que l’utilisateur l’installe lui-même. Elle garantit la continuité des mises à jour, pas leur origine.
 
 **Action unique à faire :** créer le secret de dépôt **`SCANCAM_KEYSTORE_PASSWORD`** (GitHub → Settings → Secrets and variables → Actions → New repository secret) avec un mot de passe long et aléatoire, conservé aussi dans un gestionnaire de mots de passe. Depuis un poste avec `gh` :
 
@@ -89,7 +91,7 @@ Au premier passage sur `main` avec ce secret, le workflow génère `release.p12`
 
 - Ne jamais supprimer `release.p12` ni changer le secret : un APK signé par une autre clé ne peut pas remplacer l’application installée.
 - Pour une compilation locale signée : `SCANCAM_KEYSTORE_PASSWORD=… ./gradlew assembleRelease`.
-- Sans secret, la branche `main` produit seulement l’APK de test.
+- Sans secret, la branche `main` produit seulement ScanCam (clé du dépôt).
 
 ## Mettre à jour
 

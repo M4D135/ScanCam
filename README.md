@@ -2,7 +2,9 @@
 
 **Lecteur gratuit de Data Matrix, QR codes et codes-barres, toutes marques, avec webcam ou fichier image.**
 
-ScanCam 1.5.0 fonctionne dans un fichier HTML autonome et en **application Android**. Le moteur de lecture est inclus : aucune installation, aucun abonnement, aucun compte et aucun serveur local ne sont nécessaires pour utiliser le fichier téléchargé. Le traitement des images reste sur l’appareil.
+ScanCam 1.5.1 fonctionne dans un fichier HTML autonome et en **application Android**. Le moteur de lecture est inclus : aucune installation, aucun abonnement, aucun compte et aucun serveur local ne sont nécessaires pour utiliser le fichier téléchargé. Le traitement des images reste sur l’appareil.
+
+La version **1.5.1** rend la visée plus fluide : le décodage tourne dans un **fil séparé** (Web Worker) et les images de la caméra lui sont transmises sans copie, si bien que l’interface ne se fige plus pendant une analyse ; les animations du viseur ne sollicitent plus que le compositeur et le flou derrière les barres disparaît. Les résultats de lecture sont inchangés ; un navigateur qui refuse les workers garde l’ancien fonctionnement. Dans l’application Android, **Enregistrer** place le CSV sur le téléphone (« Enregistrer sous » d’Android), **Partager** l’envoie, et l’application s’appelle désormais simplement **ScanCam**.
 
 La version **1.5.0** ajoute l’**application Android**. Elle embarque le même lecteur et apporte ce qu’une page web ne peut pas obtenir : les **boutons Volume** déclenchent la lecture, l’export CSV passe par le partage Android, une photo de la galerie peut être partagée vers ScanCam, et l’application n’a aucun accès Internet. Le lecteur web reste identique dans le navigateur. Voir [`docs/ANDROID.md`](docs/ANDROID.md).
 
@@ -44,13 +46,13 @@ La page hébergée nécessite une connexion Internet pour être chargée ; son a
 
 Le fichier doit être téléchargé et ouvert dans le navigateur. Un aperçu de fichier dans GitHub, une messagerie ou une autre application peut empêcher l’accès à la caméra.
 
-La distribution `ScanCam-1.5.0-PROD.zip` contient la version prête à utiliser, sous forme de fichier HTML à ouvrir dans le navigateur. Le pack `ScanCam-1.5.0-DEV.zip` contient les sources, y compris celles de l’application Android, et les fichiers nécessaires à la reconstruction. Après une compilation depuis les sources, le résultat se trouve dans `dist/ScanCam.html`. Les fichiers générés sont distribués dans les Releases et ne sont pas suivis dans Git.
+La distribution `ScanCam-1.5.1-PROD.zip` contient la version prête à utiliser, sous forme de fichier HTML à ouvrir dans le navigateur. Le pack `ScanCam-1.5.1-DEV.zip` contient les sources, y compris celles de l’application Android, et les fichiers nécessaires à la reconstruction. Après une compilation depuis les sources, le résultat se trouve dans `dist/ScanCam.html`. Les fichiers générés sont distribués dans les Releases et ne sont pas suivis dans Git.
 
 Trois images de démonstration entièrement fictives sont fournies dans `examples/` : un Data Matrix avec une paire d’identifiants fictifs, un QR contenant du texte et `data-matrix-pale.png`, un petit Data Matrix peu contrasté sur fond texturé.
 
 ### Application Android
 
-1. Sur le téléphone, télécharger l’APK dans les [Releases du projet](https://github.com/M4D135/ScanCam/releases) : `ScanCam-x.y.z.apk` pour la version de production, ou `ScanCam-x.y.z-test.apk` dans la préversion **android-preview** pour l’application **ScanCam test**, installable à côté.
+1. Sur le téléphone, télécharger `ScanCam-x.y.z.apk` dans les [Releases du projet](https://github.com/M4D135/ScanCam/releases) (préversion **android-preview** ou release d’une version). Chaque version s’installe par-dessus la précédente, historique et réglages conservés.
 2. Autoriser l’installation lorsque Android le demande, puis ouvrir **ScanCam**.
 3. Appuyer sur **Caméra** et accepter l’accès à la caméra. En mode **Manuel**, viser puis appuyer sur **Scanner** ou sur un **bouton Volume**.
 
@@ -204,7 +206,7 @@ La **corbeille** d’une ligne permet aussi de supprimer un seul scan, avec conf
 
 **Vider** demande une confirmation intégrée à l’écran Historique. **Annuler** conserve les données ; confirmer efface l’historique, le résultat courant et les compteurs. Aucun dialogue séparé du navigateur n’est nécessaire.
 
-Lorsqu’au moins une ligne est cochée, le bouton devient **Exporter la sélection** et exporte seulement les scans cochés, y compris ceux sur d’autres pages ou masqués par le filtre. Sans sélection, **Exporter CSV** exporte tout l’historique, indépendamment de la page et du filtre affichés. Le fichier utilise UTF-8 avec BOM, le séparateur `;` et les colonnes suivantes :
+Lorsqu’au moins une ligne est cochée, le bouton devient **Exporter la sélection** et exporte seulement les scans cochés, y compris ceux sur d’autres pages ou masqués par le filtre. Sans sélection, **Exporter CSV** exporte tout l’historique, indépendamment de la page et du filtre affichés. Dans l’application Android, le bouton s’appelle **Enregistrer CSV** (ou **Enregistrer la sélection**) et ouvre « Enregistrer sous » ; **Partager**, à côté, envoie le même fichier par mail, Drive ou Bluetooth. Le fichier utilise UTF-8 avec BOM, le séparateur `;` et les colonnes suivantes :
 
 | Colonne | Contenu |
 | --- | --- |
@@ -282,12 +284,13 @@ Ouvrir ensuite **`dist/camera-check.html` dans l’aperçu local** du projet. Ce
 | `src/ui.js` | Navigation dans les écrans fixes, catégories de réglages, vues du résultat, notifications et préférences d’animation/densité. |
 | `src/manual-scan.js` | Recherche manuelle bornée, choix d’un seul code près du centre, annulations et rejet des résultats tardifs. |
 | `src/scan-shortcuts.js` | Validation des touches enregistrées, association et correspondance des événements clavier reçus. |
-| `src/decoder.js`, `src/detection.js` | Moteur local, profils de lecture, contraste et zone centrale. |
+| `src/decoder.js`, `src/detection.js`, `src/scan-region.js` | Moteur local, profils de lecture, contraste et zone centrale. |
+| `src/decoder-client.js`, `src/decode-service.js`, `src/decode-worker.js` | Décodage dans un Web Worker démarré depuis le fichier lui-même, images transférées sans copie, repli dans la page si aucun worker ne démarre. |
 | `src/datamatrix-compat.js` | Vérification ECC200 et compatibilité strictement limitée au terminateur Data Matrix redondant. |
 | `src/camera.js` | Capacités caméra, application et vérification des réglages. |
 | `src/sound.js` | Volume et génération du bip de confirmation. |
 | `src/core.js` | Extraction de champs nommés, validation des liens et export CSV. |
-| `src/platform.js` | Pont vers l’application Android (boutons, partage, copie, vibration, images partagées) ; absent du comportement web. |
+| `src/platform.js` | Pont vers l’application Android (boutons, enregistrement et partage du CSV, copie, vibration, images partagées) ; absent du comportement web. |
 | `android/` | Application Android : coque Kotlin et WebView qui embarque `dist/ScanCam.html`. Voir [`docs/ANDROID.md`](docs/ANDROID.md). |
 | `scripts/build.mjs` | Construction du fichier HTML autonome. |
 | `.github/workflows/android.yml` | Compilation, tests et signature des APK, publication dans les Releases. |

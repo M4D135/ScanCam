@@ -108,6 +108,8 @@ export function connectHost(win = globalThis) {
     hello(info = {}) { return post('hello', info); },
     copy(text) { return post('copy', { text: String(text) }); },
     shareFile({ name, mime, text }) { return post('share-file', { name: String(name), mime: String(mime), text: String(text) }); },
+    /** Android's « Enregistrer sous » ; the app answers with a `save-result` message. */
+    saveFile({ name, mime, text }) { return post('save-file', { name: String(name), mime: String(mime), text: String(text) }); },
     openUrl(url) { return post('open-url', { url: String(url) }); },
     haptic() { return post('haptic'); },
     openSettings() { return post('open-settings'); },

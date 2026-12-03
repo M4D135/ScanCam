@@ -22,7 +22,7 @@ const ui = Object.fromEntries([
   'emptyState', 'scanStatus', 'engineStatus', 'resultText', 'detectedFormat',
   'resultTime', 'fieldCards', 'copyResult', 'openLink', 'autoCopy', 'copyMode',
   'beepEnabled', 'keepHistory', 'tryHarder', 'historyBody', 'emptyHistory',
-  'historyCount', 'searchHistory', 'exportCsv', 'clearHistory', 'totalCount',
+  'historyCount', 'searchHistory', 'exportCsv', 'shareCsv', 'clearHistory', 'totalCount',
   'uniqueCount', 'toggleTheme', 'helpToggle', 'helpPanel', 'toast', 'appMessage',
   'cameraSettings', 'cameraSettingsStatus', 'cameraSettingsControls',
   'resetCameraSettings', 'cameraResolution', 'cameraFrameRate', 'cameraDetails',
@@ -84,7 +84,7 @@ function messageWithAction(text, kind, label, action) {
   ui.appMessage.append(' ', button);
 }
 
-function toast(text) {
+function toast(text, duration = 2800) {
   clearTimeout(state.toastTimer);
   ui.toast.textContent = text;
   ui.toast.hidden = false;
@@ -92,7 +92,7 @@ function toast(text) {
   state.toastTimer = setTimeout(() => {
     ui.toast.classList.remove('visible');
     ui.toast.hidden = true;
-  }, 2800);
+  }, duration);
 }
 
 function status(text, kind = 'idle') {
@@ -194,6 +194,8 @@ function prepareHost() {
   }
   const help = $('shortcutHelp');
   if (help) help.textContent = 'Dans l’app, les boutons Volume lancent la lecture quand la caméra est active en mode manuel ; ailleurs, ils règlent le volume.';
+  // Exporter becomes « Enregistrer » (a file on the phone); Partager sends it.
+  ui.shareCsv.hidden = false;
   host.onMessage(handleHostMessage);
 }
 
@@ -218,6 +220,15 @@ function handleHostMessage(event) {
       flushSharedFiles();
     }
     if (event.rejected) message(`${event.rejected} fichier${event.rejected > 1 ? 's partagés ignorés' : ' partagé ignoré'} : image trop volumineuse ou illisible.`, 'warning');
+  } else if (event.type === 'save-result') {
+    // Cancelled in Android's « Enregistrer sous » : nothing to say.
+    if (event.status === 'saved') {
+      const name = typeof event.name === 'string' && event.name.trim() ? event.name.trim().slice(0, 120) : 'fichier CSV';
+      toast(`Enregistré : ${name}`);
+    } else if (event.status === 'failed') {
+      // A toast, not the banner: on a phone the banner would cover Partager.
+      toast('Enregistrement impossible à cet endroit. Choisis un autre dossier, ou utilise Partager.', 6000);
+    }
   }
 }
 
@@ -630,9 +641,12 @@ function updateHistorySelection(visible, displayed = visible) {
     : 'Aucune sélection';
   ui.clearSelection.hidden = selectedCount === 0;
   ui.copySelection.disabled = ui.deleteSelection.disabled = selectedCount === 0;
-  ui.exportCsv.querySelector('span').textContent = selectedCount ? 'Exporter la sélection' : 'Exporter CSV';
-  ui.exportCsv.setAttribute('aria-label', selectedCount
-    ? `Exporter ${selectedCount === 1 ? 'le scan sélectionné' : `les ${selectedCount} scans sélectionnés`} en CSV` : 'Exporter tout l’historique en CSV');
+  const exportTarget = selectedCount
+    ? (selectedCount === 1 ? 'le scan sélectionné' : `les ${selectedCount} scans sélectionnés`) : 'tout l’historique';
+  const exportVerb = host ? 'Enregistrer' : 'Exporter';
+  ui.exportCsv.querySelector('span').textContent = selectedCount ? `${exportVerb} la sélection` : `${exportVerb} CSV`;
+  ui.exportCsv.setAttribute('aria-label', `${exportVerb} ${exportTarget} en CSV${host ? ' sur le téléphone' : ''}`);
+  ui.shareCsv.setAttribute('aria-label', `Partager ${exportTarget} en CSV`);
   ui.historyTimezone.textContent = historyClockFormat.resolvedOptions().timeZone;
   if (state.pendingDeleteBatch) {
     state.pendingDeleteBatch = reconcileHistorySelection(state.records, state.pendingDeleteBatch);
@@ -780,7 +794,7 @@ function renderHistory() {
   ui.uniqueCount.textContent = String(state.records.length);
   const total = state.records.reduce((sum, record) => sum + record.count, 0);
   ui.totalCount.textContent = String(total);
-  ui.exportCsv.disabled = state.records.length === 0;
+  ui.exportCsv.disabled = ui.shareCsv.disabled = state.records.length === 0;
   ui.clearHistory.disabled = state.records.length === 0;
   workspace?.syncHistory({ total, unique: state.records.length });
   renderRecentReads();
@@ -1473,15 +1487,23 @@ async function importFiles(input) {
   flushSharedFiles();
 }
 
-function exportHistory() {
-  if (!state.records.length) return;
+/** The selected scans, or the whole history, as a CSV file. */
+function historyCsv() {
+  if (!state.records.length) return null;
   const rows = state.selectedHistory.size
     ? partitionHistorySelection(state.records, state.selectedHistory).removed : state.records;
-  if (!rows.length) return;
+  if (!rows.length) return null;
   const name = `ScanCam-${new Date().toISOString().slice(0, 10)}${state.selectedHistory.size ? '-selection' : ''}.csv`;
-  // In the app, Android's share sheet sends the file (mail, Drive, Teams…).
-  if (host?.shareFile({ name, mime: 'text/csv', text: toCsv(rows) })) return;
-  const blob = new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8' });
+  return { name, rows, text: toCsv(rows) };
+}
+
+function exportHistory() {
+  const csv = historyCsv();
+  if (!csv) return;
+  // In the app, Android's « Enregistrer sous » writes the file on the phone (or a cloud folder).
+  if (host?.saveFile({ name: csv.name, mime: 'text/csv', text: csv.text })) return;
+  const { name, rows } = csv;
+  const blob = new Blob([csv.text], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -1491,6 +1513,12 @@ function exportHistory() {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   toast(state.selectedHistory.size ? `${rows.length} scans exportés en CSV` : 'Historique exporté en CSV');
+}
+
+/** App only: Android's share sheet sends the file (mail, Drive, Bluetooth…). */
+function shareHistory() {
+  const csv = historyCsv();
+  if (csv) host?.shareFile({ name: csv.name, mime: 'text/csv', text: csv.text });
 }
 
 function resetResult() {
@@ -1644,6 +1672,7 @@ function bindEvents() {
   ui.cancelDeleteSelection.addEventListener('click', () => cancelDeleteSelection());
   ui.confirmDeleteSelection.addEventListener('click', deleteSelectedScans);
   ui.exportCsv.addEventListener('click', exportHistory);
+  ui.shareCsv.addEventListener('click', shareHistory);
   ui.clearHistory.addEventListener('click', () => {
     if (!state.records.length) return;
     state.pendingDelete = state.pendingDeleteBatch = null;

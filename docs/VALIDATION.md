@@ -1,6 +1,46 @@
-# Validation de ScanCam 1.5.0
+# Validation de ScanCam 1.5.1
 
-État de qualification du **3 décembre 2026**. La version 1.5.0 ajoute l’application Android autour du même lecteur. Les qualifications antérieures ci-dessous restent attachées à leur version et à leur date.
+État de qualification du **3 décembre 2026**. La version 1.5.1 sort le décodage du fil principal, allège les animations et, dans l’application Android, ajoute **Enregistrer** (« Enregistrer sous ») à côté de **Partager**. Les qualifications antérieures ci-dessous restent attachées à leur version et à leur date.
+
+## Qualification 1.5.1 — 3 décembre 2026
+
+**Aucune mesure sur téléphone physique n’est revendiquée.** Les mesures viennent de **Chromium sans écran (Playwright, Linux)**, rendu logiciel, viewport mobile, avec le bridage CPU ×4 de DevTools et la caméra synthétique de `tests/browser-camera-harness.mjs`. Ce bridage vise le fil principal de la page ; le worker n’est peut-être pas ralenti autant, si bien que la durée d’une analyse n’est pas représentative d’un téléphone. Ce qui est comparable, c’est la disponibilité du fil principal : images affichées et blocages. Deux séries ont été mesurées sur la même machine ; les écarts entre séries sont donnés sous forme de fourchette. Temps bloquant : part de chaque tâche au-delà de 50 ms, cumulée puis rapportée à la durée du scénario.
+
+### Fluidité (1.5.0 → 1.5.1)
+
+| Scénario | Images par seconde | Plus longue tâche du fil principal | Temps bloquant |
+| --- | --- | --- | --- |
+| Manuel, appuis Volume répétés | 38–49 → **44–57** | 587–1 198 ms → **88–124 ms** | 289 → **53** ms par seconde (une série) |
+| Auto, aucun code visible | 14–15 → **47–56** | 406–437 ms → **104–144 ms** | 638–657 → **22–33** ms par seconde |
+| Auto, Data Matrix pâle | 13–14 → **54–56** | 434–476 ms → **66–157 ms** | 645–651 → **5–14** ms par seconde |
+| Auto, QR visible | 9–16 → **53–57** | 415–717 ms → **51–202 ms** | 655–743 → **0–48** ms par seconde |
+| Démarrage : premier affichage / lecteur prêt | 476–716 / 1 697–1 828 ms → **336–384 / 858–1 448 ms** | | |
+
+### Lecture et démarrage du moteur
+
+| Périmètre | Résultat | Portée |
+| --- | --- | --- |
+| Résultats de lecture | **Identiques à 1.5.0** | Scènes QR, Data Matrix, Data Matrix pâle, deux codes, code hors cadre et vue vide, en Manuel et en Auto : mêmes codes lus, même choix du code central. |
+| Démarrage du worker | **Contrôlé** | Fichier ouvert en `file://`, page servie en http, constructeur `Worker` refusé (repli dans la page) et script du worker en erreur (repli dans la page) : le lecteur devient prêt dans les quatre cas. |
+| Tests automatisés | **100 réussis, 1 ignoré, aucun échec** | 101 tests, dont 6 pour `src/decoder-client.js` (repli, délai, transfert sans copie, interruption, redémarrage après arrêt du worker) et 4 pour le worker réel compilé (QR lu, filtre de format, image invalide, interruption entre deux passes). |
+
+### Application simulée
+
+34 contrôles sur 34 réussis (faux `ScanCamHost`, viewport 390 × 844), aucune erreur JavaScript dans les deux modes. En plus des contrôles de 1.5.0 :
+
+| Périmètre | Résultat | Portée |
+| --- | --- | --- |
+| Boutons d’export | **Contrôlés** | Dans l’application : **Enregistrer CSV** et **Partager**, libellés accessibles explicites ; dans le navigateur : **Exporter CSV** seul, comme avant. À 360 px de large, les trois boutons tiennent à côté de la recherche. |
+| Enregistrer | **Contrôlé** | Le CSV (`ScanCam-AAAA-MM-JJ.csv`, UTF-8 avec BOM) part vers « Enregistrer sous » et non vers le partage ; le nom retenu par l’utilisateur est confirmé ; une annulation ne dit rien ; un échec est signalé sans masquer **Partager**. |
+| Partager | **Contrôlé** | Même fichier, même contenu, vers la feuille de partage. |
+
+### APK
+
+Compilé, testé (JVM et lint) et vérifié par GitHub Actions : application **ScanCam**, `fr.estrasse.scancam.debug`, `versionName` 1.5.1, `versionCode` 10501, même clé que 1.5.0 (installation par-dessus, données conservées). Le HTML embarqué doit avoir le SHA-256 du lecteur compilé : `b4124e79ee947bb1c019244add0eb9fe0dbeb0dcbf563f72d34810da861289ce`. Le SHA-256 de l’APK est publié dans `SHA256SUMS.txt` avec la préversion.
+
+### Reste à qualifier sur un téléphone
+
+Fluidité réelle (GPU, WebView du téléphone), écran de démarrage, « Enregistrer sous » vers Téléchargements, la carte SD et Drive, retour dans l’application après ce choix.
 
 ## Qualification 1.5.0 — 3 décembre 2026
 

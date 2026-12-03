@@ -34,6 +34,7 @@ test('outgoing messages are versioned JSON and payloads cannot override their ty
   host.hello({ app: 'ScanCam', version: '1.5.0', type: 'copy' });
   host.copy(42);
   host.shareFile({ name: 'a.csv', mime: 'text/csv', text: 'x;y' });
+  host.saveFile({ name: 'b.csv', mime: 'text/csv', text: 1 });
   host.openUrl('https://example.org/');
   host.haptic();
   host.openSettings();
@@ -41,6 +42,7 @@ test('outgoing messages are versioned JSON and payloads cannot override their ty
     { app: 'ScanCam', version: '1.5.0', type: 'hello', v: 1 },
     { text: '42', type: 'copy', v: 1 },
     { name: 'a.csv', mime: 'text/csv', text: 'x;y', type: 'share-file', v: 1 },
+    { name: 'b.csv', mime: 'text/csv', text: '1', type: 'save-file', v: 1 },
     { url: 'https://example.org/', type: 'open-url', v: 1 },
     { type: 'haptic', v: 1 },
     { type: 'open-settings', v: 1 },
