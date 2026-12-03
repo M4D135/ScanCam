@@ -65,6 +65,21 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
 
+      # Noms seulement, jamais les valeurs : dit où le secret attendu a pu être rangé.
+      - name: Secrets visibles (diagnostic)
+        if: env.SCANCAM_KEYSTORE_PASSWORD == ''
+        env:
+          VISIBLE_SECRETS: ${{ toJSON(secrets) }}
+          VISIBLE_VARS: ${{ toJSON(vars) }}
+        run: |
+          secrets=$(jq -r 'keys - ["github_token"] | join(", ")' <<< "$VISIBLE_SECRETS")
+          variables=$(jq -r 'keys | join(", ")' <<< "$VISIBLE_VARS")
+          echo "Secrets du dépôt visibles par la CI : ${secrets:-aucun}"
+          echo "Variables du dépôt visibles par la CI : ${variables:-aucune}"
+          if jq -e 'has("SCANCAM_KEYSTORE_PASSWORD")' <<< "$VISIBLE_VARS" > /dev/null; then
+            echo "::warning::SCANCAM_KEYSTORE_PASSWORD est une variable, pas un secret : la supprimer et créer un secret avec un nouveau mot de passe."
+          fi
+
       - name: Clé de signature
         id: signing
         run: |
