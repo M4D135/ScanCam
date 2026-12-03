@@ -36,11 +36,13 @@
 
 ### APK
 
-Compilé, testé (JVM et lint) et vérifié par GitHub Actions : application **ScanCam**, `fr.estrasse.scancam.debug`, `versionName` 1.5.1, `versionCode` 10501, même clé que 1.5.0 (installation par-dessus, données conservées). Le HTML embarqué doit avoir le SHA-256 du lecteur compilé : `b4124e79ee947bb1c019244add0eb9fe0dbeb0dcbf563f72d34810da861289ce`. Le SHA-256 de l’APK est publié dans `SHA256SUMS.txt` avec la préversion.
+Compilé, testé (JVM et lint) et vérifié par GitHub Actions. L’APK publié est l’application finale **ScanCam** : `fr.estrasse.scancam`, `versionName` 1.5.1, `versionCode` 10501, non débogable, réduit par R8, signé avec la clé privée du projet ; il est installé et lancé dans un émulateur Android 14 avant publication. Le HTML embarqué doit avoir le SHA-256 du lecteur compilé : `b4124e79ee947bb1c019244add0eb9fe0dbeb0dcbf563f72d34810da861289ce`. Le SHA-256 de l’APK est publié dans `SHA256SUMS.txt` avec la préversion.
+
+La compilation de test 1.5.1 (`fr.estrasse.scancam.debug`, clé du dépôt, alors nommée « ScanCam ») a été vérifiée de la même manière, sans émulateur ; c’est une autre application.
 
 ### Reste à qualifier sur un téléphone
 
-Fluidité réelle (GPU, WebView du téléphone), écran de démarrage, « Enregistrer sous » vers Téléchargements, la carte SD et Drive, retour dans l’application après ce choix.
+Fluidité réelle (GPU, WebView du téléphone), écran de démarrage, « Enregistrer sous » vers Téléchargements, la carte SD et Drive, retour dans l’application après ce choix, et l’application finale sur un téléphone (l’émulateur n’a ni caméra ni boutons physiques).
 
 ## Qualification 1.5.0 — 3 décembre 2026
 

@@ -60,7 +60,7 @@ android {
             keyPassword = "android"
             storeType = "pkcs12"
         }
-        // Production key: password-protected file created once by CI from the
+        // ScanCam's own key: password-protected file created once by CI from the
         // SCANCAM_KEYSTORE_PASSWORD secret (see docs/ANDROID.md).
         create("release") {
             val keystore = rootProject.file("signing/release.p12")
@@ -76,13 +76,14 @@ android {
     }
 
     buildTypes {
-        // The app installed so far (fr.estrasse.scancam.debug, repository key):
-        // named ScanCam, and each new build installs over it with its data.
+        // Development builds (fr.estrasse.scancam.debug, public repository key),
+        // installable next to ScanCam under another name.
         getByName("debug") {
             applicationIdSuffix = ".debug"
             signingConfig = signingConfigs.getByName("debug")
-            resValue("string", "app_name", "ScanCam")
+            resValue("string", "app_name", "ScanCam debug")
         }
+        // ScanCam itself (fr.estrasse.scancam): not debuggable, R8, private key.
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true

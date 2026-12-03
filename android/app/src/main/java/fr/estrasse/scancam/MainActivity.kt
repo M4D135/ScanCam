@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.util.Log
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -366,6 +367,8 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
     // ---- Requests from the page (HostBridge.Actions) ----
 
     override fun onPageReady() {
+        // One line per page load: also how CI's emulator check knows the bridge works.
+        Log.i(LOG_TAG, "Page prête, pont actif")
         revealPage()
         deliverShared()
     }
@@ -513,5 +516,6 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
     private companion object {
         const val FIRST_FRAME_TIMEOUT_MS = 1500L
         const val STATE_PENDING_EXPORT = "pendingExport"
+        const val LOG_TAG = "ScanCam"
     }
 }

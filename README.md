@@ -4,7 +4,7 @@
 
 ScanCam 1.5.1 fonctionne dans un fichier HTML autonome et en **application Android**. Le moteur de lecture est inclus : aucune installation, aucun abonnement, aucun compte et aucun serveur local ne sont nécessaires pour utiliser le fichier téléchargé. Le traitement des images reste sur l’appareil.
 
-La version **1.5.1** rend la visée plus fluide : le décodage tourne dans un **fil séparé** (Web Worker) et les images de la caméra lui sont transmises sans copie, si bien que l’interface ne se fige plus pendant une analyse ; les animations du viseur ne sollicitent plus que le compositeur et le flou derrière les barres disparaît. Les résultats de lecture sont inchangés ; un navigateur qui refuse les workers garde l’ancien fonctionnement. Dans l’application Android, **Enregistrer** place le CSV sur le téléphone (« Enregistrer sous » d’Android), **Partager** l’envoie, et l’application s’appelle désormais simplement **ScanCam**.
+La version **1.5.1** rend la visée plus fluide : le décodage tourne dans un **fil séparé** (Web Worker) et les images de la caméra lui sont transmises sans copie, si bien que l’interface ne se fige plus pendant une analyse ; les animations du viseur ne sollicitent plus que le compositeur et le flou derrière les barres disparaît. Les résultats de lecture sont inchangés ; un navigateur qui refuse les workers garde l’ancien fonctionnement. Dans l’application Android, **Enregistrer** place le CSV sur le téléphone (« Enregistrer sous » d’Android) et **Partager** l’envoie. L’APK publié devient l’application finale **ScanCam** (`fr.estrasse.scancam`) : non débogable, signée avec la clé privée du projet et lancée dans un émulateur avant chaque publication. Elle remplace les compilations de test, qui restent une autre application : voir [la migration](docs/ANDROID.md#depuis-une-ancienne-compilation-de-test).
 
 La version **1.5.0** ajoute l’**application Android**. Elle embarque le même lecteur et apporte ce qu’une page web ne peut pas obtenir : les **boutons Volume** déclenchent la lecture, l’export CSV passe par le partage Android, une photo de la galerie peut être partagée vers ScanCam, et l’application n’a aucun accès Internet. Le lecteur web reste identique dans le navigateur. Voir [`docs/ANDROID.md`](docs/ANDROID.md).
 
@@ -52,7 +52,7 @@ Trois images de démonstration entièrement fictives sont fournies dans `example
 
 ### Application Android
 
-1. Sur le téléphone, télécharger `ScanCam-x.y.z.apk` dans les [Releases du projet](https://github.com/M4D135/ScanCam/releases) (préversion **android-preview** ou release d’une version). Chaque version s’installe par-dessus la précédente, historique et réglages conservés.
+1. Sur le téléphone, télécharger `ScanCam-x.y.z.apk` dans les [Releases du projet](https://github.com/M4D135/ScanCam/releases) (préversion **android-preview** ou release d’une version). C’est l’application **ScanCam** (`fr.estrasse.scancam`) ; chaque version s’installe par-dessus la précédente, historique et réglages conservés. Une ancienne compilation de test (« ScanCam test ») est une autre application : enregistrer son historique en CSV, puis la désinstaller.
 2. Autoriser l’installation lorsque Android le demande, puis ouvrir **ScanCam**.
 3. Appuyer sur **Caméra** et accepter l’accès à la caméra. En mode **Manuel**, viser puis appuyer sur **Scanner** ou sur un **bouton Volume**.
 

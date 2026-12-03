@@ -2,12 +2,14 @@ name: Android
 
 # APK Android : le lecteur compilé (dist/ScanCam.html) dans la coque native android/.
 #
-# - Toute branche poussée : ScanCam-x.y.z.apk, l'application ScanCam (fr.estrasse.scancam.debug)
-#   signée avec la clé du dépôt ; chaque version s'installe par-dessus la précédente. Publiée
-#   dans la préversion android-preview, et attachée à la release pour un tag v*.
-# - main et tags v*, si le secret SCANCAM_KEYSTORE_PASSWORD existe : en plus,
-#   ScanCam-x.y.z-cle-privee.apk (fr.estrasse.scancam), signée avec la clé privée
-#   android/signing/release.p12, créée une seule fois depuis main à partir du secret.
+# - ScanCam-x.y.z.apk : l'application ScanCam (fr.estrasse.scancam), compilation finale,
+#   non débogable, signée avec la clé privée android/signing/release.p12. Cette clé est
+#   créée une seule fois, par la première exécution qui dispose du secret
+#   SCANCAM_KEYSTORE_PASSWORD, puis enregistrée dans sa branche ; une autre branche ne
+#   peut pas en créer une seconde. Avant publication, l'APK est lancé dans un émulateur.
+# - Sans ce secret : ScanCam-x.y.z-debug.apk seulement (fr.estrasse.scancam.debug, clé
+#   publique du dépôt), pour essai.
+# Branches : préversion android-preview. Tags v* : APK final attaché à la release.
 
 on:
   push:
@@ -18,7 +20,7 @@ on:
 permissions:
   contents: write
 
-# Une seule exécution à la fois : la clé de production ne peut pas être créée deux fois.
+# Une seule exécution à la fois : la clé ne peut pas être créée deux fois.
 concurrency:
   group: android-apk
   cancel-in-progress: false
@@ -26,7 +28,7 @@ concurrency:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       SCANCAM_KEYSTORE_PASSWORD: ${{ secrets.SCANCAM_KEYSTORE_PASSWORD }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -62,17 +64,30 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
 
-      - name: Clé de production
+      - name: Secret de signature absent
+        if: env.SCANCAM_KEYSTORE_PASSWORD == ''
+        run: |
+          echo "::warning::Secret SCANCAM_KEYSTORE_PASSWORD absent : pas d'application ScanCam signée, seul ScanCam-x.y.z-debug.apk est publié."
+
+      - name: Clé de signature
         id: signing
-        if: env.SCANCAM_KEYSTORE_PASSWORD != '' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        if: env.SCANCAM_KEYSTORE_PASSWORD != ''
         run: |
           set -euo pipefail
           keystore=android/signing/release.p12
           if [ ! -f "$keystore" ]; then
-            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
-              echo "::error::La clé de production n'existe pas encore : pousse d'abord sur main."
+            if [[ "$GITHUB_REF" != refs/heads/* ]]; then
+              echo "::error::Aucune clé dans $GITHUB_REF : la clé se crée depuis une branche."
               exit 1
             fi
+            # Une seule clé : si une autre branche en a déjà une, la fusionner d'abord.
+            git fetch -q --no-tags --depth=1 origin '+refs/heads/*:refs/remotes/origin/*'
+            for ref in $(git for-each-ref --format='%(refname)' refs/remotes/origin); do
+              if git cat-file -e "$ref:$keystore" 2>/dev/null; then
+                echo "::error::La clé existe déjà sur ${ref#refs/remotes/origin/} : fusionne cette branche avant de compiler ${GITHUB_REF_NAME}."
+                exit 1
+              fi
+            done
             # RSA 4096, 100 ans ; le fichier n'est lisible qu'avec le mot de passe du secret.
             keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$keystore" -alias scancam \
               -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=ScanCam, O=estrasse.fr, C=FR" \
@@ -80,9 +95,9 @@ jobs:
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git add "$keystore"
-            git commit -q -m "Android : clé de signature de production (protégée par le secret)"
-            git push -q origin HEAD:main
-            echo "::notice::Clé de production créée et enregistrée dans $keystore."
+            git commit -q -m "Android : clé de signature de ScanCam (protégée par le secret)"
+            git push -q origin "HEAD:$GITHUB_REF"
+            echo "::notice::Clé créée et enregistrée dans $keystore (branche $GITHUB_REF_NAME)."
           fi
           keytool -list -v -keystore "$keystore" -storepass:env SCANCAM_KEYSTORE_PASSWORD | grep -E "SHA256:" | head -1
           echo "ready=true" >> "$GITHUB_OUTPUT"
@@ -105,28 +120,67 @@ jobs:
           version=$(node -p "require('./package.json').version")
           tools="$ANDROID_HOME/build-tools/36.0.0"
           mkdir -p out
-          cp android/app/build/outputs/apk/debug/app-debug.apk "out/ScanCam-$version.apk"
-          release=android/app/build/outputs/apk/release/app-release.apk
-          if [ -f "$release" ]; then cp "$release" "out/ScanCam-$version-cle-privee.apk"; fi
-          for apk in out/*.apk; do
-            echo "== $apk ($(stat -c %s "$apk") octets)"
-            "$tools/apksigner" verify --print-certs "$apk" | grep -E "Signer #1 certificate (DN|SHA-256)"
-            "$tools/aapt2" dump badging "$apk" | grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission|application-label|launchable-activity):"
-          done
+          if [ "${{ steps.signing.outputs.ready }}" = "true" ]; then
+            apk="out/ScanCam-$version.apk"
+            cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+            badging=$("$tools/aapt2" dump badging "$apk")
+            grep -q "^package: name='fr.estrasse.scancam' " <<< "$badging" || { echo "::error::Paquet inattendu dans $apk."; exit 1; }
+            if grep -q "^application-debuggable" <<< "$badging"; then echo "::error::$apk est débogable."; exit 1; fi
+            signer=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+            if [ -z "$signer" ] || [ "$signer" = "2d11aebd78ca0f9e523a61db363e42032edc5654accfe29cf4cdd6ae3c1f68b8" ]; then
+              echo "::error::$apk doit être signé avec la clé privée de ScanCam."
+              exit 1
+            fi
+          else
+            apk="out/ScanCam-$version-debug.apk"
+            cp android/app/build/outputs/apk/debug/app-debug.apk "$apk"
+          fi
+          echo "== $apk ($(stat -c %s "$apk") octets)"
+          "$tools/apksigner" verify --print-certs "$apk" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          "$tools/aapt2" dump badging "$apk" | grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission|application-label|application-debuggable|launchable-activity):?" || true
           (cd out && sha256sum *.apk | tee SHA256SUMS.txt)
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+
+      - name: KVM pour l'émulateur
+        if: steps.signing.outputs.ready == 'true'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Lancement dans un émulateur Android 14
+        if: steps.signing.outputs.ready == 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: bash .github/scripts/android-smoke.sh "${{ steps.apk.outputs.apk }}" smoke/ScanCam-${{ steps.apk.outputs.version }}-lancement.png
 
       - name: Publication
         run: |
           set -euo pipefail
           version="${{ steps.apk.outputs.version }}"
+          apk="${{ steps.apk.outputs.apk }}"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             tag="${GITHUB_REF#refs/tags/}"
+            if [ "${{ steps.signing.outputs.ready }}" != "true" ]; then
+              echo "::warning::Pas de clé de signature : rien n'est attaché à $tag."
+              exit 0
+            fi
             gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --verify-tag --title "ScanCam $version" --notes "ScanCam $version."
-            gh release upload "$tag" out/*.apk --clobber
+            gh release upload "$tag" "$apk" --clobber
           else
-            notes="APK compilés depuis ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). ScanCam-$version.apk : l'application ScanCam, à installer par-dessus la précédente (historique et réglages conservés). Sommes SHA-256 dans SHA256SUMS.txt."
+            if [ "${{ steps.signing.outputs.ready }}" = "true" ]; then
+              notes="ScanCam-$version.apk : l'application ScanCam (fr.estrasse.scancam), compilée depuis ${GITHUB_REF_NAME} (${GITHUB_SHA::7}), signée avec sa clé privée ; chaque version s'installe par-dessus la précédente. Lancée dans un émulateur Android 14 avant publication (capture jointe). Somme SHA-256 dans SHA256SUMS.txt."
+            else
+              notes="ScanCam-$version-debug.apk : compilation de développement depuis ${GITHUB_REF_NAME} (${GITHUB_SHA::7}), clé publique du dépôt. Le secret SCANCAM_KEYSTORE_PASSWORD manque pour produire l'application ScanCam."
+            fi
             gh release delete android-preview --cleanup-tag --yes > /dev/null 2>&1 || true
             gh release create android-preview --prerelease --target "$GITHUB_SHA" \
-              --title "ScanCam Android $version — préversion (${GITHUB_REF_NAME})" --notes "$notes" out/*.apk out/SHA256SUMS.txt
+              --title "ScanCam Android $version — préversion (${GITHUB_REF_NAME})" --notes "$notes" \
+              "$apk" out/SHA256SUMS.txt $(ls smoke/*.png 2>/dev/null || true)
           fi
