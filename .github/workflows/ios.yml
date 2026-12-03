@@ -74,7 +74,11 @@ jobs:
           mkdir -p out
           rm -rf export && mkdir -p export/ScanCam-iOS
           cp -R ios/ScanCam ios/ScanCamTests ios/ScanCam.xcodeproj ios/project.yml ios/LISEZ-MOI.txt export/ScanCam-iOS/
-          (cd export && ditto -c -k --keepParent ScanCam-iOS "../out/ScanCam-$VERSION-ios-xcode.zip")
+          # Sans les fichiers ._ de macOS : Xcode les prendrait pour des schémas ou des réglages.
+          (cd export && ditto -c -k --norsrc --noextattr --noacl --keepParent ScanCam-iOS "../out/ScanCam-$VERSION-ios-xcode.zip")
+          if unzip -l "out/ScanCam-$VERSION-ios-xcode.zip" | grep -E '/\._|__MACOSX'; then
+            echo "::error::fichiers de métadonnées macOS dans le zip"; exit 1
+          fi
           unzip -l "out/ScanCam-$VERSION-ios-xcode.zip" | tail -n 3
 
       - name: Simulateur d'iPhone
