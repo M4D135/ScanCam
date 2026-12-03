@@ -16,7 +16,7 @@ L’application Android reprend **le même lecteur** que la version web : le fic
 
 ## Installer
 
-1. Sur le téléphone, ouvrir les [Releases du projet](https://github.com/M4D135/ScanCam/releases) et télécharger **`ScanCam-x.y.z.apk`** : dans la préversion **android-preview** (dernière compilation) ou dans la release d’une version. C’est l’application **ScanCam** (`fr.estrasse.scancam`, compilation finale signée avec la clé privée du projet) : chaque nouvelle version s’installe par-dessus la précédente, réglages et historique conservés.
+1. Sur le téléphone, ouvrir les [Releases du projet](https://github.com/M4D135/ScanCam/releases) et télécharger **`ScanCam-x.y.z.apk`** : dans la préversion **android-preview** (dernière compilation) ou dans la release d’une version. C’est l’application **ScanCam** (`fr.estrasse.scancam`, compilation finale signée avec la clé du projet) : chaque nouvelle version s’installe par-dessus la précédente, réglages et historique conservés.
 2. Autoriser l’installation depuis le navigateur ou le gestionnaire de fichiers lorsque Android le demande.
 3. Ouvrir **ScanCam**, appuyer sur **Caméra** et accepter l’accès à la caméra.
 
@@ -24,13 +24,13 @@ Android 8.0 ou supérieur et une version à jour d’**Android System WebView** 
 
 ### Depuis une ancienne compilation de test
 
-Les APK publiés avant la clé privée (« ScanCam test », puis « ScanCam » 1.5.1, paquet `fr.estrasse.scancam.debug`) sont une **autre application** : la nouvelle s’installe à côté et ne reprend pas leurs données.
+Les APK publiés avant la clé de ScanCam (« ScanCam test », puis « ScanCam » 1.5.1, paquet `fr.estrasse.scancam.debug`) sont une **autre application** : la nouvelle s’installe à côté et ne reprend pas leurs données.
 
 1. Installer `ScanCam-x.y.z.apk` et vérifier que la caméra fonctionne.
 2. Dans l’ancienne (celle qui contient l’historique) : **Historique → Enregistrer CSV**, si l’historique doit être gardé. Il ne peut pas être réimporté : le CSV sert d’archive.
 3. Désinstaller l’ancienne.
 
-`ScanCam-x.y.z-debug.apk` (« ScanCam debug », `fr.estrasse.scancam.debug`) est une compilation de développement : elle n’est publiée que si le secret de signature manque.
+« ScanCam debug » (`fr.estrasse.scancam.debug`) est la compilation de développement locale ; elle n’est plus publiée.
 
 ## Déclencher avec les boutons
 
@@ -84,24 +84,15 @@ La tâche `copyWebApp…` copie `dist/ScanCam.html` dans les ressources de l’A
 
 | APK | Clé | Où |
 | --- | --- | --- |
-| ScanCam (`fr.estrasse.scancam`), compilation finale | `android/signing/release.p12`, RSA 4096, protégée par le mot de passe du secret | Toutes les branches et tags `v*`, dès que le secret existe |
-| ScanCam debug (`fr.estrasse.scancam.debug`), développement | Clé du dépôt, `android/signing/debug.keystore` (mot de passe public `android`) | Publiée seulement sans le secret |
+| ScanCam (`fr.estrasse.scancam`), compilation finale | `android/signing/release.p12`, RSA 4096, mot de passe dans `android/signing/release.properties` | Toutes les branches et tags `v*` |
+| ScanCam debug (`fr.estrasse.scancam.debug`), développement local | Clé publique du dépôt, `android/signing/debug.keystore` (mot de passe `android`) | Jamais publiée |
 
-La clé du dépôt n’est pas secrète : toute personne qui a le dépôt ou le pack DEV peut signer un APK capable de remplacer ScanCam debug. C’est pourquoi l’application distribuée utilise la clé privée.
+La clé de ScanCam est **rangée dans le dépôt privé**, avec son mot de passe : pas de secret GitHub à créer ni à garder. Elle est exclue du pack DEV. En contrepartie, toute personne qui peut lire le dépôt peut signer une mise à jour de ScanCam : le dépôt doit rester privé. Certificat : SHA-256 `fc:a7:95:e7:84:bb:16:ec:ab:13:3f:6f:97:6d:6f:3d:fa:c0:63:6e:f5:e4:2a:36:4b:fc:19:1d:c2:3a:a7:86`.
 
-**Action unique à faire :** créer le secret de dépôt **`SCANCAM_KEYSTORE_PASSWORD`** (GitHub → Settings → Secrets and variables → Actions → New repository secret) avec un mot de passe long et aléatoire, **enregistré d’abord dans un gestionnaire de mots de passe** : GitHub ne le réaffiche jamais, et sans lui aucune mise à jour ne pourrait plus être signée. Depuis un poste avec `gh` :
+Avant publication, la CI vérifie l’APK (paquet `fr.estrasse.scancam`, non débogable, signé par ce certificat), puis l’installe et le lance deux fois dans un **émulateur Android 14**, à froid puis après arrêt forcé : ni plantage ni « ne répond pas », page chargée, pont actif et moteur de lecture prêt (messages `Page prête` et `moteur de lecture prêt` du journal). La capture de l’écran est jointe à la préversion.
 
-```sh
-gh secret set SCANCAM_KEYSTORE_PASSWORD --repo M4D135/ScanCam
-```
-
-À la première compilation qui dispose de ce secret, quelle que soit la branche, le workflow génère `release.p12`, l’enregistre dans cette branche (le fichier est inutilisable sans le mot de passe), puis signe ScanCam. Une autre branche ne peut pas créer une seconde clé : sa compilation échoue et demande de fusionner d’abord la branche qui porte la clé. Les compilations suivantes réutilisent la même clé : c’est elle qui permet d’installer les mises à jour **sans désinstaller** l’application ni perdre son historique.
-
-Avant publication, la CI vérifie l’APK final (paquet `fr.estrasse.scancam`, non débogable, signataire différent de la clé du dépôt), puis l’installe et le lance deux fois dans un **émulateur Android 14**, à froid puis après arrêt forcé : ni plantage ni « ne répond pas », page chargée et pont actif (message `Page prête` du journal). La capture de l’écran est jointe à la préversion.
-
-- Ne jamais supprimer `release.p12` ni changer le secret : un APK signé par une autre clé ne peut pas remplacer l’application installée.
-- Pour une compilation locale signée : `SCANCAM_KEYSTORE_PASSWORD=… ./gradlew assembleRelease`.
-- Sans secret, la CI publie seulement `ScanCam-x.y.z-debug.apk` (développement, clé du dépôt). Elle compile quand même la version finale avec une clé jetable, jamais enregistrée ni publiée, pour la vérifier et la lancer dans l’émulateur.
+- Ne jamais supprimer ni remplacer `release.p12` : un APK signé par une autre clé ne peut pas remplacer l’application installée, il faudrait la désinstaller et perdre son historique.
+- Compilation locale signée : `./gradlew assembleRelease`, depuis `android/`.
 
 ## Mettre à jour
 

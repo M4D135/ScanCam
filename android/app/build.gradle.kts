@@ -60,16 +60,17 @@ android {
             keyPassword = "android"
             storeType = "pkcs12"
         }
-        // ScanCam's own key: password-protected file created once by CI from the
-        // SCANCAM_KEYSTORE_PASSWORD secret (see docs/ANDROID.md).
+        // ScanCam's own key, kept in this private repository with its password
+        // (signing/release.properties), never in the DEV pack: whoever can read
+        // the repository can sign an update (see docs/ANDROID.md).
         create("release") {
-            val keystore = rootProject.file("signing/release.p12")
-            val password = providers.environmentVariable("SCANCAM_KEYSTORE_PASSWORD").orNull
-            if (keystore.isFile && !password.isNullOrEmpty()) {
-                storeFile = keystore
-                storePassword = password
-                keyAlias = "scancam"
-                keyPassword = password
+            val properties = rootProject.file("signing/release.properties")
+            if (properties.isFile) {
+                val values = java.util.Properties().apply { properties.inputStream().use { load(it) } }
+                storeFile = rootProject.file("signing/" + values.getProperty("storeFile", "release.p12"))
+                storePassword = values.getProperty("storePassword")
+                keyAlias = values.getProperty("keyAlias", "scancam")
+                keyPassword = values.getProperty("keyPassword") ?: values.getProperty("storePassword")
                 storeType = "pkcs12"
             }
         }
@@ -88,7 +89,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Unsigned when the production key is unavailable (no secret).
+            // Unsigned if signing/release.properties is missing (CI then fails).
             signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
             resValue("string", "app_name", "ScanCam")
         }
