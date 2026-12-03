@@ -68,5 +68,17 @@ if [ -z "$pid" ]; then
   echo "::error::ScanCam ne tourne plus après le lancement."
   problem=1
 fi
-[ -z "$problem" ] || exit 1
+echo "== Système (événements de ScanCam)"
+adb logcat -d -b events | grep -E "am_(proc_start|proc_died|kill|anr|crash|low_memory)" | grep -iE "scancam|low_memory" | tail -n 20 || true
+adb logcat -d | grep -E "ActivityManager|lowmemorykiller|lmkd|libc|DEBUG|crash_dump|WindowManager" | grep -iE "scancam|kill|died|signal|abort|tombstone" | tail -n 40 || true
+adb logcat -d -b crash | tail -n 80 || true
+adb shell cat /proc/meminfo | head -n 3 || true
+if [ -n "$problem" ]; then
+  # Les journaux sont lisibles sans artefact : la capture y est copiée en base64.
+  echo "== CAPTURE PNG BASE64 =="
+  base64 -w 0 "$shot"
+  echo
+  echo "== FIN CAPTURE =="
+  exit 1
+fi
 echo "ScanCam lancé deux fois : page prête, processus $pid, ni plantage ni « ne répond pas »."
