@@ -19,23 +19,51 @@ function replaceOnce(source, marker, replacement) {
   return source.replace(marker, () => replacement);
 }
 
-// A single IIFE works from file:/// without module loading, fetch, a local
-// server, a service worker, or an installation on the end user's computer.
-const result = await build({
+const common = {
   absWorkingDir: root,
-  entryPoints: ["src/app.js"],
   bundle: true,
   write: false,
   format: "iife",
   platform: "browser",
   target: ["chrome109", "edge109"],
-  loader: { ".wasm": "base64" },
   minify: true,
   legalComments: "inline",
   charset: "utf8",
-  define: { __SCANCAM_VERSION__: JSON.stringify(pkg.version) },
   logLevel: "warning",
+};
+
+// The decoder (ZXing WebAssembly, recovery passes) is its own IIFE. The page
+// embeds it as text and starts it in a dedicated worker from a blob: URL, so
+// frame analysis never blocks the interface.
+const decoderBuild = await build({
+  ...common,
+  entryPoints: ["src/decode-worker.js"],
+  loader: { ".wasm": "base64" },
 });
+const decoderSource = decoderBuild.outputFiles[0].text;
+const embedDecoder = {
+  name: "scancam-decode-worker",
+  setup(context) {
+    context.onResolve({ filter: /^scancam:decode-worker$/ }, ({ path }) => ({ path, namespace: "scancam" }));
+    context.onLoad({ filter: /.*/, namespace: "scancam" }, () => ({
+      contents: `export default ${JSON.stringify(decoderSource)};`,
+      loader: "js",
+    }));
+  },
+};
+
+// A single IIFE works from file:/// without module loading, fetch, a local
+// server, a service worker, or an installation on the end user's computer.
+const result = await build({
+  ...common,
+  entryPoints: ["src/app.js"],
+  plugins: [embedDecoder],
+  define: { __SCANCAM_VERSION__: JSON.stringify(pkg.version) },
+});
+// The page must carry the decoder once, as the worker text, never bundled twice.
+if (result.outputFiles[0].text.split("readBarcodesFromPixmap").length !== 2) {
+  throw new Error("Le décodeur doit exister une seule fois, dans le texte du worker.");
+}
 
 const escapeScript = (text) => text.replace(/<\/script/gi, "<\\/script");
 const script = escapeScript(result.outputFiles[0].text);

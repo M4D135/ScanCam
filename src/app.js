@@ -1,5 +1,6 @@
-import { initDecoder } from './decoder.js';
-import { readFrame, getScanRegion } from './detection.js';
+import decoderSource from 'scancam:decode-worker';
+import { createDecoderClient } from './decoder-client.js';
+import { getScanRegion } from './scan-region.js';
 import { buildVideoConstraints, createCameraController } from './camera.js';
 import { parseLabelFields, safeHttpUrl, formatLabel, toCsv } from './core.js';
 import { normalizeVolume, playScanBeep } from './sound.js';
@@ -60,6 +61,7 @@ let manualScanner;
 let host = null;
 let pendingSharedFiles = [];
 let decoderQueue = Promise.resolve();
+const decoder = createDecoderClient({ source: decoderSource });
 const historyCheckboxKeys = new WeakMap();
 const historyDateFormat = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const historyClockFormat = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 });
@@ -94,9 +96,10 @@ function toast(text) {
 }
 
 function status(text, kind = 'idle') {
-  ui.scanStatus.textContent = text;
-  ui.scanStatus.dataset.state = kind;
-  ui.viewport.dataset.state = kind;
+  // Automatic scanning repeats the same status: unchanged text costs no layout.
+  if (ui.scanStatus.textContent !== text) ui.scanStatus.textContent = text;
+  if (ui.scanStatus.dataset.state !== kind) ui.scanStatus.dataset.state = kind;
+  if (ui.viewport.dataset.state !== kind) ui.viewport.dataset.state = kind;
 }
 
 function setControls() {
@@ -865,10 +868,12 @@ function updateScanGuide() {
   const scale = Math.min(ui.viewport.clientWidth / width, ui.viewport.clientHeight / height);
   const left = (ui.viewport.clientWidth - width * scale) / 2;
   const top = (ui.viewport.clientHeight - height * scale) / 2;
-  Object.assign(ui.scanGuide.style, {
+  const box = {
     left: `${left + region.x * scale}px`, top: `${top + region.y * scale}px`,
     width: `${region.width * scale}px`, height: `${region.height * scale}px`,
-  });
+  };
+  // Called after every analysis: rewriting an unchanged guide would repaint it.
+  for (const [key, value] of Object.entries(box)) if (ui.scanGuide.style[key] !== value) ui.scanGuide.style[key] = value;
 }
 
 function cameraFrameSize(width, height) {
@@ -882,11 +887,12 @@ function isScannerSurface() {
 }
 
 // One decoder pipeline for camera and imported images. An aborted older request
-// must settle before the next one enters the shared WASM reader.
+// must settle before the next one enters the shared WASM reader. The analysis
+// runs in a worker (decoder-client.js): the page stays responsive meanwhile.
 function decodeImage(image, options) {
   const pending = decoderQueue.then(() => {
     if (options.signal?.aborted) throw new DOMException('Lecture interrompue.', 'AbortError');
-    return readFrame(image, options);
+    return decoder.decode(image, options);
   });
   decoderQueue = pending.catch(() => {});
   return pending;
@@ -931,15 +937,31 @@ function changeScanMode(value) {
   savePreferences();
 }
 
-function captureManualFrame() {
+/**
+ * One camera frame at analysis size. With a worker decoder the page only
+ * snapshots the video (ImageBitmap); scaling and reading the pixels happen in
+ * the worker. Otherwise the pixels are read here, as before.
+ */
+async function captureVideoFrame(size) {
+  if (decoder.supportsBitmaps && typeof createImageBitmap === 'function') {
+    try {
+      return { bitmap: await createImageBitmap(ui.video), width: size.width, height: size.height };
+    } catch {
+      // A browser that cannot snapshot this video falls back to the canvas.
+    }
+  }
+  if (frameCanvas.width !== size.width) frameCanvas.width = size.width;
+  if (frameCanvas.height !== size.height) frameCanvas.height = size.height;
+  frameContext.drawImage(ui.video, 0, 0, size.width, size.height);
+  return frameContext.getImageData(0, 0, size.width, size.height);
+}
+
+async function captureManualFrame() {
   if (!state.running || ui.scanMode.value === 'auto' || !isScannerSurface() ||
       document.hidden || ui.video.readyState < 2 || !ui.video.videoWidth) return null;
   const size = cameraFrameSize(ui.video.videoWidth, ui.video.videoHeight);
-  frameCanvas.width = size.width;
-  frameCanvas.height = size.height;
-  frameContext.drawImage(ui.video, 0, 0, size.width, size.height);
   return {
-    image: frameContext.getImageData(0, 0, size.width, size.height),
+    image: await captureVideoFrame(size),
     ...size, region: getScanRegion(size.width, size.height, 'center'),
     cameraToken: state.cameraToken, revision: state.detectionRevision,
     mode: ui.formatSelect.value, profile: ui.detectionProfile.value, tryHarder: ui.tryHarder.checked,
@@ -1337,10 +1359,11 @@ async function scanFrame(token, cycle) {
   try {
     if (ui.video.readyState >= 2 && ui.video.videoWidth > 0) {
       const size = cameraFrameSize(ui.video.videoWidth, ui.video.videoHeight);
-      frameCanvas.width = size.width;
-      frameCanvas.height = size.height;
-      frameContext.drawImage(ui.video, 0, 0, frameCanvas.width, frameCanvas.height);
-      const image = frameContext.getImageData(0, 0, frameCanvas.width, frameCanvas.height);
+      const image = await captureVideoFrame(size);
+      if (!current()) {
+        image.bitmap?.close?.();
+        return;
+      }
       const revision = state.detectionRevision;
       const results = await decodeImage(image, {
         mode: ui.formatSelect.value, tryHarder: ui.tryHarder.checked,
@@ -1350,7 +1373,7 @@ async function scanFrame(token, cycle) {
       if (!current()) return;
       if (revision === state.detectionRevision) {
         ui.overlayCanvas.hidden = true;
-        ui.scanMetrics.textContent = `${frameCanvas.width} × ${frameCanvas.height} · analyse ${Math.round(performance.now() - started)} ms`;
+        ui.scanMetrics.textContent = `${size.width} × ${size.height} · analyse ${Math.round(performance.now() - started)} ms`;
         let accepted = false;
         for (const result of results) accepted = acceptResult(result, 'camera') || accepted;
         if (accepted) confirmCameraScan();
@@ -1709,6 +1732,10 @@ function bindEvents() {
 }
 
 async function boot() {
+  // Start the decoder worker first: its WebAssembly compiles while the
+  // interface is being built.
+  const decoderReady = decoder.init();
+  decoderReady.catch(() => {});
   host = connectHost(window);
   if (host) prepareHost();
   manualScanner = createManualScanner({
@@ -1786,7 +1813,10 @@ async function boot() {
   status('Chargement du lecteur…', 'loading');
   ui.engineStatus.textContent = 'Chargement…';
   try {
-    await initDecoder();
+    const decoderMode = await decoderReady;
+    document.documentElement.dataset.decoder = decoderMode;
+    ui.engineStatus.title = decoderMode === 'worker' ? 'Analyse dans un fil séparé : l’interface reste fluide.'
+      : 'Analyse dans la page : ce navigateur n’a pas pu démarrer de fil séparé.';
     state.ready = true;
     ui.engineStatus.textContent = 'Prêt · hors ligne';
     ui.engineStatus.dataset.state = 'success';

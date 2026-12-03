@@ -17,6 +17,7 @@ import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
@@ -63,6 +64,7 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
     private var pendingFiles: ValueCallback<Array<Uri>>? = null
     private var pendingShared: SharedImages.Batch? = null
     private var lightBars: Boolean? = null
+    private var pageVisible = false
 
     private val assetLoader by lazy {
         WebViewAssetLoader.Builder()
@@ -111,8 +113,32 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
             WindowInsetsCompat.CONSUMED
         }
         onBackPressedDispatcher.addCallback(this, back)
+        holdFirstFrame()
         // A restored activity must not import the images of its original share again.
         if (createWebView() && savedInstanceState == null) receiveShare(intent)
+    }
+
+    /**
+     * Keeps the launch screen (Android 12+) or the dark window until the page
+     * has started, instead of showing an empty WebView first. Never longer than
+     * FIRST_FRAME_TIMEOUT_MS, whatever happens to the page.
+     */
+    private fun holdFirstFrame() {
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!pageVisible) return false
+                content.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
+        content.postDelayed({ revealPage() }, FIRST_FRAME_TIMEOUT_MS)
+    }
+
+    private fun revealPage() {
+        if (pageVisible) return
+        pageVisible = true
+        findViewById<View>(android.R.id.content).invalidate()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -157,6 +183,7 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
             setPadding(padding, padding, padding, padding)
         }
         frame.addView(text, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        revealPage()
     }
 
     private inner class PageClient : WebViewClient() {
@@ -323,6 +350,7 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
     // ---- Requests from the page (HostBridge.Actions) ----
 
     override fun onPageReady() {
+        revealPage()
         deliverShared()
     }
 
@@ -383,5 +411,9 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
         } catch (error: ActivityNotFoundException) {
             // No settings screen on this device: nothing else to offer.
         }
+    }
+
+    private companion object {
+        const val FIRST_FRAME_TIMEOUT_MS = 1500L
     }
 }

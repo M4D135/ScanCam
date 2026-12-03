@@ -76,11 +76,12 @@ android {
     }
 
     buildTypes {
+        // The app installed so far (fr.estrasse.scancam.debug, repository key):
+        // named ScanCam, and each new build installs over it with its data.
         getByName("debug") {
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-test"
             signingConfig = signingConfigs.getByName("debug")
-            resValue("string", "app_name", "ScanCam test")
+            resValue("string", "app_name", "ScanCam")
         }
         getByName("release") {
             isMinifyEnabled = true
