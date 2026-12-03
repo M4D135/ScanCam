@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   normalizeScanShortcut, shortcutFromEvent, presetScanShortcut, matchesScanShortcut,
+  scanShortcutChoices, restoredScanShortcut,
 } from '../src/scan-shortcuts.js';
 
 const event = (key, code = '', extra = {}) => ({ type: 'keydown', key, code, ...extra });
@@ -118,4 +119,26 @@ test('volume preset matches both volume buttons only, without becoming a saved b
   }
   // A crafted saved preference cannot smuggle the multi-key form back in.
   assert.equal(normalizeScanShortcut({ ...binding }).any, undefined);
+});
+
+test('every platform starts with a trigger choice it really offers', () => {
+  for (const platform of ['ios', 'android', null]) {
+    const { values, initial } = scanShortcutChoices(platform);
+    assert.ok(values.includes(initial), String(platform));
+    for (const saved of [undefined, null, '', 'volume', 'space', 'custom', 'unexpected']) {
+      assert.ok(values.includes(restoredScanShortcut(saved, platform)), `${platform} ${saved}`);
+    }
+  }
+});
+
+test('the on-screen button is the only trigger on iOS; other platforms keep their choice', () => {
+  for (const saved of [undefined, '', 'volume', 'space', 'enter', 'custom', 'none']) {
+    assert.equal(restoredScanShortcut(saved, 'ios'), 'none');
+  }
+  assert.equal(restoredScanShortcut(undefined, 'android'), 'volume');
+  assert.equal(restoredScanShortcut('none', 'android'), 'none');
+  assert.equal(restoredScanShortcut('custom', 'android'), 'custom');
+  assert.equal(restoredScanShortcut(undefined, null), 'space');
+  assert.equal(restoredScanShortcut('volume', null), 'space');
+  assert.equal(restoredScanShortcut('enter', null), 'enter');
 });

@@ -129,6 +129,8 @@ Dans **Réglages → Déclenchement**, choisir **Bouton à l’écran uniquement
 
 **Dans l’application Android**, le choix **Boutons de volume** est proposé et sélectionné au premier lancement : Volume + et Volume − déclenchent **Scanner** lorsque la caméra est active en mode manuel, et règlent le son le reste du temps. La touche Caméra de certains téléphones peut être associée avec **Associer un bouton**.
 
+**Dans l’application iPhone**, ce choix n’est pas affiché : le bouton **Scanner** à l’écran est le seul déclencheur.
+
 **Les boutons Volume du téléphone ne sont pas garantis dans une page HTML.** Le [code Chromium Android consulté](https://chromium.googlesource.com/chromium/src/+/27c7fe6e7a57093e09bcdb675cc6cfedac716110/content/public/android/java/src/org/chromium/content/browser/ContentUiEventHandler.java) écarte Volume et Camera avant leur transmission au contenu web. Apple propose la capture par boutons physiques avec son [API native `AVCaptureEventInteraction`](https://developer.apple.com/documentation/avkit/avcaptureeventinteraction), qui n’est pas une API JavaScript du lecteur. La [norme des touches clavier](https://www.w3.org/TR/uievents-key/) ne garantit pas leur disponibilité sur chaque appareil. ScanCam associe seulement les événements qu’il reçoit ; aucune simulation de volume ou interception du système n’est utilisée. Une télécommande envoyant Espace ou Entrée peut servir de déclencheur si le navigateur la reconnaît : effectuer le test d’association sur le téléphone concerné.
 
 ### Allumer la lampe

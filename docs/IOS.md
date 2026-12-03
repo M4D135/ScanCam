@@ -11,7 +11,7 @@ L’app iOS reprend **le même lecteur** que la version web et l’app Android :
 | Listes et journal | En mémoire par défaut, avec un bouton **Mémoriser sur cet appareil** | Mémorisés par défaut |
 | Réseau | Page chargée depuis le site | Rien n’est chargé ni envoyé : la page est dans l’app |
 
-Les boutons Volume ne déclenchent pas la lecture : iOS ne les transmet qu’aux apps qui pilotent elles-mêmes la caméra (`AVCaptureEventInteraction`, iOS 17.2 ou plus), pas à une page dans une WKWebView. Le gros bouton **Scanner**, en bas de l’écran, est le déclencheur.
+Les boutons Volume ne déclenchent pas la lecture : iOS ne les transmet qu’aux apps qui pilotent elles-mêmes la caméra (`AVCaptureEventInteraction`, iOS 17.2 ou plus), pas à une page dans une WKWebView. Le gros bouton **Scanner**, en bas de l’écran, est le déclencheur ; **Réglages → Déclenchement** n’affiche donc pas de choix de bouton ou de touche.
 
 ## Installer sur un iPhone
 

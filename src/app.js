@@ -12,7 +12,7 @@ import {
   removeJournalEntry, renameList, setActive, transferItems, undoRead,
 } from './lists.js';
 import { createManualScanner } from './manual-scan.js';
-import { normalizeScanShortcut, shortcutFromEvent, presetScanShortcut, matchesScanShortcut } from './scan-shortcuts.js';
+import { normalizeScanShortcut, shortcutFromEvent, presetScanShortcut, matchesScanShortcut, restoredScanShortcut } from './scan-shortcuts.js';
 import { connectHost, hardwareKeyEvent, HARDWARE_KEYS } from './platform.js';
 
 const $ = (id) => document.getElementById(id);
@@ -265,8 +265,12 @@ function prepareHost() {
       ui.scanShortcut.insertBefore(new Option('Boutons de volume', 'volume'), ui.scanShortcut.options[1] || null);
     }
     if (help) help.textContent = 'Dans l’app, les boutons Volume lancent la lecture quand la caméra est active en mode manuel ; ailleurs, ils règlent le volume.';
-  } else if (help) {
-    help.textContent = 'Sur iPhone, les boutons Volume ne peuvent pas lancer la lecture : utilise le gros bouton Scanner.';
+  } else {
+    // Nothing to choose there: the setting and its buttons are not shown.
+    ui.scanShortcut.value = 'none';
+    ui.scanShortcut.closest('.form-field').hidden = true;
+    ui.shortcutLearn.closest('.shortcut-actions').hidden = true;
+    ui.shortcutStatus.hidden = true;
   }
   // Exporter becomes « Enregistrer » (a file on the phone); Partager sends it.
   ui.shareCsv.hidden = false;
@@ -433,9 +437,7 @@ function loadPreferences() {
     ui.scanMode.value = prefs.scanMode === 'auto' ? 'auto' : 'manual';
     if ([1500, 3000, 5000].includes(Number(prefs.manualTimeout))) ui.manualTimeout.value = String(prefs.manualTimeout);
     state.customShortcut = normalizeScanShortcut(prefs.customShortcut);
-    const shortcutChoices = ['none', 'space', 'enter', 'custom', ...(host ? ['volume'] : [])];
-    if (shortcutChoices.includes(prefs.scanShortcut)) ui.scanShortcut.value = prefs.scanShortcut;
-    else if (host) ui.scanShortcut.value = 'volume';
+    ui.scanShortcut.value = restoredScanShortcut(prefs.scanShortcut, host?.platform ?? null);
     if (ui.scanShortcut.value === 'custom' && !state.customShortcut) ui.scanShortcut.value = 'none';
     if (ui.keepHistory.checked) loadLists();
     else for (const key of [HISTORY_KEY, LISTS_KEY, JOURNAL_KEY]) storageSet(key, null);
