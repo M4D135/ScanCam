@@ -1,3 +1,5 @@
+import java.util.Properties
+
 import groovy.json.JsonSlurper
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -66,7 +68,7 @@ android {
         create("release") {
             val properties = rootProject.file("signing/release.properties")
             if (properties.isFile) {
-                val values = java.util.Properties().apply { properties.inputStream().use { load(it) } }
+                val values = Properties().apply { properties.inputStream().use { load(it) } }
                 storeFile = rootProject.file("signing/" + values.getProperty("storeFile", "release.p12"))
                 storePassword = values.getProperty("storePassword")
                 keyAlias = values.getProperty("keyAlias", "scancam")
