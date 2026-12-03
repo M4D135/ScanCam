@@ -31,8 +31,8 @@
 | Compilation | **Réussie** | AGP 8.13.2, Gradle 8.14.3, Kotlin 2.2.20, `compileSdk`/`targetSdk` 36, `minSdk` 26. |
 | Tests JVM | **Réussis** | `HostProtocolTest` : touches transmises, origine de l’application, liens ouverts, noms de fichiers CSV, couleurs de la page. |
 | Lint Android | **Aucune erreur** | Une alerte `RestrictedApi` connue sur `dispatchKeyEvent` (méthode publique d’`Activity` annotée par androidx.core) est neutralisée avec justification. |
-| APK de test | **Vérifié** | `fr.estrasse.scancam.debug` 1.5.0-test, `versionCode` 10500, 3 333 291 octets, seule autorisation déclarée : caméra ; signature vérifiée par `apksigner` (clé de debug publique). |
-| Lecteur embarqué | **Identique** | `assets/index.html` a le même SHA-256 que `dist/ScanCam.html` : `d708b4ade97b2a8b312d0b2aac6d572c2c50570b946669b35db0a0c627bd6c34`. |
+| APK de test | **Vérifié** | `fr.estrasse.scancam.debug` 1.5.0-test, `versionCode` 10500, 3 334 171 octets, SHA-256 `cfe932002849d893762d1fa0f5c39b44154f1b12c4fe84ccb0c796fd46aed04f` ; seule autorisation déclarée : caméra (plus l’autorisation interne d’AndroidX limitée à l’application) ; signatures v2/v3 vérifiées par `apksigner` (clé de debug publique). |
+| Lecteur embarqué | **Identique** | `assets/index.html` a le même SHA-256 que `dist/ScanCam.html` : `785103d47880cc186b9779ce6fdb0acf7680c7a64bbd99e6991ee3fd87b69e64`. |
 
 ### Reste à qualifier sur un téléphone
 
