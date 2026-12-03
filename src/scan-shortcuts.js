@@ -73,10 +73,18 @@ export function shortcutFromEvent(event) {
   return normalizeScanShortcut(event);
 }
 
+// Both volume buttons trigger a scan. Only the Android app can receive them:
+// it forwards them to the page, a browser keeps them for the system.
+const VOLUME_PRESET = Object.freeze({
+  key: 'AudioVolumeUp', code: '', label: 'Volume + ou −',
+  any: Object.freeze(['AudioVolumeUp', 'AudioVolumeDown']),
+});
+
 /** Presets use key semantics, so Enter also works on a numeric keypad. */
 export function presetScanShortcut(preset, custom) {
   if (preset === 'space') return normalizeScanShortcut({ key: ' ', code: '' });
   if (preset === 'enter') return normalizeScanShortcut({ key: 'Enter', code: '' });
+  if (preset === 'volume') return VOLUME_PRESET;
   if (preset === 'custom') return normalizeScanShortcut(custom);
   return null;
 }
@@ -84,7 +92,9 @@ export function presetScanShortcut(preset, custom) {
 /** Prefer a learned physical position; fall back to key when a code is absent. */
 export function matchesScanShortcut(event, binding) {
   const received = shortcutFromEvent(event);
+  if (!received) return false;
+  if (Array.isArray(binding?.any)) return binding.any.includes(received.key);
   const saved = normalizeScanShortcut(binding);
-  if (!received || !saved) return false;
+  if (!saved) return false;
   return received.code && saved.code ? received.code === saved.code : received.key === saved.key;
 }

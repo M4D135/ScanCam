@@ -187,6 +187,20 @@ def files_in(relative):
     return sorted(path for path in (ROOT / relative).rglob("*") if path.is_file())
 
 
+# Android sources only: no build output, no local SDK path, no production key.
+ANDROID_EXCLUDED = {".gradle", ".kotlin", "build", ".idea"}
+
+
+def android_sources():
+    for path in files_in("android"):
+        parts = path.relative_to(ROOT / "android").parts
+        if ANDROID_EXCLUDED.intersection(parts) or path.name == "local.properties":
+            continue
+        if parts[0] == "signing" and path.name != "debug.keystore":
+            continue
+        yield path
+
+
 prod = OUTPUT / f"ScanCam-{VERSION}-PROD.zip"
 with ZipFile(prod, "w", ZIP_DEFLATED, compresslevel=9) as archive:
     archive.write(READER, "ScanCam/ScanCam.html")
@@ -204,6 +218,8 @@ with ZipFile(dev, "w", ZIP_DEFLATED, compresslevel=9) as archive:
     for folder in ("src", "scripts", "tests", "docs", "licenses", "examples", "deploy", ".github"):
         for path in files_in(folder):
             archive.write(path, f"ScanCam-DEV/{path.relative_to(ROOT).as_posix()}")
+    for path in android_sources():
+        archive.write(path, f"ScanCam-DEV/{path.relative_to(ROOT).as_posix()}")
     archive.write(READER, "ScanCam-DEV/dist/ScanCam.html")
 
 checksums = OUTPUT / "SHA256SUMS.txt"

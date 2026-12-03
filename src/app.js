@@ -7,6 +7,7 @@ import { createWorkspaceUI } from './ui.js';
 import { historyKey, reconcileHistorySelection, selectVisibleHistory, partitionHistorySelection, paginateHistory } from './history.js';
 import { createManualScanner } from './manual-scan.js';
 import { normalizeScanShortcut, shortcutFromEvent, presetScanShortcut, matchesScanShortcut } from './scan-shortcuts.js';
+import { connectHost, hardwareKeyEvent, HARDWARE_KEYS } from './platform.js';
 
 const $ = (id) => document.getElementById(id);
 // Keep the original storage namespace so the rename retains existing user data.
@@ -55,6 +56,9 @@ const frameContext = frameCanvas.getContext('2d', { willReadFrequently: true });
 let clipboardQueue = Promise.resolve();
 let workspace;
 let manualScanner;
+// Native Android host, or null in a browser (see platform.js).
+let host = null;
+let pendingSharedFiles = [];
 let decoderQueue = Promise.resolve();
 const historyCheckboxKeys = new WeakMap();
 const historyDateFormat = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -66,6 +70,16 @@ function message(text = '', kind = 'info') {
   ui.appMessage.hidden = !text;
   ui.appMessage.dataset.kind = kind;
   ui.appMessage.className = `app-message ${kind}`;
+}
+
+function messageWithAction(text, kind, label, action) {
+  message(text, kind);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'button button-secondary button-compact message-action';
+  button.textContent = label;
+  button.addEventListener('click', action);
+  ui.appMessage.append(' ', button);
 }
 
 function toast(text) {
@@ -132,6 +146,82 @@ function setControls() {
   const nextFocus = focused === ui.startCamera && active ? (state.running && manual ? ui.manualScan : ui.stopCamera)
     : focused === ui.stopCamera && !active ? ui.startCamera : null;
   if (nextFocus && !nextFocus.disabled && nextFocus.getClientRects().length) nextFocus.focus({ preventScroll: true });
+  syncHost();
+}
+
+function cssColor(element, property = 'background-color') {
+  return element ? getComputedStyle(element).getPropertyValue(property).trim() : '';
+}
+
+/**
+ * Tell the Android app what it needs to decide on its own: whether its
+ * hardware buttons belong to the scanner right now, whether to keep the
+ * screen awake, and which colours to show behind the system bars.
+ */
+function syncHost() {
+  if (!host || !workspace) return;
+  const binding = currentShortcut();
+  const keys = binding?.any || (binding ? [binding.key] : []);
+  const hardware = keys.some((key) => HARDWARE_KEYS.includes(key));
+  const onTriggerSettings = workspace.screen === 'settings' && workspace.settingsPage === 'trigger';
+  const learning = onTriggerSettings && (state.shortcutSession === 'learn' || (state.shortcutSession === 'test' && hardware));
+  const aiming = hardware && state.running && ui.scanMode.value !== 'auto' && isScannerSurface() &&
+    !document.hidden && ui.helpPanel.hidden;
+  const page = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  const mobile = workspace.isMobile;
+  host.setState({
+    armed: learning || aiming,
+    camera: state.running || state.starting,
+    light: document.documentElement.dataset.theme === 'light',
+    colors: {
+      page,
+      top: mobile ? cssColor(document.querySelector('.app-topbar')) || page : page,
+      bottom: mobile ? cssColor(document.querySelector('.workspace-nav')) || page : page,
+    },
+  });
+}
+
+function prepareHost() {
+  document.documentElement.dataset.platform = 'android';
+  // The app receives the volume buttons that a browser keeps for the system.
+  if (!ui.scanShortcut.querySelector('option[value="volume"]')) {
+    ui.scanShortcut.insertBefore(new Option('Boutons de volume', 'volume'), ui.scanShortcut.options[1] || null);
+  }
+  const help = $('shortcutHelp');
+  if (help) help.textContent = 'Dans l’app, les boutons Volume lancent la lecture quand la caméra est active en mode manuel ; ailleurs, ils règlent le volume.';
+  host.onMessage(handleHostMessage);
+}
+
+function handleHostMessage(event) {
+  if (event.type === 'key') {
+    // Dispatched on the body: a focused button must not block a hardware key.
+    const keyEvent = hardwareKeyEvent(window, event);
+    if (keyEvent) document.body.dispatchEvent(keyEvent);
+  } else if (event.type === 'lifecycle') {
+    if (event.state === 'hidden') {
+      state.pressedKeys.clear();
+      if (state.shortcutSession) stopShortcutSession('Association interrompue.');
+      if (state.running || state.starting) {
+        releaseCamera();
+        status('Caméra arrêtée — application en arrière-plan');
+      }
+    }
+    syncHost();
+  } else if (event.type === 'shared-files') {
+    if (event.files?.length) {
+      pendingSharedFiles = event.files;
+      flushSharedFiles();
+    }
+    if (event.rejected) message(`${event.rejected} fichier${event.rejected > 1 ? 's partagés ignorés' : ' partagé ignoré'} : image trop volumineuse ou illisible.`, 'warning');
+  }
+}
+
+/** Images shared to the app wait until the reader is ready and idle. */
+function flushSharedFiles() {
+  if (!pendingSharedFiles.length || !state.ready || state.importing) return;
+  const files = pendingSharedFiles;
+  pendingSharedFiles = [];
+  void importFiles(files);
 }
 
 function storageGet(key) {
@@ -200,7 +290,9 @@ function loadPreferences() {
     ui.autoCopy.checked = prefs.autoCopy === true;
     if (ui.copyMode && ['raw', 'serial', 'product'].includes(prefs.copyMode)) ui.copyMode.value = prefs.copyMode;
     ui.beepEnabled.checked = prefs.beep !== false;
-    ui.keepHistory.checked = prefs.keepHistory === true;
+    // An installed app keeps its history by default: Android may close it in
+    // the background at any time. The browser keeps the session-only default.
+    ui.keepHistory.checked = prefs.keepHistory === true || (Boolean(host) && prefs.keepHistory === undefined);
     ui.tryHarder.checked = prefs.tryHarder !== false;
     ui.beepVolume.value = normalizeVolume(prefs.volume);
     if (['auto', 'hd', 'fullhd', 'uhd'].includes(prefs.resolution)) ui.cameraResolution.value = prefs.resolution;
@@ -213,7 +305,9 @@ function loadPreferences() {
     ui.scanMode.value = prefs.scanMode === 'auto' ? 'auto' : 'manual';
     if ([1500, 3000, 5000].includes(Number(prefs.manualTimeout))) ui.manualTimeout.value = String(prefs.manualTimeout);
     state.customShortcut = normalizeScanShortcut(prefs.customShortcut);
-    if (['none', 'space', 'enter', 'custom'].includes(prefs.scanShortcut)) ui.scanShortcut.value = prefs.scanShortcut;
+    const shortcutChoices = ['none', 'space', 'enter', 'custom', ...(host ? ['volume'] : [])];
+    if (shortcutChoices.includes(prefs.scanShortcut)) ui.scanShortcut.value = prefs.scanShortcut;
+    else if (host) ui.scanShortcut.value = 'volume';
     if (ui.scanShortcut.value === 'custom' && !state.customShortcut) ui.scanShortcut.value = 'none';
     if (ui.keepHistory.checked) {
       const records = JSON.parse(storageGet(HISTORY_KEY) || '[]');
@@ -250,6 +344,7 @@ function updateThemeLabel() {
   ui.toggleTheme.title = light ? 'Thème sombre' : 'Thème clair';
   const themeColor = document.querySelector('meta[name="theme-color"]');
   if (themeColor) themeColor.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || (light ? '#f4f6fb' : '#101523');
+  syncHost();
 }
 
 function displayTime(iso) {
@@ -270,6 +365,10 @@ function copyText(text, quiet = false) {
 
 async function performCopy(text, quiet = false) {
   if (quiet && !ui.autoCopy.checked) return false;
+  if (host?.copy(text)) {
+    if (!quiet) toast('Copié dans le presse-papiers');
+    return true;
+  }
   try {
     if (!navigator.clipboard?.writeText) throw new Error('clipboard-unavailable');
     await navigator.clipboard.writeText(text);
@@ -712,6 +811,7 @@ function acceptResult(result, source = 'image') {
   renderHistory();
   persistHistory();
   beep();
+  host?.haptic();
   if (ui.autoCopy.checked) void copyText(selectedCopyText(record), true);
   return true;
 }
@@ -912,6 +1012,7 @@ function updateShortcutControls(text) {
   if (text !== undefined) ui.shortcutStatus.textContent = text;
   else ui.shortcutStatus.textContent = binding ? `Bouton configuré : ${binding.label}. Utilisable dans Scanner, caméra active, en mode manuel.` : 'Déclenchement avec le bouton Scanner à l’écran.';
   ui.manualScan.title = binding ? `Scanner · ${binding.label}` : 'Scanner le code visé';
+  syncHost();
 }
 
 function stopShortcutSession(text) {
@@ -1220,7 +1321,10 @@ async function startCamera() {
     if (token !== state.cameraToken) return;
     releaseCamera();
     status('Caméra indisponible', 'error');
-    message(cameraError(error), 'error');
+    if (host && error?.name === 'NotAllowedError') {
+      messageWithAction('L’accès à la caméra est refusé pour ScanCam. Autorise-le dans les réglages Android de l’application, puis réessaie. L’import d’image reste disponible.',
+        'error', 'Ouvrir les réglages', () => host.openSettings());
+    } else message(cameraError(error), 'error');
   }
 }
 
@@ -1341,6 +1445,7 @@ async function importFiles(input) {
     message(`${failures.slice(0, 3).join(' ')}${failures.length > 3 ? ` Et ${failures.length - 3} autre(s) image(s).` : ''} Vérifie le format sélectionné, la netteté et les reflets.`, 'warning');
   }
   if (found && workspace.isMobile && workspace.screen === 'scanner') workspace.navigate('result');
+  flushSharedFiles();
 }
 
 function exportHistory() {
@@ -1348,11 +1453,14 @@ function exportHistory() {
   const rows = state.selectedHistory.size
     ? partitionHistorySelection(state.records, state.selectedHistory).removed : state.records;
   if (!rows.length) return;
+  const name = `ScanCam-${new Date().toISOString().slice(0, 10)}${state.selectedHistory.size ? '-selection' : ''}.csv`;
+  // In the app, Android's share sheet sends the file (mail, Drive, Teams…).
+  if (host?.shareFile({ name, mime: 'text/csv', text: toCsv(rows) })) return;
   const blob = new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `ScanCam-${new Date().toISOString().slice(0, 10)}${state.selectedHistory.size ? '-selection' : ''}.csv`;
+  link.download = name;
   document.body.append(link);
   link.click();
   link.remove();
@@ -1400,6 +1508,7 @@ function toggleHelp(open = ui.helpPanel.hidden) {
     ui.helpPanel.scrollIntoView({ block: 'start', behavior: 'instant' });
     $('helpTitle')?.focus({ preventScroll: true });
   } else ui.helpToggle.focus({ preventScroll: true });
+  syncHost();
 }
 
 function bindEvents() {
@@ -1473,7 +1582,7 @@ function bindEvents() {
   ui.copyResult.addEventListener('click', () => { if (state.current) void copyText(selectedCopyText(state.current)); });
   ui.openLink.addEventListener('click', () => {
     const url = state.current && safeHttpUrl(state.current.text);
-    if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    if (url && !host?.openUrl(url)) window.open(url, '_blank', 'noopener,noreferrer');
   });
   ui.searchHistory.addEventListener('input', () => {
     state.historyPage = 0;
@@ -1589,12 +1698,17 @@ function bindEvents() {
       releaseCamera();
       status('Caméra arrêtée — fenêtre en arrière-plan');
     }
+    syncHost();
   });
+  // The system bar colours follow the layout (mobile bar or desktop sidebar).
+  if (host) window.addEventListener('resize', () => requestAnimationFrame(syncHost));
   window.addEventListener('pagehide', stopAll);
   navigator.mediaDevices?.addEventListener?.('devicechange', () => void listCameras());
 }
 
 async function boot() {
+  host = connectHost(window);
+  if (host) prepareHost();
   manualScanner = createManualScanner({
     capture: captureManualFrame,
     decode: async (frame, { signal, budgetMs }) => {
@@ -1657,6 +1771,8 @@ async function boot() {
   workspace.applyMotion(ui.motionPreference.value);
   workspace.applyDensity(ui.densityPreference.value);
   bindEvents();
+  // The app sends its state and any shared images once the page answers.
+  host?.hello({ app: 'ScanCam', version: __SCANCAM_VERSION__ });
   updateShortcutControls();
   renderHistory();
   if (state.records.length) {
@@ -1675,6 +1791,7 @@ async function boot() {
     status('Prêt à lire');
     setControls();
     void listCameras();
+    flushSharedFiles();
   } catch {
     ui.engineStatus.textContent = 'Lecteur indisponible';
     status('Erreur de chargement', 'error');

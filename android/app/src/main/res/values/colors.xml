@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Same values as the web reader's dark theme (--bg) and brand mark glyph. -->
+    <color name="scancam_background">#FF0D121E</color>
+    <color name="scancam_glyph">#FFE4EFFF</color>
+</resources>

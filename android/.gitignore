@@ -1,0 +1,11 @@
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+# The production key is committed only in its password-protected form by CI.
+signing/*.jks
+signing/*.keystore
+!signing/debug.keystore

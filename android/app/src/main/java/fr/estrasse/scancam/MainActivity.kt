@@ -1,0 +1,380 @@
+package fr.estrasse.scancam
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebChromeClient.FileChooserParams
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.WebViewAssetLoader
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+
+/**
+ * ScanCam for Android: the self-contained web reader (assets/index.html),
+ * served from a private https origin, plus what a browser cannot give it —
+ * the volume and camera buttons as a trigger, the share sheet, the system
+ * photo picker, the clipboard and haptics.
+ */
+class MainActivity : ComponentActivity(), HostBridge.Actions {
+
+    private lateinit var frame: InsetFrame
+    private var webView: WebView? = null
+    private var bridge: HostBridge? = null
+    private val io: ExecutorService = Executors.newSingleThreadExecutor()
+    private var pendingPermission: PermissionRequest? = null
+    private var pendingFiles: ValueCallback<Array<Uri>>? = null
+    private var pendingShared: SharedImages.Batch? = null
+    private var lightBars: Boolean? = null
+
+    private val assetLoader by lazy {
+        WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+    }
+
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val request = pendingPermission ?: return@registerForActivityResult
+        pendingPermission = null
+        if (granted) request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else request.deny()
+    }
+
+    private val pickImage = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        finishFileChooser(uri?.let { arrayOf(it) })
+    }
+
+    private val pickImages = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        finishFileChooser(uris.takeIf { it.isNotEmpty() }?.toTypedArray())
+    }
+
+    /** Back walks the reader's own screens (#scanner, #settings…), then leaves. */
+    private val back = object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+            val view = webView
+            if (view != null && view.canGoBack()) {
+                view.goBack()
+            } else {
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+                isEnabled = true
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        applyBars(light = false)
+        super.onCreate(savedInstanceState)
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+        frame = InsetFrame(this)
+        setContentView(frame)
+        ViewCompat.setOnApplyWindowInsetsListener(frame) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, keyboard.bottom))
+            WindowInsetsCompat.CONSUMED
+        }
+        onBackPressedDispatcher.addCallback(this, back)
+        // A restored activity must not import the images of its original share again.
+        if (createWebView() && savedInstanceState == null) receiveShare(intent)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createWebView(): Boolean {
+        val view = try {
+            WebView(this)
+        } catch (error: RuntimeException) {
+            // Android System WebView is missing, disabled or being updated.
+            showFatal(R.string.webview_missing)
+            return false
+        }
+        view.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            allowFileAccess = false
+            builtInZoomControls = true
+            displayZoomControls = false
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+        }
+        view.setBackgroundColor(HostProtocol.DEFAULT_BACKGROUND)
+        view.overScrollMode = View.OVER_SCROLL_NEVER
+        view.webViewClient = PageClient()
+        view.webChromeClient = PageChrome()
+        frame.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        webView = view
+        val channel = HostBridge(view, this)
+        bridge = channel
+        if (!channel.install()) Toast.makeText(this, R.string.webview_outdated, Toast.LENGTH_LONG).show()
+        view.loadUrl(HostProtocol.START_URL)
+        return true
+    }
+
+    private fun showFatal(message: Int) {
+        val text = TextView(this).apply {
+            setText(message)
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            gravity = Gravity.CENTER
+            val padding = (24 * resources.displayMetrics.density).toInt()
+            setPadding(padding, padding, padding, padding)
+        }
+        frame.addView(text, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    private inner class PageClient : WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+            assetLoader.shouldInterceptRequest(request.url)
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val url = request.url
+            if (url.scheme == "https" && url.host == HostProtocol.ASSET_HOST) return false
+            // Nothing else loads inside the app; a followed link opens in the browser.
+            if (request.isForMainFrame && request.hasGesture()) {
+                HostProtocol.safeExternalUrl(url.toString())?.let { openExternal(it) }
+            }
+            return true
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            if (view !== webView) return true
+            // The page process crashed or was reclaimed: start again with a clean WebView.
+            bridge?.reset()
+            bridge = null
+            webView = null
+            frame.removeView(view)
+            view.destroy()
+            onStateChanged(HostBridge.State())
+            createWebView()
+            return true
+        }
+    }
+
+    private inner class PageChrome : WebChromeClient() {
+        override fun onPermissionRequest(request: PermissionRequest) {
+            val camera = PermissionRequest.RESOURCE_VIDEO_CAPTURE
+            if (!HostProtocol.isAppOrigin(request.origin.toString()) || camera !in request.resources) {
+                request.deny()
+                return
+            }
+            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                // Only the camera, never anything requested alongside it.
+                request.grant(arrayOf(camera))
+            } else {
+                pendingPermission?.deny()
+                pendingPermission = request
+                cameraPermission.launch(Manifest.permission.CAMERA)
+            }
+        }
+
+        override fun onPermissionRequestCanceled(request: PermissionRequest) {
+            if (pendingPermission === request) pendingPermission = null
+        }
+
+        override fun onShowFileChooser(
+            webView: WebView,
+            filePathCallback: ValueCallback<Array<Uri>>,
+            fileChooserParams: FileChooserParams,
+        ): Boolean {
+            pendingFiles?.onReceiveValue(null)
+            pendingFiles = filePathCallback
+            // The system photo picker needs no storage permission.
+            val request = PickVisualMediaRequest.Builder()
+                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                .build()
+            return try {
+                if (fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE) pickImages.launch(request)
+                else pickImage.launch(request)
+                true
+            } catch (error: ActivityNotFoundException) {
+                pendingFiles = null
+                false
+            }
+        }
+    }
+
+    private fun finishFileChooser(uris: Array<Uri>?) {
+        val callback = pendingFiles ?: return
+        pendingFiles = null
+        callback.onReceiveValue(uris)
+    }
+
+    /** Volume ± and the camera key trigger a scan only while the page says so. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val channel = bridge
+        val key = HostProtocol.webKeyFor(event.keyCode)
+        if (key == null || channel == null || !channel.state.armed) return super.dispatchKeyEvent(event)
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> channel.sendKey("keydown", key, event.repeatCount > 0)
+            KeyEvent.ACTION_UP -> channel.sendKey("keyup", key, repeat = false)
+        }
+        return true
+    }
+
+    override fun onStart() {
+        super.onStart()
+        webView?.onResume()
+        bridge?.sendLifecycle(visible = true)
+    }
+
+    override fun onStop() {
+        // The page releases the camera before Android pauses the WebView.
+        bridge?.sendLifecycle(visible = false)
+        webView?.onPause()
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receiveShare(intent)
+    }
+
+    override fun onDestroy() {
+        pendingPermission?.deny()
+        pendingPermission = null
+        finishFileChooser(null)
+        io.shutdownNow()
+        webView?.let {
+            frame.removeView(it)
+            it.destroy()
+        }
+        webView = null
+        bridge = null
+        super.onDestroy()
+    }
+
+    /** « Partager → ScanCam » from the gallery: read in the background, imported by the page. */
+    private fun receiveShare(intent: Intent?) {
+        val uris = SharedImages.urisFrom(intent)
+        if (uris.isEmpty()) return
+        // Consumed once, so a recreated activity does not import it again.
+        intent?.removeExtra(Intent.EXTRA_STREAM)
+        val resolver = contentResolver
+        try {
+            io.execute {
+                val batch = SharedImages.read(resolver, uris)
+                runOnUiThread {
+                    pendingShared = batch
+                    deliverShared()
+                }
+            }
+        } catch (error: RejectedExecutionException) {
+            // The activity is closing.
+        }
+    }
+
+    private fun deliverShared() {
+        val batch = pendingShared ?: return
+        val channel = bridge ?: return
+        if (channel.sendSharedImages(batch.images, batch.skipped)) pendingShared = null
+    }
+
+    private fun applyBars(light: Boolean) {
+        if (lightBars == light) return
+        lightBars = light
+        val style = if (light) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+    }
+
+    // ---- Requests from the page (HostBridge.Actions) ----
+
+    override fun onPageReady() {
+        deliverShared()
+    }
+
+    override fun onStateChanged(state: HostBridge.State) {
+        if (state.camera) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        frame.setColors(state.page, state.top, state.bottom)
+        webView?.setBackgroundColor(state.page)
+        applyBars(state.light)
+    }
+
+    override fun copyText(text: String) {
+        getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("ScanCam", text))
+    }
+
+    override fun shareCsv(name: String, text: String) {
+        val file = try {
+            val directory = File(cacheDir, "exports")
+            directory.mkdirs()
+            directory.listFiles()?.forEach { it.delete() }
+            File(directory, HostProtocol.csvFileName(name)).also { it.writeText(text, Charsets.UTF_8) }
+        } catch (error: IOException) {
+            Toast.makeText(this, R.string.no_share_target, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/csv"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, file.name)
+            clipData = ClipData.newRawUri(file.name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivity(Intent.createChooser(send, getString(R.string.export_chooser)))
+        } catch (error: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.no_share_target, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun openExternal(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (error: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.no_browser, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun haptic() {
+        val feedback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM
+        else HapticFeedbackConstants.LONG_PRESS
+        (webView ?: frame).performHapticFeedback(feedback)
+    }
+
+    override fun openAppSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        } catch (error: ActivityNotFoundException) {
+            // No settings screen on this device: nothing else to offer.
+        }
+    }
+}

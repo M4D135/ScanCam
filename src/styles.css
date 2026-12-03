@@ -958,3 +958,7 @@ kbd { display: inline-block; padding: .04rem .3rem; color: var(--muted); backgro
   :root:not([data-motion="full"]) { scroll-behavior: auto; }
   :root:not([data-motion="full"]) *, :root:not([data-motion="full"]) *::before, :root:not([data-motion="full"]) *::after { animation: none !important; transition: none !important; }
 }
+/* Android app: touch labels everywhere, no desktop paste hint. */
+:root[data-platform="android"] .paste-hint, :root[data-platform="android"] .wide-label { display: none; }
+:root[data-platform="android"] .narrow-label { display: inline; }
+.message-action { margin: .55rem 0 0; }

@@ -101,3 +101,21 @@ test('custom and unmatched bindings are handled independently without side effec
   assert.equal(matchesScanShortcut(event('r', 'KeyR'), { key: 'F5' }), false);
   assert.equal(custom.label, 'incorrect');
 });
+
+test('volume preset matches both volume buttons only, without becoming a saved binding', () => {
+  const binding = presetScanShortcut('volume');
+  assert.equal(binding.label, 'Volume + ou −');
+  assert.ok(Object.isFrozen(binding) && Object.isFrozen(binding.any));
+  for (const key of ['AudioVolumeUp', 'AudioVolumeDown']) {
+    assert.equal(matchesScanShortcut(event(key, key), binding), true, key);
+    assert.equal(matchesScanShortcut(event(key, ''), binding), true, `${key} sans code`);
+  }
+  for (const [key, code] of [[' ', 'Space'], ['Enter', 'Enter'], ['Camera', 'Camera'], ['a', 'KeyA']]) {
+    assert.equal(matchesScanShortcut(event(key, code), binding), false, key);
+  }
+  for (const extra of [{ repeat: true }, { ctrlKey: true }, { type: 'keyup' }, { defaultPrevented: true }]) {
+    assert.equal(matchesScanShortcut(event('AudioVolumeUp', 'AudioVolumeUp', extra), binding), false);
+  }
+  // A crafted saved preference cannot smuggle the multi-key form back in.
+  assert.equal(normalizeScanShortcut({ ...binding }).any, undefined);
+});
