@@ -29,6 +29,8 @@
 
 Une seule série 1.6.0 : l’écart avec 1.5.1 est dans la dispersion des mesures, sans régression constatée.
 
+**Grandes listes** (même bridage, 390 × 844, une série) : ouvrir une liste de 2 000 codes prend 576 ms la première fois, puis 184 ms, autant qu’une liste de 10 codes (181 ms) : la première ouverture coûte, pas la taille. Une recherche dans cette liste prend 95 ms. Le journal plein (1 000 lectures) s’ouvrait en 932 ms quand toutes ses lignes étaient dessinées d’un coup ; il en dessine maintenant 100, puis les suivantes au fil du défilement ou avec **Afficher 100 lectures de plus** : 207 ms à l’ouverture, 98 ms par frappe de recherche.
+
 ### Maquette de revue
 
 La page de revue publiée pour cette version est le lecteur compilé, auquel s’ajoutent des listes de démonstration, une caméra simulée et un bouton **Maquette** pour choisir le code filmé ; elle n’est pas dans le dépôt. Elle a été ouverte dans un cadre isolé avec une politique de sécurité stricte, puis dans un cadre sans stockage : lecteur prêt, lectures, listes et journal sans erreur JavaScript.

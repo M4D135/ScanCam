@@ -1036,6 +1036,7 @@ kbd { display: inline-block; padding: .04rem .3rem; color: var(--muted); backgro
 .journal-list-name { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 .journal-text { overflow: hidden; color: var(--text); font: .78rem/1.4 var(--mono); text-overflow: ellipsis; white-space: nowrap; }
 .journal-copy { justify-self: end; width: 2.6rem; padding: .3rem; }
+.journal-more { display: flex; justify-content: center; padding: .7rem var(--panel-pad); }
 .journal-copy svg { width: 1rem; height: 1rem; }
 
 dialog.sheet { width: min(34rem, calc(100vw - 32px)); max-width: none; max-height: min(44rem, calc(100dvh - 48px)); margin: auto; padding: 0; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 24px 70px rgba(0, 0, 0, .38); overflow: hidden; }

@@ -686,6 +686,56 @@ function renderLists() {
   ui.listsGrid.replaceChildren(fragment);
 }
 
+// The journal draws its rows a hundred at a time, as the list scrolls: a full
+// journal (1 000 rows) at once kept a phone busy for about a second.
+const JOURNAL_BATCH = 100;
+const journalView = { entries: [], shown: 0, more: null, observer: null };
+
+function journalRow(entry) {
+  const row = element('li', 'journal-entry');
+  const date = new Date(entry.timestamp);
+  const time = element('time', 'journal-time');
+  time.dateTime = entry.timestamp;
+  time.append(element('span', 'history-date', historyDateFormat.format(date)), document.createTextNode(' '),
+    element('span', 'history-clock', clockFormat.format(date)));
+  const format = element('span', 'badge', formatLabel(entry.format));
+  const copy = element('button', 'table-action journal-copy');
+  copy.type = 'button';
+  copy.title = 'Copier';
+  copy.setAttribute('aria-label', `Copier : ${entry.text.slice(0, 80)}`);
+  copy.append(icon('copy'));
+  copy.addEventListener('click', () => copyText(selectedCopyText(entry)));
+  const value = element('span', 'journal-text', entry.text);
+  value.title = entry.text;
+  row.append(time, element('span', 'journal-list-name', entry.list || '—'), format, value, copy);
+  return row;
+}
+
+function appendJournalRows() {
+  const { entries } = journalView;
+  const hadFocus = journalView.more?.contains(document.activeElement);
+  const next = entries.slice(journalView.shown, journalView.shown + JOURNAL_BATCH);
+  const fragment = document.createDocumentFragment();
+  for (const entry of next) fragment.append(journalRow(entry));
+  journalView.shown += next.length;
+  journalView.more?.remove();
+  journalView.more = null;
+  const left = entries.length - journalView.shown;
+  if (left > 0) {
+    const more = element('li', 'journal-more');
+    const button = element('button', 'button button-ghost button-compact', `Afficher ${plural(Math.min(JOURNAL_BATCH, left), 'lecture')} de plus`);
+    button.type = 'button';
+    button.addEventListener('click', appendJournalRows);
+    more.append(button);
+    fragment.append(more);
+    journalView.more = more;
+  }
+  const first = fragment.firstElementChild;
+  ui.journalList.append(fragment);
+  if (hadFocus) (first?.querySelector('button') || journalView.more?.querySelector('button'))?.focus({ preventScroll: true });
+  if (journalView.more) journalView.observer?.observe(journalView.more);
+}
+
 function renderJournal() {
   const needle = ui.searchJournal.value.trim().toLocaleLowerCase('fr');
   const entries = !needle ? state.journal : state.journal.filter((entry) =>
@@ -694,27 +744,18 @@ function renderJournal() {
   ui.exportJournal.disabled = ui.shareJournal.disabled = ui.clearJournal.disabled = state.journal.length === 0;
   ui.emptyJournal.hidden = entries.length > 0;
   ui.emptyJournal.textContent = state.journal.length ? 'Aucune lecture pour cette recherche.' : 'Aucune lecture dans le journal.';
-  const fragment = document.createDocumentFragment();
-  for (const entry of entries) {
-    const row = element('li', 'journal-entry');
-    const date = new Date(entry.timestamp);
-    const time = element('time', 'journal-time');
-    time.dateTime = entry.timestamp;
-    time.append(element('span', 'history-date', historyDateFormat.format(date)), document.createTextNode(' '),
-      element('span', 'history-clock', clockFormat.format(date)));
-    const format = element('span', 'badge', formatLabel(entry.format));
-    const copy = element('button', 'table-action journal-copy');
-    copy.type = 'button';
-    copy.title = 'Copier';
-    copy.setAttribute('aria-label', `Copier : ${entry.text.slice(0, 80)}`);
-    copy.append(icon('copy'));
-    copy.addEventListener('click', () => copyText(selectedCopyText(entry)));
-    const value = element('span', 'journal-text', entry.text);
-    value.title = entry.text;
-    row.append(time, element('span', 'journal-list-name', entry.list || '—'), format, value, copy);
-    fragment.append(row);
+  if (!journalView.observer && typeof IntersectionObserver === 'function') {
+    journalView.observer = new IntersectionObserver((records) => {
+      if (journalView.more && records.some((record) => record.isIntersecting && record.target === journalView.more)) appendJournalRows();
+    }, { root: ui.journalList, rootMargin: '0px 0px 400px 0px' });
   }
-  ui.journalList.replaceChildren(fragment);
+  journalView.observer?.disconnect();
+  journalView.entries = entries;
+  journalView.shown = 0;
+  journalView.more = null;
+  ui.journalList.replaceChildren();
+  ui.journalList.scrollTop = 0;
+  appendJournalRows();
 }
 
 function filteredHistory() {
