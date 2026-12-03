@@ -38,9 +38,16 @@ Une seule série 1.6.0 : l’écart avec 1.5.1 est dans la dispersion des mesure
 
 La page de revue publiée pour cette version est le lecteur compilé, auquel s’ajoutent des listes de démonstration, une caméra simulée et un bouton **Maquette** pour choisir le code filmé ; elle n’est pas dans le dépôt. Elle a été ouverte dans un cadre isolé avec une politique de sécurité stricte, puis dans un cadre sans stockage : lecteur prêt, lectures, listes et journal sans erreur JavaScript.
 
+### Applications
+
+| Périmètre | Résultat | Portée |
+| --- | --- | --- |
+| APK Android 1.6.0 | **Compilé, signé, lancé deux fois** | GitHub Actions : tests JS et Kotlin (motifs de vibration, types de documents pour l’import), lint, APK `fr.estrasse.scancam` 1.6.0 (versionCode 10600), non débogable, signé avec la clé du projet (`fca795e7…`) ; émulateur Android 14 : page prête, pont actif et moteur de lecture prêt (fil séparé) aux deux lancements, sans ANR ni plantage. |
+| App iOS 1.6.0 | **Compilée, testée, lancée deux fois** | Runner macOS, Xcode 16.4 : 6 tests Swift du pont (messages, noms de fichiers, liens, couleurs, transmission à la page) ; simulateur d’iPhone : page prête, pont actif, contexte sécurisé avec `getUserMedia`, moteur de lecture prêt (fil séparé) aux deux lancements ; IPA pour iPhone (`fr.estrasse.scancam` 1.6.0, build 10600, non signée). |
+
 ### Reste à qualifier
 
-L’APK 1.6.0 (sélecteur de fichiers Android pour **Importer**, Retour d’Android avec les fenêtres, enregistrement et partage du journal dans l’émulateur), puis l’usage sur un téléphone : caméra réelle, boutons Volume, listes longues.
+Sur un téléphone réel : caméra, boutons Volume (Android), vibrations et Taptic Engine, bips sur iPhone (Safari et app), import d’un CSV par le sélecteur d’Android, listes longues. L’IPA doit être signée à l’installation ; ni sa caméra ni ses vibrations ne sont vérifiables dans le simulateur.
 
 ## Qualification 1.5.1 — 3 décembre 2026
 

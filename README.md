@@ -4,7 +4,7 @@
 
 ScanCam 1.6.0 fonctionne dans un fichier HTML autonome et en **application Android**. Le moteur de lecture est inclus : aucune installation, aucun abonnement, aucun compte et aucun serveur local ne sont nécessaires pour utiliser le fichier téléchargé. Le traitement des images reste sur l’appareil.
 
-La version **1.6.0** remplace l’historique par des **listes** et garde le résultat sur l’écran de lecture. Le dernier code lu s’affiche en haut de l’aperçu, avec **Annuler** ; un appui dessus ouvre ses détails. Le scan se fait au pouce et sans regarder : un seul gros bouton en bas, toujours au même endroit, et une vibration et un son différents pour un nouveau code, un code déjà lu et un échec. Chaque lecture va dans la **liste active**, choisie depuis la pastille de l’aperçu : la liste par défaut (« Liste 1 »), que l’on peut renommer, ou une nouvelle liste créée au lieu de purger l’ancienne. Un code déjà présent dans la liste n’y est pas dupliqué : son compteur augmente et il remonte en tête. L’écran **Listes** crée, renomme, vide, supprime, exporte et importe des listes, et déplace ou copie des codes de l’une à l’autre. Le **journal** garde les 1 000 dernières lectures, toutes listes confondues, même effacées d’une liste. La navigation passe à trois écrans : **Scanner**, **Listes** et **Réglages**. L’historique d’une version précédente devient « Liste 1 » à la première ouverture. L’APK Android 1.6.0 suivra la validation de cette version web.
+La version **1.6.0** remplace l’historique par des **listes** et garde le résultat sur l’écran de lecture. Le dernier code lu s’affiche en haut de l’aperçu, avec **Annuler** ; un appui dessus ouvre ses détails. Le scan se fait au pouce et sans regarder : un seul gros bouton en bas, toujours au même endroit, et une vibration et un son différents pour un nouveau code, un code déjà lu et un échec. Chaque lecture va dans la **liste active**, choisie depuis la pastille de l’aperçu : la liste par défaut (« Liste 1 »), que l’on peut renommer, ou une nouvelle liste créée au lieu de purger l’ancienne. Un code déjà présent dans la liste n’y est pas dupliqué : son compteur augmente et il remonte en tête. L’écran **Listes** crée, renomme, vide, supprime, exporte et importe des listes, et déplace ou copie des codes de l’une à l’autre. Le **journal** garde les 1 000 dernières lectures, toutes listes confondues, même effacées d’une liste. La navigation passe à trois écrans : **Scanner**, **Listes** et **Réglages**. L’historique d’une version précédente devient « Liste 1 » à la première ouverture. L’APK Android 1.6.0 suit : import d’une liste par le sélecteur de documents d’Android et trois vibrations distinctes. Une **app iPhone** arrive avec cette version, voir [`docs/IOS.md`](docs/IOS.md).
 
 La version **1.5.1** rend la visée plus fluide : le décodage tourne dans un **fil séparé** (Web Worker) et les images de la caméra lui sont transmises sans copie, si bien que l’interface ne se fige plus pendant une analyse ; les animations du viseur ne sollicitent plus que le compositeur et le flou derrière les barres disparaît. Les résultats de lecture sont inchangés ; un navigateur qui refuse les workers garde l’ancien fonctionnement. Dans l’application Android, **Enregistrer** place le CSV sur le téléphone (« Enregistrer sous » d’Android) et **Partager** l’envoie. L’APK publié devient l’application finale **ScanCam** (`fr.estrasse.scancam`) : non débogable, signée avec la clé du projet (rangée dans le dépôt privé) et lancée dans un émulateur avant chaque publication. Elle remplace les compilations de test, qui restent une autre application : voir [la migration](docs/ANDROID.md#depuis-une-ancienne-compilation-de-test).
 
@@ -56,9 +56,13 @@ Trois images de démonstration entièrement fictives sont fournies dans `example
 
 1. Sur le téléphone, télécharger `ScanCam-x.y.z.apk` dans les [Releases du projet](https://github.com/M4D135/ScanCam/releases) (préversion **android-preview** ou release d’une version). C’est l’application **ScanCam** (`fr.estrasse.scancam`) ; chaque version s’installe par-dessus la précédente, listes et réglages conservés. Une ancienne compilation de test (« ScanCam test ») est une autre application : enregistrer son historique en CSV, puis la désinstaller.
 2. Autoriser l’installation lorsque Android le demande, puis ouvrir **ScanCam**.
-3. Appuyer sur **Caméra** et accepter l’accès à la caméra. En mode **Manuel**, viser puis appuyer sur **Scanner** ou sur un **bouton Volume**.
+3. Appuyer sur **Activer la caméra** et accepter l’accès à la caméra. En mode **Manuel**, viser puis appuyer sur **Scanner** ou sur un **bouton Volume**.
 
 Android 8.0 ou supérieur et une version à jour d’Android System WebView sont nécessaires. L’application mémorise ses listes et ne demande que la caméra : pas d’accès Internet. Installation, signature, fonctionnement et limites : [`docs/ANDROID.md`](docs/ANDROID.md).
+
+### Application iPhone
+
+`ScanCam-x.y.z-ios.ipa`, dans la préversion **ios-preview** des [Releases](https://github.com/M4D135/ScanCam/releases), embarque le même lecteur. Elle ajoute ce que Safari refuse à une page : le **Taptic Engine** pour sentir chaque lecture sans regarder l’écran, des bips même en mode silencieux, l’enregistrement du CSV dans l’app Fichiers, l’écran gardé allumé, la caméra sans question à chaque ouverture. L’IPA n’est pas signée : elle s’installe avec un identifiant Apple (Sideloadly ou AltStore, signature de 7 jours avec un identifiant gratuit) ou par TestFlight avec un compte Apple Developer. iOS 15 ou supérieur. Installation et fonctionnement : [`docs/IOS.md`](docs/IOS.md).
 
 ## Navigation sur PC et mobile
 
@@ -281,6 +285,8 @@ Le build produit `dist/ScanCam.html` et incorpore le moteur ainsi que les notice
 
 L’APK Android embarque ce même fichier. GitHub Actions le compile à chaque push (`.github/workflows/android.yml`) ; une compilation locale demande le SDK Android : `cd android && ./gradlew assembleDebug` après `npm run build`. Détails et signature : [`docs/ANDROID.md`](docs/ANDROID.md).
 
+L’app iOS l’embarque aussi. Un runner macOS la compile, la teste dans un simulateur d’iPhone et publie l’IPA (`.github/workflows/ios.yml`) ; sur un Mac : `cd ios && xcodegen generate` après avoir copié `dist/ScanCam.html` dans `ios/ScanCam/Web/index.html`. Détails : [`docs/IOS.md`](docs/IOS.md).
+
 Pour reproduire les scénarios caméra dans un navigateur après le build :
 
 ```sh
@@ -304,10 +310,12 @@ Ouvrir ensuite **`dist/camera-check.html` dans l’aperçu local** du projet. Ce
 | `src/camera.js` | Capacités caméra, application et vérification des réglages. |
 | `src/sound.js` | Volume, bips distincts (nouveau code, code déjà lu, aucun code) et note inaudible qui garde la sortie audio éveillée. |
 | `src/core.js` | Extraction de champs nommés, validation des liens, export et lecture des CSV. |
-| `src/platform.js` | Pont vers l’application Android (boutons, enregistrement et partage du CSV, copie, vibration, images partagées) ; absent du comportement web. |
+| `src/platform.js` | Pont vers l’application Android ou iOS (boutons, enregistrement et partage du CSV, copie, vibrations, images partagées) ; absent du comportement web. |
 | `android/` | Application Android : coque Kotlin et WebView qui embarque `dist/ScanCam.html`. Voir [`docs/ANDROID.md`](docs/ANDROID.md). |
+| `ios/` | Application iOS : coque Swift et WKWebView qui embarque `dist/ScanCam.html`, projet XcodeGen. Voir [`docs/IOS.md`](docs/IOS.md). |
 | `scripts/build.mjs` | Construction du fichier HTML autonome. |
 | `.github/workflows/android.yml` | Compilation, tests et signature des APK, publication dans les Releases. |
+| `.github/workflows/ios.yml` | Compilation et tests de l’app iOS (simulateur d’iPhone), IPA publiée dans les Releases. |
 | `tests/` | Tests du moteur et des traitements des données. |
 | `tests/browser-camera-harness.mjs` | Générateur d’une page de contrôle avec caméra et lampe simulées pour les essais dans le navigateur. |
 
