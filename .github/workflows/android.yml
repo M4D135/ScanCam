@@ -201,7 +201,7 @@ jobs:
             gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --verify-tag --title "ScanCam $version" --notes "ScanCam $version."
             gh release upload "$tag" "$apk" --clobber
           else
-            if [ "${{ steps.signing.outputs.ready }}" = "true" ]; then
+            if [ "${{ steps.signing.outputs.ready }}" = "true" ] && [ "${{ steps.signing.outputs.throwaway }}" != "true" ]; then
               notes="ScanCam-$version.apk : l'application ScanCam (fr.estrasse.scancam), compilée depuis ${GITHUB_REF_NAME} (${GITHUB_SHA::7}), signée avec sa clé privée ; chaque version s'installe par-dessus la précédente. Lancée dans un émulateur Android 14 avant publication (capture jointe). Somme SHA-256 dans SHA256SUMS.txt."
             else
               notes="ScanCam-$version-debug.apk : compilation de développement depuis ${GITHUB_REF_NAME} (${GITHUB_SHA::7}), clé publique du dépôt. Le secret SCANCAM_KEYSTORE_PASSWORD manque pour produire l'application ScanCam ; la compilation finale a été vérifiée avec une clé jetable (capture jointe si elle a été lancée)."

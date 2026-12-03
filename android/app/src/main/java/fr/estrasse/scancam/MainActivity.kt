@@ -23,6 +23,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowManager
+import android.webkit.ConsoleMessage
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
@@ -249,6 +250,13 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
 
         override fun onPermissionRequestCanceled(request: PermissionRequest) {
             if (pendingPermission === request) pendingPermission = null
+        }
+
+        /** The reader's own lines (engine ready or not) reach the Android log; scanned codes never do. */
+        override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+            val text = message.message()
+            if (text.startsWith("ScanCam ")) Log.i(LOG_TAG, text.take(MAX_LOG_CHARS))
+            return false
         }
 
         override fun onShowFileChooser(
@@ -521,5 +529,6 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
         const val FIRST_FRAME_TIMEOUT_MS = 1500L
         const val STATE_PENDING_EXPORT = "pendingExport"
         const val LOG_TAG = "ScanCam"
+        const val MAX_LOG_CHARS = 300
     }
 }

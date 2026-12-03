@@ -20,8 +20,18 @@ launch() {
     sleep 1
   done
   [ -n "$ready" ] || { echo "::error::La page n'a pas répondu ($1) : page non chargée ou pont absent."; return 1; }
-  # Le moteur de lecture démarre après le premier message de la page.
-  sleep 10
+  # Le moteur de lecture (WebAssembly) démarre ensuite : prêt, ou une erreur.
+  local engine=
+  for second in $(seq 1 60); do
+    engine=$(adb logcat -d -s ScanCam:I | grep -E "moteur de lecture (prêt|indisponible)" | sed -n "$2p")
+    if [ -n "$engine" ]; then echo "Moteur après ${second} s : ${engine#*ScanCam : }"; break; fi
+    sleep 1
+  done
+  case "$engine" in
+    *"moteur de lecture prêt"*) ;;
+    *) echo "::error::Le moteur de lecture n'a pas démarré ($1)."; return 1 ;;
+  esac
+  sleep 3
 }
 
 problem=

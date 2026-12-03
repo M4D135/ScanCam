@@ -1844,6 +1844,7 @@ async function boot() {
   try {
     const decoderMode = await decoderReady;
     document.documentElement.dataset.decoder = decoderMode;
+    console.info(`ScanCam ${__SCANCAM_VERSION__} : moteur de lecture prêt (${decoderMode === 'worker' ? 'fil séparé' : 'dans la page'}).`);
     ui.engineStatus.title = decoderMode === 'worker' ? 'Analyse dans un fil séparé : l’interface reste fluide.'
       : 'Analyse dans la page : ce navigateur n’a pas pu démarrer de fil séparé.';
     state.ready = true;
@@ -1853,7 +1854,8 @@ async function boot() {
     setControls();
     void listCameras();
     flushSharedFiles();
-  } catch {
+  } catch (error) {
+    console.error(`ScanCam ${__SCANCAM_VERSION__} : moteur de lecture indisponible (${error?.cause?.message || error?.message || error}).`);
     ui.engineStatus.textContent = 'Lecteur indisponible';
     status('Erreur de chargement', 'error');
     message('Le moteur de lecture n’a pas pu démarrer. Recharge ScanCam dans une version récente de ton navigateur. Pour le fichier téléchargé, vérifie que ScanCam.html est complet.', 'error');
