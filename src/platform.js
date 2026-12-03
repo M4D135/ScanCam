@@ -111,7 +111,8 @@ export function connectHost(win = globalThis) {
     /** Android's « Enregistrer sous » ; the app answers with a `save-result` message. */
     saveFile({ name, mime, text }) { return post('save-file', { name: String(name), mime: String(mime), text: String(text) }); },
     openUrl(url) { return post('open-url', { url: String(url) }); },
-    haptic() { return post('haptic'); },
+    /** kind: « new », « repeat » or « miss »; an app that does not know it gives one short vibration. */
+    haptic(kind) { return post('haptic', kind ? { kind: String(kind) } : undefined); },
     openSettings() { return post('open-settings'); },
     /** Send the scanner state only when it changes. */
     setState(next) {

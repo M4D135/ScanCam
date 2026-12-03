@@ -37,6 +37,7 @@ test('outgoing messages are versioned JSON and payloads cannot override their ty
   host.saveFile({ name: 'b.csv', mime: 'text/csv', text: 1 });
   host.openUrl('https://example.org/');
   host.haptic();
+  host.haptic('repeat');
   host.openSettings();
   assert.deepEqual(sent, [
     { app: 'ScanCam', version: '1.5.0', type: 'hello', v: 1 },
@@ -45,6 +46,7 @@ test('outgoing messages are versioned JSON and payloads cannot override their ty
     { name: 'b.csv', mime: 'text/csv', text: '1', type: 'save-file', v: 1 },
     { url: 'https://example.org/', type: 'open-url', v: 1 },
     { type: 'haptic', v: 1 },
+    { kind: 'repeat', type: 'haptic', v: 1 },
     { type: 'open-settings', v: 1 },
   ]);
 });

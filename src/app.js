@@ -3,7 +3,7 @@ import { createDecoderClient } from './decoder-client.js';
 import { getScanRegion } from './scan-region.js';
 import { buildVideoConstraints, createCameraController } from './camera.js';
 import { parseLabelFields, safeHttpUrl, formatLabel, toCsv } from './core.js';
-import { normalizeVolume, playScanBeep } from './sound.js';
+import { normalizeVolume, playScanBeep, primeAudio, startKeepAlive } from './sound.js';
 import { createWorkspaceUI } from './ui.js';
 import { historyKey, reconcileHistorySelection, selectVisibleHistory, partitionHistorySelection, paginateHistory } from './history.js';
 import {
@@ -41,7 +41,7 @@ const ui = Object.fromEntries([
   'recentReads', 'emptyRecent',
   'closeHelp', 'stopCameraLabel',
   'historySelection', 'selectAllHistory', 'selectAllHistoryLabel', 'selectionSummary',
-  'clearSelection', 'copySelection', 'moveSelection', 'deleteSelection', 'deleteSelectionConfirm',
+  'clearSelection', 'moveSelection', 'deleteSelection', 'deleteSelectionConfirm',
   'deleteSelectionTitle', 'deleteSelectionHint', 'cancelDeleteSelection', 'confirmDeleteSelection', 'historyTimezone',
   'scanMode', 'scanModeManual', 'scanModeAuto', 'manualScan', 'manualScanLabel', 'scannerHint',
   'torchToggle', 'torchLabel', 'scanGuideLabel', 'manualTimeout', 'scanShortcut',
@@ -50,7 +50,7 @@ const ui = Object.fromEntries([
   'cameraControlPrev', 'cameraControlNext', 'cameraControlPage',
   // Result card, active list, lists, journal and dialogs (1.6).
   'scanResult', 'scanResultOpen', 'scanResultFormat', 'scanResultCount', 'scanResultTime', 'scanResultList',
-  'scanResultText', 'scanResultCopy', 'scanResultLink', 'scanResultUndo',
+  'scanResultText', 'scanResultUndo', 'autoPause', 'autoPauseLabel',
   'activeListPill', 'activeListName', 'activeListCount', 'activeListTitle', 'switchList', 'openActiveList', 'newListAside',
   'listsTitle', 'listsCount', 'listsGrid', 'newList', 'importCsv', 'exportAll', 'csvInput',
   'listsMemoryNotice', 'enableMemory', 'openJournal', 'journalCount',
@@ -72,7 +72,7 @@ const state = {
   current: null, detailListId: null,
   dialog: null, dialogSwap: false, dialogFromHistory: false, afterDialog: null,
   picker: null, nameAction: null, confirmRun: null, actionListId: null,
-  pendingDelete: null, seen: new Map(), visibleCodes: new Set(), audio: null,
+  seen: new Map(), visibleCodes: new Set(), audio: null, audioKeepAlive: null, autoPaused: false,
   selectedHistory: new Set(), pendingDeleteBatch: null,
   storageWarned: false,
   cameraController: null, cameraApplying: false, scanAbort: null, imageAbort: null,
@@ -188,11 +188,17 @@ function setControls() {
   const manual = ui.scanMode.value !== 'auto';
   const reading = Boolean(manualScanner?.isBusy);
   document.documentElement.dataset.scanMode = manual ? 'manual' : 'auto';
-  document.documentElement.dataset.scanState = state.running ? (manual && !reading ? 'aiming' : 'scanning') : 'idle';
+  document.documentElement.dataset.scanState = !state.running ? 'idle'
+    : manual ? (reading ? 'scanning' : 'aiming') : state.autoPaused ? 'paused' : 'scanning';
   ui.scanModeManual.setAttribute('aria-pressed', String(manual));
   ui.scanModeAuto.setAttribute('aria-pressed', String(!manual));
   ui.scanMode.disabled = ui.scanModeManual.disabled = ui.scanModeAuto.disabled = state.starting || state.importing;
   ui.manualScan.hidden = !state.running || !manual;
+  ui.autoPause.hidden = !state.running || manual;
+  ui.autoPause.setAttribute('aria-pressed', String(state.autoPaused));
+  ui.autoPauseLabel.textContent = state.autoPaused ? 'Reprendre' : 'Pause';
+  ui.autoPause.classList.toggle('is-paused', state.autoPaused);
+  ui.autoPause.setAttribute('aria-label', state.autoPaused ? 'Reprendre la lecture automatique' : 'Mettre la lecture automatique en pause');
   ui.manualScan.disabled = !state.running || !manual || reading || state.cameraApplying || ui.video.readyState < 2;
   ui.manualScan.setAttribute('aria-busy', String(reading));
   ui.manualScanLabel.textContent = reading ? 'Analyse…' : 'Scanner';
@@ -200,7 +206,7 @@ function setControls() {
   ui.scannerHint.textContent = state.importing ? 'Analyse des images…'
     : state.starting ? 'Ouverture de la caméra…'
       : !state.running ? (manual ? 'Active la caméra, puis vise un code.' : 'Active la caméra pour la lecture automatique.')
-        : !manual ? 'Lecture automatique tant que la caméra est active.'
+        : !manual ? (state.autoPaused ? 'Lecture en pause : Reprendre pour continuer.' : 'Lecture automatique tant que la caméra est active.')
           : reading ? 'Recherche d’un code dans le cadre…'
             : state.manualNotice || 'Un appui lit un seul code dans le cadre.';
   renderTorchButton();
@@ -507,22 +513,54 @@ async function performCopy(text, quiet = false) {
   return true;
 }
 
+/**
+ * Sound must be started inside a tap. iPhones also leave a context « suspended »
+ * or « interrupted » (screen off, a call, a long silence) and power their output
+ * down between sounds, which cut the first beep: each tap resumes the context
+ * and wakes the output, and a far-from-audible note keeps it awake while the
+ * camera runs.
+ */
 async function prepareSound(force = false) {
   if (!force && !ui.beepEnabled.checked) return false;
   try {
     const Audio = window.AudioContext || window.webkitAudioContext;
     if (!Audio) return false;
     state.audio ??= new Audio();
-    if (state.audio.state === 'suspended') await state.audio.resume();
-    return state.audio.state === 'running';
+    const context = state.audio;
+    const resumed = context.state === 'running' ? null : context.resume();
+    primeAudio(context);
+    if (resumed) await resumed;
+    if (context.state === 'running' && state.running) keepAudioAwake(true);
+    return context.state === 'running';
   } catch { return false; }
 }
 
-function beep(force = false) {
+function keepAudioAwake(on) {
+  if (on && !state.audioKeepAlive && state.audio?.state === 'running' && ui.beepEnabled.checked) {
+    state.audioKeepAlive = startKeepAlive(state.audio);
+  } else if (!on && state.audioKeepAlive) {
+    state.audioKeepAlive.stop();
+    state.audioKeepAlive = null;
+  }
+}
+
+function beep(force = false, kind = 'new') {
   if (!force && !ui.beepEnabled.checked) return false;
   try {
-    return playScanBeep(state.audio, ui.beepVolume.value);
+    return playScanBeep(state.audio, ui.beepVolume.value, kind);
   } catch { return false; }
+}
+
+// Felt without looking: one pulse for a new code, two for a code already in
+// the list, a long one when nothing was read.
+const VIBRATIONS = { new: [45], repeat: [30, 70, 30], miss: [220] };
+
+function signal(kind) {
+  beep(false, kind);
+  if (host) host.haptic(kind);
+  else {
+    try { navigator.vibrate?.(VIBRATIONS[kind] || VIBRATIONS.new); } catch { /* No vibration in this browser. */ }
+  }
 }
 
 function updateVolumeLabel() {
@@ -605,7 +643,6 @@ function renderScanResult({ fresh = false, bumped = false } = {}) {
   ui.scanResultList.textContent = list.name;
   ui.scanResultText.textContent = item.text;
   ui.scanResultOpen.setAttribute('aria-label', `Détails : ${formatLabel(item.format)}, ${item.text.slice(0, 80)}, liste ${list.name}`);
-  ui.scanResultLink.hidden = !safeHttpUrl(item.text);
   ui.scanResultUndo.hidden = !state.lastRead.undo;
   if (fresh) animate(ui.scanResult, [{ opacity: .35, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], 320);
   if (bumped) animate(ui.scanResultCount, [{ transform: 'scale(1)' }, { transform: 'scale(1.4)' }, { transform: 'scale(1)' }], 420);
@@ -699,15 +736,9 @@ function journalRow(entry) {
   time.append(element('span', 'history-date', historyDateFormat.format(date)), document.createTextNode(' '),
     element('span', 'history-clock', clockFormat.format(date)));
   const format = element('span', 'badge', formatLabel(entry.format));
-  const copy = element('button', 'table-action journal-copy');
-  copy.type = 'button';
-  copy.title = 'Copier';
-  copy.setAttribute('aria-label', `Copier : ${entry.text.slice(0, 80)}`);
-  copy.append(icon('copy'));
-  copy.addEventListener('click', () => copyText(selectedCopyText(entry)));
   const value = element('span', 'journal-text', entry.text);
   value.title = entry.text;
-  row.append(time, element('span', 'journal-list-name', entry.list || '—'), format, value, copy);
+  row.append(time, element('span', 'journal-list-name', entry.list || '—'), format, value);
   return row;
 }
 
@@ -730,9 +761,8 @@ function appendJournalRows() {
     fragment.append(more);
     journalView.more = more;
   }
-  const first = fragment.firstElementChild;
   ui.journalList.append(fragment);
-  if (hadFocus) (first?.querySelector('button') || journalView.more?.querySelector('button'))?.focus({ preventScroll: true });
+  if (hadFocus) journalView.more?.querySelector('button')?.focus({ preventScroll: true });
   if (journalView.more) journalView.observer?.observe(journalView.more);
 }
 
@@ -792,7 +822,7 @@ function scheduleHistoryFit() {
 }
 
 function changeHistoryPage(delta) {
-  state.pendingDelete = state.pendingDeleteBatch = null;
+  state.pendingDeleteBatch = null;
   state.historyPage = Math.max(0, state.historyPage + delta);
   renderHistory();
 }
@@ -801,19 +831,6 @@ function sameCode(left, right) {
   return !!left && !!right && left.format === right.format && left.text === right.text;
 }
 
-function focusHistoryAction(index) {
-  const buttons = ui.historyBody.querySelectorAll('[data-delete-scan]');
-  const target = index >= 0 && buttons.length
-    ? buttons[Math.min(index, buttons.length - 1)] : ui.searchHistory;
-  target.focus({ preventScroll: true });
-}
-
-function cancelDeleteScan() {
-  const index = currentHistoryPage().rows.findIndex((record) => sameCode(record, state.pendingDelete));
-  state.pendingDelete = null;
-  renderHistory();
-  focusHistoryAction(index);
-}
 
 function forgetSeen(records) {
   for (const record of records) {
@@ -838,20 +855,6 @@ function removeHistoryRecords(keys) {
   return result.removed;
 }
 
-function deleteScan() {
-  const target = state.pendingDelete;
-  const visibleIndex = currentHistoryPage().rows.findIndex((record) => sameCode(record, target));
-  const index = viewedList().items.findIndex((record) => sameCode(record, target));
-  state.pendingDelete = null;
-  if (index < 0) {
-    renderHistory();
-    focusHistoryAction(visibleIndex);
-    return;
-  }
-  removeHistoryRecords(new Set([historyKey(target)]));
-  focusHistoryAction(visibleIndex);
-  toast('Scan supprimé');
-}
 
 function cancelDeleteSelection(restoreFocus = true) {
   state.pendingDeleteBatch = null;
@@ -883,7 +886,7 @@ function updateHistorySelection(visible, displayed = visible) {
     ? `${selectedCount} sélectionné${selectedCount > 1 ? 's' : ''}${hiddenCount ? ` · ${hiddenCount} non affiché${hiddenCount > 1 ? 's' : ''}` : ''}`
     : 'Aucune sélection';
   ui.clearSelection.hidden = selectedCount === 0;
-  ui.copySelection.disabled = ui.deleteSelection.disabled = selectedCount === 0;
+  ui.deleteSelection.disabled = selectedCount === 0;
   ui.moveSelection.disabled = selectedCount === 0;
   const exportTarget = selectedCount
     ? (selectedCount === 1 ? 'le scan sélectionné' : `les ${selectedCount} scans sélectionnés`) : 'toute la liste';
@@ -909,13 +912,8 @@ function updateHistorySelection(visible, displayed = visible) {
 
 function renderHistory() {
   const focusedSelection = historyCheckboxKeys.get(document.activeElement);
-  const focusedConfirmation = ['cancelDeleteScan', 'confirmDeleteScan'].includes(document.activeElement?.id)
-    ? document.activeElement.id : null;
   const list = viewedList();
   const stats = listStats(list);
-  if (state.pendingDelete && !list.items.some((record) => sameCode(record, state.pendingDelete))) {
-    state.pendingDelete = null;
-  }
   ui.historyTitle.textContent = list.name;
   ui.listActiveBadge.hidden = list.id !== state.store.activeId;
   ui.activateList.hidden = !ui.listActiveBadge.hidden;
@@ -928,10 +926,18 @@ function renderHistory() {
   ui.historyPageStatus.setAttribute('aria-label', `Page ${page.page + 1} sur ${page.pageCount} · ${page.total ? page.start + 1 : 0} à ${page.end} sur ${page.total} codes`);
   updateHistorySelection(visible, page.rows);
   const fragment = document.createDocumentFragment();
+  const selecting = state.selectedHistory.size > 0;
   for (const record of page.rows) {
     const row = document.createElement('tr');
     const key = historyKey(record);
-    row.classList.toggle('is-selected', state.selectedHistory.has(key));
+    const selected = state.selectedHistory.has(key);
+    row.classList.toggle('is-selected', selected);
+    const toggle = (checked) => {
+      if (checked) state.selectedHistory.add(key);
+      else state.selectedHistory.delete(key);
+      state.pendingDeleteBatch = null;
+      renderHistory();
+    };
     const selection = document.createElement('td');
     selection.className = 'history-select-cell';
     const selectionControl = document.createElement('label');
@@ -939,106 +945,45 @@ function renderHistory() {
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.className = 'history-select';
-    checkbox.checked = state.selectedHistory.has(key);
+    checkbox.checked = selected;
     checkbox.setAttribute('aria-label', `Sélectionner : ${formatLabel(record.format)}, ${record.text.slice(0, 80)}`);
     historyCheckboxKeys.set(checkbox, key);
-    checkbox.addEventListener('change', () => {
-      if (checkbox.checked) state.selectedHistory.add(key);
-      else state.selectedHistory.delete(key);
-      state.pendingDelete = state.pendingDeleteBatch = null;
-      renderHistory();
-    });
+    checkbox.addEventListener('change', () => toggle(checkbox.checked));
     selectionControl.append(checkbox);
     selection.append(selectionControl);
     const time = document.createElement('td');
     time.className = 'history-time';
-    time.dataset.label = 'Date';
     const timestamp = document.createElement('time');
     const date = new Date(record.timestamp);
     timestamp.dateTime = record.timestamp;
     timestamp.title = `${displayTime(record.timestamp)} · ${historyClockFormat.resolvedOptions().timeZone}\n${record.timestamp}`;
-    const day = document.createElement('span');
-    day.className = 'history-date';
-    day.textContent = historyDateFormat.format(date);
-    const clock = document.createElement('span');
-    clock.className = 'history-clock';
-    clock.textContent = historyClockFormat.format(date);
-    timestamp.append(day, document.createTextNode(' '), clock);
+    const clock = element('span', 'history-clock', clockFormat.format(date));
+    // Milliseconds stay on wide screens; a phone row keeps the second.
+    clock.append(element('span', 'history-ms', `,${String(date.getMilliseconds()).padStart(3, '0')}`));
+    timestamp.append(clock, document.createTextNode(' '), element('span', 'history-date', historyDateFormat.format(date)));
     time.append(timestamp);
     const format = document.createElement('td');
     format.className = 'history-format';
-    format.dataset.label = 'Format';
-    const badge = document.createElement('span');
-    badge.className = 'badge';
-    badge.textContent = formatLabel(record.format);
-    format.append(badge);
+    format.append(element('span', 'history-format-name', formatLabel(record.format)));
     if (record.count > 1) {
-      const reads = document.createElement('span');
-      reads.className = 'read-count';
-      reads.textContent = `×${record.count.toLocaleString('fr-FR')}`;
+      const reads = element('span', 'read-count', `×${record.count.toLocaleString('fr-FR')}`);
       reads.title = `${record.count.toLocaleString('fr-FR')} lectures`;
       format.append(reads);
     }
     const value = document.createElement('td');
     value.className = 'history-value';
-    value.dataset.label = 'Contenu';
-    value.textContent = record.text;
-    value.title = record.text;
-    const actions = document.createElement('td');
-    actions.className = 'history-row-actions';
-    if (sameCode(record, state.pendingDelete)) {
-      row.classList.add('is-delete-pending');
-      const confirmation = document.createElement('div');
-      confirmation.className = 'history-delete-confirm';
-      confirmation.setAttribute('role', 'group');
-      confirmation.setAttribute('aria-label', 'Supprimer ce scan ?');
-      const label = document.createElement('span');
-      label.textContent = 'Supprimer ce scan ?';
-      const buttons = document.createElement('div');
-      buttons.className = 'history-delete-actions';
-      for (const [id, text, action] of [
-        ['cancelDeleteScan', 'Annuler', cancelDeleteScan],
-        ['confirmDeleteScan', 'Supprimer', deleteScan],
-      ]) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.id = id;
-        button.className = `table-action${id === 'confirmDeleteScan' ? ' table-action-danger' : ''}`;
-        button.textContent = text;
-        button.addEventListener('click', action);
-        buttons.append(button);
-      }
-      confirmation.append(label, buttons);
-      actions.append(confirmation);
-    } else {
-      for (const [label, action] of [
-        ['Afficher', () => revealResult(record, list.id)],
-        ['Copier', () => copyText(selectedCopyText(record))],
-      ]) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'table-action';
-        button.textContent = label;
-        button.addEventListener('click', action);
-        actions.append(button);
-      }
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'table-action table-action-danger';
-      remove.dataset.deleteScan = '';
-      remove.title = 'Supprimer ce scan';
-      remove.setAttribute('aria-label', 'Supprimer ce scan');
-      remove.append(icon('trash'));
-      remove.addEventListener('click', () => {
-        state.pendingDeleteBatch = null;
-        state.pendingDelete = record;
-        renderHistory();
-        $('cancelDeleteScan')?.focus({ preventScroll: true });
-        $('cancelDeleteScan')?.closest('.history-delete-confirm').scrollIntoView({ block: 'nearest', behavior: 'instant' });
-      });
-      actions.append(remove);
-    }
-    row.append(selection, time, format, value, actions);
+    // The content is the row's button: details, or one more tick once a selection has begun.
+    const open = element('button', 'history-open', record.text);
+    open.type = 'button';
+    open.title = record.text;
+    open.setAttribute('aria-label', `${selecting ? (selected ? 'Désélectionner' : 'Sélectionner') : 'Afficher'} : ${formatLabel(record.format)}, ${record.text.slice(0, 80)}`);
+    value.append(open);
+    row.append(selection, value, format, time);
+    row.addEventListener('click', (event) => {
+      if (event.target.closest('.history-select-control')) return;
+      if (state.selectedHistory.size) toggle(!state.selectedHistory.has(key));
+      else revealResult(record, list.id);
+    });
     fragment.append(row);
   }
   ui.historyBody.replaceChildren(fragment);
@@ -1051,7 +996,6 @@ function renderHistory() {
   $('totalLabel').textContent = stats.total > 1 ? 'lectures' : 'lecture';
   ui.exportCsv.disabled = ui.shareCsv.disabled = list.items.length === 0;
   scheduleHistoryFit();
-  if (focusedConfirmation) ($(focusedConfirmation) || ui.searchHistory).focus({ preventScroll: true });
   if (focusedSelection) {
     const control = [...ui.historyBody.querySelectorAll('.history-select')].find((checkbox) => historyCheckboxKeys.get(checkbox) === focusedSelection);
     (control || ui.searchHistory).focus({ preventScroll: true });
@@ -1091,8 +1035,7 @@ function acceptResult(result, source = 'image') {
   refreshVisibleLists();
   persist();
   workspace.notifyResult({ ...step.item, format: formatLabel(format) });
-  beep();
-  host?.haptic();
+  signal(step.isNew ? 'new' : 'repeat');
   if (ui.autoCopy.checked) void copyText(selectedCopyText(step.item), true);
   return true;
 }
@@ -1206,7 +1149,9 @@ function beginCameraReading() {
   state.manualNotice = '';
   ui.overlayCanvas.hidden = true;
   if (!state.running) { setControls(); return; }
-  if (ui.scanMode.value === 'auto') {
+  if (ui.scanMode.value === 'auto' && state.autoPaused) {
+    status('Lecture en pause', 'aiming');
+  } else if (ui.scanMode.value === 'auto') {
     state.scanAbort = new AbortController();
     status('Recherche d’un code…', 'scanning');
     void scanFrame(state.cameraToken, state.scanCycle);
@@ -1221,8 +1166,17 @@ function beginCameraReading() {
   }
 }
 
+/** Auto: the big button pauses the reading without closing the camera, then resumes it. */
+function toggleAutoPause() {
+  if (!state.running || ui.scanMode.value !== 'auto') return;
+  void prepareSound();
+  state.autoPaused = !state.autoPaused;
+  beginCameraReading();
+}
+
 function changeScanMode(value) {
   ui.scanMode.value = value === 'auto' ? 'auto' : 'manual';
+  state.autoPaused = false;
   state.detectionRevision += 1;
   state.seen.clear();
   state.visibleCodes.clear();
@@ -1276,6 +1230,7 @@ function manualStateChanged(event) {
     } else if (event.status === 'not-found') {
       state.manualNotice = 'Aucun code lu. Ajuste la visée puis réessaie.';
       status('Aucun code dans le cadre', 'warning');
+      signal('miss');
     } else if (event.status === 'error') {
       state.manualNotice = 'Lecture interrompue. Tu peux réessayer.';
       status('Lecture interrompue', 'warning');
@@ -1514,6 +1469,8 @@ async function applyCameraSetting(key, value) {
 function releaseCamera(update = true) {
   state.cameraToken += 1;
   state.running = false;
+  state.autoPaused = false;
+  keepAudioAwake(false);
   state.starting = false;
   state.scanValidated = false;
   workspace?.clearScanConfirmation();
@@ -1852,7 +1809,7 @@ async function importCsvFile(file) {
 function openList(id) {
   state.viewListId = id;
   state.selectedHistory.clear();
-  state.pendingDelete = state.pendingDeleteBatch = null;
+  state.pendingDeleteBatch = null;
   state.historyPage = 0;
   ui.searchHistory.value = '';
   workspace.navigateLists(id);
@@ -2149,7 +2106,8 @@ function bindEvents() {
     const control = { 'start-camera': ui.startCamera, 'stop-camera': ui.stopCamera, 'import-image': ui.importImage }[button.dataset.action];
     if (control && !control.disabled) control.click();
   });
-  ui.startCamera.addEventListener('click', () => void startCamera());
+  ui.startCamera.addEventListener('click', () => { void prepareSound(); void startCamera(); });
+  ui.autoPause.addEventListener('click', toggleAutoPause);
   ui.stopCamera.addEventListener('click', stopAll);
   ui.manualScan.addEventListener('click', triggerManualScan);
   ui.scanModeManual.addEventListener('click', () => changeScanMode('manual'));
@@ -2216,14 +2174,6 @@ function bindEvents() {
   ui.scanResultOpen.addEventListener('click', () => {
     const found = lastReadItem();
     if (found) revealResult(found.item, found.list.id);
-  });
-  ui.scanResultCopy.addEventListener('click', () => {
-    const found = lastReadItem();
-    if (found) void copyText(selectedCopyText(found.item));
-  });
-  ui.scanResultLink.addEventListener('click', () => {
-    const url = safeHttpUrl(lastReadItem()?.item.text);
-    if (url && !host?.openUrl(url)) window.open(url, '_blank', 'noopener,noreferrer');
   });
   ui.scanResultUndo.addEventListener('click', undoLastRead);
   // Active list: pill on the viewfinder, side panel on wide screens.
@@ -2294,29 +2244,24 @@ function bindEvents() {
   });
   ui.searchHistory.addEventListener('input', () => {
     state.historyPage = 0;
-    state.pendingDelete = state.pendingDeleteBatch = null;
+    state.pendingDeleteBatch = null;
     renderHistory();
   });
   ui.historyPagePrevious.addEventListener('click', () => changeHistoryPage(-1));
   ui.historyPageNext.addEventListener('click', () => changeHistoryPage(1));
   ui.selectAllHistory.addEventListener('change', () => {
     state.selectedHistory = selectVisibleHistory(viewedList().items, state.selectedHistory, filteredHistory(), ui.selectAllHistory.checked);
-    state.pendingDelete = state.pendingDeleteBatch = null;
+    state.pendingDeleteBatch = null;
     renderHistory();
   });
   ui.clearSelection.addEventListener('click', () => {
     state.selectedHistory.clear();
-    state.pendingDelete = state.pendingDeleteBatch = null;
+    state.pendingDeleteBatch = null;
     renderHistory();
     (ui.selectAllHistory.disabled ? ui.searchHistory : ui.selectAllHistory).focus({ preventScroll: true });
   });
-  ui.copySelection.addEventListener('click', () => {
-    const selected = partitionHistorySelection(viewedList().items, state.selectedHistory).removed;
-    if (selected.length) void copyText(selected.map(selectedCopyText).join('\n'));
-  });
   ui.deleteSelection.addEventListener('click', () => {
     if (!state.selectedHistory.size) return;
-    state.pendingDelete = null;
     state.pendingDeleteBatch = new Set(state.selectedHistory);
     renderHistory();
     ui.cancelDeleteSelection.focus({ preventScroll: true });
@@ -2336,7 +2281,7 @@ function bindEvents() {
     control.addEventListener('change', () => {
       savePreferences();
       if (control === ui.keepHistory) applyMemorySetting();
-      if (control === ui.beepEnabled) prepareSound();
+      if (control === ui.beepEnabled) { if (ui.beepEnabled.checked) void prepareSound(); else keepAudioAwake(false); }
       if (control === ui.formatSelect || control === ui.tryHarder) {
         manualScanner.cancel();
         state.detectionRevision += 1; ui.overlayCanvas.hidden = true;
@@ -2352,8 +2297,7 @@ function bindEvents() {
     }
     // An open dialog closes itself on Escape.
     if (event.key === 'Escape' && !state.dialog) {
-      if (state.pendingDelete) cancelDeleteScan();
-      else if (state.pendingDeleteBatch) cancelDeleteSelection();
+      if (state.pendingDeleteBatch) cancelDeleteSelection();
       else if (!ui.helpPanel.hidden) toggleHelp(false);
       else if (manualScanner.isBusy) manualScanner.cancel();
       else stopAll();
@@ -2388,8 +2332,13 @@ function bindEvents() {
     if (csv) void importCsvFile(csv);
     else if (files.length) void importFiles(files);
   });
+  for (const type of ['touchend', 'click', 'keydown']) {
+    document.addEventListener(type, () => {
+      if (state.audio && state.audio.state !== 'running' && ui.beepEnabled.checked) void prepareSound();
+    }, { capture: true, passive: true });
+  }
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) persistNow();
+    if (document.hidden) { persistNow(); keepAudioAwake(false); }
     if (document.hidden && state.shortcutSession) stopShortcutSession('Association interrompue.');
     if (document.hidden && (state.running || state.starting)) {
       releaseCamera();
@@ -2441,7 +2390,7 @@ async function boot() {
       if (screen === 'lists' && (state.running || state.starting)) releaseCamera();
       if (screen === 'scanner' && state.running && ui.scanMode.value !== 'auto') status('Visée manuelle', 'aiming');
       if (reason !== 'init') {
-        state.pendingDelete = state.pendingDeleteBatch = null;
+        state.pendingDeleteBatch = null;
         ui.helpPanel.hidden = true;
         ui.helpToggle.setAttribute('aria-expanded', 'false');
       }
