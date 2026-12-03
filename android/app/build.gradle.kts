@@ -110,9 +110,8 @@ android {
         abortOnError = true
         warningsAsErrors = false
         checkReleaseBuilds = false
-        // Every finding in the CI log, not only the first one.
+        // Full list in app/build/reports/lint-results-debug.txt (printed by CI on failure).
         textReport = true
-        textOutput = file("stdout")
         // Version reminders are not defects; upgrades are deliberate.
         disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
     }

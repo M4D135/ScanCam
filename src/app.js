@@ -161,16 +161,18 @@ function cssColor(element, property = 'background-color') {
 function syncHost() {
   if (!host || !workspace) return;
   const binding = currentShortcut();
-  const keys = binding?.any || (binding ? [binding.key] : []);
-  const hardware = keys.some((key) => HARDWARE_KEYS.includes(key));
-  const onTriggerSettings = workspace.screen === 'settings' && workspace.settingsPage === 'trigger';
-  const learning = onTriggerSettings && (state.shortcutSession === 'learn' || (state.shortcutSession === 'test' && hardware));
-  const aiming = hardware && state.running && ui.scanMode.value !== 'auto' && isScannerSurface() &&
+  const triggerKeys = (binding?.any || (binding ? [binding.key] : [])).filter((key) => HARDWARE_KEYS.includes(key));
+  // Learning or testing a button: every hardware key is shown to the page.
+  const learning = Boolean(state.shortcutSession) && workspace.screen === 'settings' && workspace.settingsPage === 'trigger';
+  const aiming = triggerKeys.length > 0 && state.running && ui.scanMode.value !== 'auto' && isScannerSurface() &&
     !document.hidden && ui.helpPanel.hidden;
+  const keys = learning ? [...HARDWARE_KEYS] : aiming ? triggerKeys : [];
   const page = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
   const mobile = workspace.isMobile;
   host.setState({
-    armed: learning || aiming,
+    // Only these keys leave their system role (volume, camera app).
+    armed: keys.length > 0,
+    keys,
     camera: state.running || state.starting,
     light: document.documentElement.dataset.theme === 'light',
     colors: {

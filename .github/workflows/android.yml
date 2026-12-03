@@ -92,7 +92,10 @@ jobs:
           set -euo pipefail
           tasks="testDebugUnitTest lintDebug assembleDebug"
           if [ "${{ steps.signing.outputs.ready }}" = "true" ]; then tasks="$tasks assembleRelease"; fi
-          ./gradlew --no-daemon --stacktrace $tasks
+          ./gradlew --no-daemon --stacktrace $tasks || {
+            cat app/build/reports/lint-results-debug.txt 2>/dev/null || true
+            exit 1
+          }
 
       - name: Vérification et nommage des APK
         id: apk

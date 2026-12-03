@@ -29,9 +29,9 @@ class HostBridge(private val webView: WebView, private val actions: Actions) : W
         fun openAppSettings()
     }
 
-    /** What the page reports: whether hardware buttons belong to the scanner, and its colours. */
+    /** What the page reports: the hardware keys that currently trigger a scan, and its colours. */
     data class State(
-        val armed: Boolean = false,
+        val keys: Set<String> = emptySet(),
         val camera: Boolean = false,
         val light: Boolean = false,
         val page: Int = HostProtocol.DEFAULT_BACKGROUND,
@@ -94,8 +94,13 @@ class HostBridge(private val webView: WebView, private val actions: Actions) : W
     private fun updateState(json: JSONObject) {
         val colors = json.optJSONObject("colors")
         val page = HostProtocol.parseCssColor(colors?.optString("page")) ?: state.page
+        val requested = json.optJSONArray("keys")
+        val keys = if (requested == null) emptySet() else (0 until requested.length())
+            .map { requested.optString(it) }
+            .filter { it in HostProtocol.FORWARDED_KEYS }
+            .toSet()
         val next = State(
-            armed = json.optBoolean("armed"),
+            keys = keys,
             camera = json.optBoolean("camera"),
             light = json.optBoolean("light"),
             page = page,

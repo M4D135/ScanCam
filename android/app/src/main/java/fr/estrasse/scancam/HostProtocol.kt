@@ -27,6 +27,9 @@ object HostProtocol {
     /** Several large photos at once could exhaust the app heap; the rest is skipped. */
     const val MAX_SHARED_TOTAL_BYTES = 60L * 1024 * 1024
 
+    /** KeyboardEvent.key values of the Android buttons the page may claim. */
+    val FORWARDED_KEYS = setOf("AudioVolumeUp", "AudioVolumeDown", "Camera")
+
     /** Android buttons forwarded to the page, as KeyboardEvent.key values. */
     fun webKeyFor(keyCode: Int): String? = when (keyCode) {
         KeyEvent.KEYCODE_VOLUME_UP -> "AudioVolumeUp"

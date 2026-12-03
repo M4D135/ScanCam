@@ -1,6 +1,42 @@
-# Validation de ScanCam 1.4.1
+# Validation de ScanCam 1.5.0
 
-État de qualification du **10 novembre 2026**. La version 1.4.1 remplace les cadres et le bandeau persistants après une lecture caméra par une confirmation visuelle brève. Les qualifications antérieures ci-dessous restent attachées à leur version et à leur date.
+État de qualification du **3 décembre 2026**. La version 1.5.0 ajoute l’application Android autour du même lecteur. Les qualifications antérieures ci-dessous restent attachées à leur version et à leur date.
+
+## Qualification 1.5.0 — 3 décembre 2026
+
+**Aucun essai sur téléphone physique n’est revendiqué.** Le lecteur a été contrôlé dans **Chromium (Playwright, Linux)** avec la caméra synthétique de `tests/browser-camera-harness.mjs` et un faux objet `ScanCamHost` qui remplace l’application ; l’APK a été compilé, testé et vérifié par GitHub Actions (runner Ubuntu 26.04, SDK Android 36).
+
+### Lecteur web et pont vers l’application
+
+| Périmètre | Résultat | Portée |
+| --- | --- | --- |
+| Tests automatisés | **90 réussis, 1 ignoré, aucun échec** | 91 tests, dont 8 pour `src/platform.js` et 1 pour le préréglage Boutons de volume ; le test facultatif d’une photo locale n’a pas reçu de photo. |
+| Navigateur sans application | **Comportement inchangé** | Pas d’attribut de plateforme, pas d’option Boutons de volume, Espace par défaut, historique en mémoire ; Espace déclenche une lecture ; aucune erreur JavaScript. |
+| Démarrage dans l’application simulée | **Contrôlé** | Message `hello` avec la version 1.5.0, option **Boutons de volume** choisie par défaut, historique conservé par défaut, libellés tactiles. |
+| Boutons Volume | **Contrôlés** | Caméra active en manuel : seuls Volume + et Volume − sont réservés. Volume − lit le QR, la répétition d’un appui maintenu ne relit pas, Volume + relit le même code (compteur 2, 1 code distinct). Une touche Entrée envoyée par l’hôte est ignorée. En Auto, dans Résultat sur mobile ou hors caméra : boutons rendus au système. |
+| Association | **Contrôlée** | Pendant **Associer un bouton**, les trois boutons sont transmis ; la touche Caméra est associée, puis les boutons sont rendus. Caméra active, seule la touche Caméra est alors réservée (le volume reste au système) et elle déclenche la lecture. |
+| Copie, export, vibration | **Contrôlés** | La copie passe par le presse-papiers Android ; l’export envoie `ScanCam-AAAA-MM-JJ.csv` (UTF-8 avec BOM) à la feuille de partage ; une vibration est demandée après une lecture validée. |
+| Image partagée vers l’application | **Lue** | En-tête puis octets (ArrayBuffer) : le Data Matrix fictif est décodé alors qu’un autre écran est affiché. |
+| Arrière-plan | **Caméra libérée** | Message `hidden` : zéro piste active, écran plus maintenu allumé. |
+| Refus de la caméra | **Contrôlé** | Le message propose **Ouvrir les réglages**, qui demande l’écran Android de l’application. |
+| Thème | **Contrôlé** | Le thème clair et ses couleurs (page, barre du haut, barre de navigation) sont transmis à l’application. |
+| Rechargement | **Historique retrouvé** | Les 2 codes lus sont présents après rechargement, sans action de l’utilisateur. |
+
+29 contrôles sur 29 réussis, aucune erreur JavaScript dans les deux modes.
+
+### APK
+
+| Périmètre | Résultat | Portée |
+| --- | --- | --- |
+| Compilation | **Réussie** | AGP 8.13.2, Gradle 8.14.3, Kotlin 2.2.20, `compileSdk`/`targetSdk` 36, `minSdk` 26. |
+| Tests JVM | **Réussis** | `HostProtocolTest` : touches transmises, origine de l’application, liens ouverts, noms de fichiers CSV, couleurs de la page. |
+| Lint Android | **Aucune erreur** | Une alerte `RestrictedApi` connue sur `dispatchKeyEvent` (méthode publique d’`Activity` annotée par androidx.core) est neutralisée avec justification. |
+| APK de test | **Vérifié** | `fr.estrasse.scancam.debug` 1.5.0-test, `versionCode` 10500, 3 333 291 octets, seule autorisation déclarée : caméra ; signature vérifiée par `apksigner` (clé de debug publique). |
+| Lecteur embarqué | **Identique** | `assets/index.html` a le même SHA-256 que `dist/ScanCam.html` : `d708b4ade97b2a8b312d0b2aac6d572c2c50570b946669b35db0a0c627bd6c34`. |
+
+### Reste à qualifier sur un téléphone
+
+Ouverture de la caméra et choix de la caméra arrière dans le WebView, lampe, mise au point et zoom, réception des boutons Volume, sélecteur de photos, partage vers et depuis l’application, barres système, retour, rotation, passage en arrière-plan. Ces points dépendent du modèle et de la version d’Android System WebView.
 
 ## Qualification 1.4.1 — 10 novembre 2026
 

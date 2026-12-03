@@ -18,6 +18,9 @@ class HostProtocolTest {
                 KeyEvent.KEYCODE_POWER, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_FOCUS, KeyEvent.KEYCODE_HEADSETHOOK)) {
             assertNull("touche $code", HostProtocol.webKeyFor(code))
         }
+        val mapped = listOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_CAMERA)
+            .mapNotNull(HostProtocol::webKeyFor).toSet()
+        assertEquals(HostProtocol.FORWARDED_KEYS, mapped)
     }
 
     @Test

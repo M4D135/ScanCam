@@ -237,7 +237,8 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
     }
 
     /**
-     * Volume ± and the camera key trigger a scan only while the page says so.
+     * Volume ± and the camera key trigger a scan only while the page claims
+     * that very key; otherwise they keep their system role.
      * Intercepted before the WebView, which never passes these keys to a page.
      * RestrictedApi: androidx.core's ComponentActivity marks its own override
      * as library-internal; overriding Activity.dispatchKeyEvent is public API.
@@ -246,7 +247,7 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val channel = bridge
         val key = HostProtocol.webKeyFor(event.keyCode)
-        if (key == null || channel == null || !channel.state.armed) return super.dispatchKeyEvent(event)
+        if (key == null || channel == null || key !in channel.state.keys) return super.dispatchKeyEvent(event)
         when (event.action) {
             KeyEvent.ACTION_DOWN -> channel.sendKey("keydown", key, event.repeatCount > 0)
             KeyEvent.ACTION_UP -> channel.sendKey("keyup", key, repeat = false)

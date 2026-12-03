@@ -47,7 +47,7 @@ android/app ── MainActivity ── WebView ── https://appassets.androidp
 - La page est servie par `WebViewAssetLoader` sur une origine **https privée** : le navigateur intégré la traite comme un contexte sécurisé (caméra, presse-papiers). Cette origine est fixe : la changer ferait perdre l’historique enregistré.
 - `src/platform.js` détecte l’objet `ScanCamHost`, injecté par `WebViewCompat.addWebMessageListener` **uniquement** sur cette origine. Hors de l’application, il n’existe pas et le lecteur garde son comportement web.
 - Les échanges sont des messages JSON validés des deux côtés : aucune méthode Java n’est exposée à la page. L’application n’accepte que des liens `http(s)` sans identifiants, des noms de fichiers CSV nettoyés et les touches Volume + / − / Caméra.
-- La page indique à l’application si les boutons lui appartiennent (`armed`), si la caméra tourne (écran allumé) et les couleurs à afficher derrière les barres système.
+- La page indique à l’application quelles touches lui appartiennent à cet instant (`keys` : par exemple Volume + et Volume − en visée manuelle, rien ailleurs), si la caméra tourne (écran allumé) et les couleurs à afficher derrière les barres système. Une touche non réservée garde son rôle Android.
 - Lorsque l’application passe en arrière-plan, elle prévient la page, qui libère la caméra.
 - Pas de sauvegarde dans le cloud (`allowBackup="false"`) : l’historique peut contenir des numéros de série. Le transfert direct vers un nouveau téléphone reste possible selon le constructeur.
 
