@@ -204,7 +204,7 @@ Un lien HTTP ou HTTPS peut être ouvert avec **Ouvrir le lien**. La lecture seul
 
 ## Listes, journal et export CSV
 
-Chaque lecture est rangée dans la **liste active**, affichée par la pastille en haut de l’aperçu. Toucher la pastille pour choisir une autre liste ou en créer une, qui devient aussitôt active. Au premier lancement, la liste s’appelle « Liste 1 » ; l’historique d’une version 1.5 ou antérieure y est repris avec ses dates et ses compteurs.
+Chaque lecture est rangée dans la **liste active**, affichée en haut de l’écran Scanner sur mobile, dans la colonne de droite sur PC. La toucher (**Changer** sur PC) pour choisir une autre liste, en renommer une avec le crayon ou en créer une, qui devient aussitôt active. Au premier lancement, la liste s’appelle « Liste 1 » ; l’historique d’une version 1.5 ou antérieure y est repris avec ses dates et ses compteurs.
 
 Une liste contient au plus **2 000 codes distincts**, identifiés par leur format et leur contenu, et l’application garde au plus **100 listes**. Relire un code déjà présent dans la liste n’ajoute pas de ligne : son compteur augmente, sa date de dernière lecture est mise à jour et il remonte en tête. Une liste pleine refuse les nouveaux codes et propose **Nouvelle liste** ; aucune lecture n’est effacée pour faire de la place.
 
@@ -256,7 +256,7 @@ Le fichier téléchargé ne démarre aucun serveur et n’ouvre aucun port local
 | Bouton du téléphone non reçu | Utiliser **Associer un bouton**, puis **Tester le bouton** dans **Réglages → Déclenchement**. Les boutons Volume restent souvent réservés au système ; utiliser le bouton **Scanner** ou une touche de clavier reconnue. |
 | Copie refusée | Utiliser la copie manuelle proposée et **Ctrl+C**, puis **Ctrl+V** dans le logiciel de destination. |
 | Listes perdues à la fermeture | Dans un navigateur, vérifier **Mémoriser les listes** (**Réglages → Copie et listes**). Si le stockage du navigateur n’est pas disponible, exporter les listes en CSV avant de fermer la fenêtre. |
-| Une liste refuse les nouveaux codes | Elle contient 2 000 codes distincts : créer une **Nouvelle liste** depuis la pastille de l’aperçu ou l’écran Listes. |
+| Une liste refuse les nouveaux codes | Elle contient 2 000 codes distincts : créer une **Nouvelle liste** depuis le bouton de la liste active (écran Scanner) ou l’écran Listes. |
 | Moteur indisponible ou aperçu intégré | Ouvrir le lien hébergé directement dans le navigateur ou le fichier HTML complet téléchargé, puis recharger. |
 | Android : les boutons Volume règlent le son | Ils ne déclenchent la lecture que dans **Scanner**, caméra active, en mode **Manuel**, avec **Boutons de volume** ou un bouton associé dans **Réglages → Déclenchement**. |
 | Android : « application non installée » lors d’une mise à jour | L’APK est signé avec une autre clé (version de test contre production). Installer la même variante, ou enregistrer les listes en CSV avant de désinstaller. |
