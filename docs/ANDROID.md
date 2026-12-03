@@ -101,7 +101,7 @@ Avant publication, la CI vérifie l’APK final (paquet `fr.estrasse.scancam`, n
 
 - Ne jamais supprimer `release.p12` ni changer le secret : un APK signé par une autre clé ne peut pas remplacer l’application installée.
 - Pour une compilation locale signée : `SCANCAM_KEYSTORE_PASSWORD=… ./gradlew assembleRelease`.
-- Sans secret, la CI publie seulement `ScanCam-x.y.z-debug.apk` (développement, clé du dépôt).
+- Sans secret, la CI publie seulement `ScanCam-x.y.z-debug.apk` (développement, clé du dépôt). Elle compile quand même la version finale avec une clé jetable, jamais enregistrée ni publiée, pour la vérifier et la lancer dans l’émulateur.
 
 ## Mettre à jour
 
