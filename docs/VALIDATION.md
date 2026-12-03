@@ -38,7 +38,14 @@
 
 Compilé, testé (JVM et lint) et vérifié par GitHub Actions. L’APK publié est l’application finale **ScanCam** : `fr.estrasse.scancam`, `versionName` 1.5.1, `versionCode` 10501, non débogable, réduit par R8, signé avec la clé privée du projet ; il est installé et lancé dans un émulateur Android 14 avant publication. Le HTML embarqué doit avoir le SHA-256 du lecteur compilé : `8d0f29fc8cb0245a4a4e30eba0224af13e75cd63db44b37e3b410187eff89f7c`. Le SHA-256 de l’APK est publié dans `SHA256SUMS.txt` avec la préversion.
 
-La compilation de test 1.5.1 (`fr.estrasse.scancam.debug`, clé du dépôt, alors nommée « ScanCam ») a été vérifiée de la même manière, sans émulateur ; c’est une autre application.
+| Essai dans l’émulateur | Résultat | Portée |
+| --- | --- | --- |
+| Lancements | **2 sur 2** | Android 14 x86_64, rendu logiciel, 4 Go ; compilation finale (R8, non débogable) signée avec une clé jetable, car le secret n’existait pas encore. À froid puis après arrêt forcé : affichage en 4,2 s et 4,6 s. |
+| Pont et moteur | **Actifs** | `Page prête, pont actif`, puis `moteur de lecture prêt (fil séparé)` après 2,7 s et 15 s : le worker fonctionne dans le WebView d’Android. L’écart entre les deux lancements n’est pas expliqué ; à mesurer sur téléphone. |
+| Stabilité | **Ni plantage ni « ne répond pas »** | Le premier essai, avant correction, avait affiché « ScanCam ne répond pas » : l’écran de démarrage retenait l’affichage jusqu’au premier message de la page, et le délai censé le libérer ne pouvait pas s’exécuter. La limite de 1,5 s est désormais vérifiée à chaque image. Lien de cause à effet probable, non démontré. |
+| Écran | **Contrôlé** | Capture : écran Scanner, boutons Caméra et Image actifs, barres système aux couleurs de la page. |
+
+La compilation de test 1.5.1 (`fr.estrasse.scancam.debug`, clé du dépôt, alors nommée « ScanCam ») a été vérifiée sans émulateur ; c’est une autre application.
 
 ### Reste à qualifier sur un téléphone
 
