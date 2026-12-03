@@ -137,6 +137,7 @@ const ICONS = {
   copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
   trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
+  rename: '<path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/>',
   list: '<path d="M3 6.5 4.5 8 7 5.5M3 12.5 4.5 14 7 11.5M3 18.5 4.5 20 7 17.5M11 7h10M11 13h10M11 19h10"/>',
 };
 
@@ -1903,15 +1904,26 @@ function openListPicker(mode = 'activate') {
   for (const list of state.store.lists) {
     if (transfer && list.id === state.picker.fromId) continue;
     const stats = listStats(list);
+    const row = element('div', 'picker-row');
+    row.setAttribute('role', 'listitem');
     const option = element('button', 'picker-option');
     option.type = 'button';
-    option.setAttribute('role', 'listitem');
     if (!transfer && list.id === state.store.activeId) option.setAttribute('aria-current', 'true');
     const mark = element('span', 'picker-option-mark');
     mark.append(icon(!transfer && list.id === state.store.activeId ? 'check' : 'list'));
     option.append(mark, element('span', 'picker-option-name', list.name), element('span', 'picker-option-count', plural(stats.unique, 'code')));
     option.addEventListener('click', () => pickList(list.id));
-    fragment.append(option);
+    row.append(option);
+    if (!transfer) {
+      const rename = element('button', 'icon-button picker-rename');
+      rename.type = 'button';
+      rename.title = 'Renommer';
+      rename.setAttribute('aria-label', `Renommer « ${list.name} »`);
+      rename.append(icon('rename'));
+      rename.addEventListener('click', () => openNameDialog('rename', list.id));
+      row.append(rename);
+    }
+    fragment.append(row);
   }
   ui.listPickerOptions.replaceChildren(fragment);
   const current = ui.listPickerOptions.querySelector('[aria-current="true"]');
