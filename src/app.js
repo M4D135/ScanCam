@@ -6,45 +6,73 @@ import { parseLabelFields, safeHttpUrl, formatLabel, toCsv } from './core.js';
 import { normalizeVolume, playScanBeep } from './sound.js';
 import { createWorkspaceUI } from './ui.js';
 import { historyKey, reconcileHistorySelection, selectVisibleHistory, partitionHistorySelection, paginateHistory } from './history.js';
+import {
+  LIMITS, activeList, addLists, addRead, appendJournal, clearList, createList, createStore, deleteList, findList,
+  listStats, migrateHistory, nextListName, normalizeJournal, normalizeStore, readCodesCsv, removeItems,
+  removeJournalEntry, renameList, setActive, transferItems, undoRead,
+} from './lists.js';
 import { createManualScanner } from './manual-scan.js';
 import { normalizeScanShortcut, shortcutFromEvent, presetScanShortcut, matchesScanShortcut } from './scan-shortcuts.js';
 import { connectHost, hardwareKeyEvent, HARDWARE_KEYS } from './platform.js';
 
 const $ = (id) => document.getElementById(id);
 // Keep the original storage namespace so the rename retains existing user data.
+// The 1.5 history (HISTORY_KEY) moves into the first list, then goes away.
 const HISTORY_KEY = 'scanlibre.history.v1';
+const LISTS_KEY = 'scancam.lists.v1';
+const JOURNAL_KEY = 'scancam.journal.v1';
+const LISTS_BACKUP_KEY = 'scancam.lists.unreadable';
 const PREFS_KEY = 'scanlibre.preferences.v1';
-const HISTORY_LIMIT = 500;
 const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
+const MAX_CSV_BYTES = 5 * 1024 * 1024;
 const ui = Object.fromEntries([
   'cameraSelect', 'formatSelect', 'startCamera', 'stopCamera', 'imageInput',
   'importImage', 'video', 'previewCanvas', 'overlayCanvas', 'viewport',
   'emptyState', 'scanStatus', 'engineStatus', 'resultText', 'detectedFormat',
   'resultTime', 'fieldCards', 'copyResult', 'openLink', 'autoCopy', 'copyMode',
   'beepEnabled', 'keepHistory', 'tryHarder', 'historyBody', 'emptyHistory',
-  'historyCount', 'searchHistory', 'exportCsv', 'shareCsv', 'clearHistory', 'totalCount',
+  'searchHistory', 'exportCsv', 'shareCsv', 'totalCount',
   'uniqueCount', 'toggleTheme', 'helpToggle', 'helpPanel', 'toast', 'appMessage',
   'cameraSettings', 'cameraSettingsStatus', 'cameraSettingsControls',
   'resetCameraSettings', 'cameraResolution', 'cameraFrameRate', 'cameraDetails',
   'detectionProfile', 'scanRegion', 'scanGuide', 'scanMetrics',
   'beepVolume', 'beepVolumeValue', 'testSound', 'uiScale',
-  'motionPreference', 'densityPreference', 'resultPlaceholder', 'resultContent',
-  'recentReads', 'emptyRecent', 'clearConfirm', 'confirmClearHistory', 'cancelClearHistory',
+  'motionPreference', 'densityPreference', 'resultContent',
+  'recentReads', 'emptyRecent',
   'closeHelp', 'stopCameraLabel',
   'historySelection', 'selectAllHistory', 'selectAllHistoryLabel', 'selectionSummary',
-  'clearSelection', 'copySelection', 'deleteSelection', 'deleteSelectionConfirm',
+  'clearSelection', 'copySelection', 'moveSelection', 'deleteSelection', 'deleteSelectionConfirm',
   'deleteSelectionTitle', 'deleteSelectionHint', 'cancelDeleteSelection', 'confirmDeleteSelection', 'historyTimezone',
   'scanMode', 'scanModeManual', 'scanModeAuto', 'manualScan', 'manualScanLabel', 'scannerHint',
   'torchToggle', 'torchLabel', 'scanGuideLabel', 'manualTimeout', 'scanShortcut',
   'shortcutLearn', 'shortcutTest', 'shortcutCancel', 'shortcutStatus',
   'historyPagePrevious', 'historyPageNext', 'historyPageStatus',
   'cameraControlPrev', 'cameraControlNext', 'cameraControlPage',
+  // Result card, active list, lists, journal and dialogs (1.6).
+  'scanResult', 'scanResultOpen', 'scanResultFormat', 'scanResultCount', 'scanResultTime', 'scanResultList',
+  'scanResultText', 'scanResultCopy', 'scanResultLink', 'scanResultUndo',
+  'activeListPill', 'activeListName', 'activeListCount', 'activeListTitle', 'switchList', 'openActiveList', 'newListAside',
+  'listsTitle', 'listsCount', 'listsGrid', 'newList', 'importCsv', 'exportAll', 'csvInput',
+  'listsMemoryNotice', 'enableMemory', 'openJournal', 'journalCount',
+  'historyTitle', 'listBack', 'listActiveBadge', 'activateList', 'listMenu',
+  'journalBack', 'journalTotal', 'searchJournal', 'exportJournal', 'shareJournal', 'clearJournal', 'journalList', 'emptyJournal',
+  'resultDialog', 'resultList', 'resultCount', 'resultFirst', 'deleteResult',
+  'listPicker', 'listPickerTitle', 'listPickerHint', 'listPickerCopyRow', 'listPickerCopy', 'listPickerOptions',
+  'listPickerForm', 'listPickerName', 'listPickerManage',
+  'nameDialog', 'nameForm', 'nameDialogTitle', 'nameInput', 'nameSubmit',
+  'confirmDialog', 'confirmTitle', 'confirmText', 'confirmAccept', 'listActions', 'listActionsTitle',
 ].map((id) => [id, $(id)]));
 
 const state = {
   ready: false, starting: false, running: false, importing: false,
   stream: null, cameraToken: 0, imageToken: 0, timer: 0, toastTimer: 0,
-  records: [], current: null, pendingDelete: null, seen: new Map(), visibleCodes: new Set(), audio: null,
+  // Lists (lists.js): every read goes to the active one; the journal logs each read.
+  store: null, journal: [], viewListId: null, lastRead: null, persistTimer: 0, persistDirty: false,
+  // Code shown in the details dialog, and its list.
+  current: null, detailListId: null,
+  dialog: null, dialogSwap: false, dialogFromHistory: false, afterDialog: null,
+  picker: null, nameAction: null, confirmRun: null, actionListId: null,
+  pendingDelete: null, seen: new Map(), visibleCodes: new Set(), audio: null,
   selectedHistory: new Set(), pendingDeleteBatch: null,
   storageWarned: false,
   cameraController: null, cameraApplying: false, scanAbort: null, imageAbort: null,
@@ -65,23 +93,58 @@ const decoder = createDecoderClient({ source: decoderSource });
 const historyCheckboxKeys = new WeakMap();
 const historyDateFormat = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const historyClockFormat = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 });
+const clockFormat = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const shortDateFormat = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
+function plural(count, singular, pluralForm = `${singular}s`) {
+  return `${count.toLocaleString('fr-FR')} ${count > 1 ? pluralForm : singular}`;
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+// Messages can be closed: on a phone they lie over the top of the screen.
 function message(text = '', kind = 'info') {
   ui.appMessage.replaceChildren();
-  ui.appMessage.textContent = text;
   ui.appMessage.hidden = !text;
   ui.appMessage.dataset.kind = kind;
   ui.appMessage.className = `app-message ${kind}`;
+  if (!text) return;
+  const close = element('button', 'message-close');
+  close.type = 'button';
+  close.title = 'Fermer';
+  close.setAttribute('aria-label', 'Fermer le message');
+  close.append(icon('close'));
+  close.addEventListener('click', () => message());
+  ui.appMessage.append(element('span', 'message-text', text), close);
 }
 
 function messageWithAction(text, kind, label, action) {
   message(text, kind);
-  const button = document.createElement('button');
+  const button = element('button', 'button button-secondary button-compact message-action', label);
   button.type = 'button';
-  button.className = 'button button-secondary button-compact message-action';
-  button.textContent = label;
-  button.addEventListener('click', action);
-  ui.appMessage.append(' ', button);
+  button.addEventListener('click', () => { message(); action(); });
+  ui.appMessage.querySelector('.message-text').append(' ', button);
+}
+
+const ICONS = {
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  more: '<circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/>',
+  copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
+  trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  list: '<path d="M3 6.5 4.5 8 7 5.5M3 12.5 4.5 14 7 11.5M3 18.5 4.5 20 7 17.5M11 7h10M11 13h10M11 19h10"/>',
+};
+
+/** Constant markup only: icons never carry scanned content. */
+function icon(name) {
+  const template = document.createElement('template');
+  template.innerHTML = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">${ICONS[name]}</svg>`;
+  return template.content.firstElementChild;
 }
 
 function toast(text, duration = 2800) {
@@ -196,6 +259,9 @@ function prepareHost() {
   if (help) help.textContent = 'Dans l’app, les boutons Volume lancent la lecture quand la caméra est active en mode manuel ; ailleurs, ils règlent le volume.';
   // Exporter becomes « Enregistrer » (a file on the phone); Partager sends it.
   ui.shareCsv.hidden = false;
+  ui.shareJournal.hidden = false;
+  ui.exportAll.querySelector('span').textContent = 'Tout enregistrer';
+  ui.exportJournal.querySelector('span').textContent = 'Enregistrer CSV';
   host.onMessage(handleHostMessage);
 }
 
@@ -252,7 +318,7 @@ function storageSet(key, value) {
   } catch {
     if (!state.storageWarned) {
       state.storageWarned = true;
-      message('Le navigateur ne permet pas de mémoriser les données ici. L’historique reste disponible pendant cette session ; exporte-le en CSV pour le conserver.', 'warning');
+      message('Le navigateur ne permet pas de mémoriser les données ici. Les listes restent disponibles pendant cette session ; exporte-les en CSV pour les conserver.', 'warning');
     }
     return false;
   }
@@ -282,20 +348,55 @@ function savePreferences() {
   }));
 }
 
-function persistHistory() {
+/**
+ * Lists and journal are saved a moment after a change, not at every read:
+ * a continuous scan never waits for storage. Leaving the page saves at once.
+ */
+function persistNow() {
+  clearTimeout(state.persistTimer);
+  state.persistTimer = 0;
+  if (!state.persistDirty || !ui.keepHistory.checked) return;
+  state.persistDirty = false;
+  if (storageSet(LISTS_KEY, JSON.stringify(state.store))) storageSet(JOURNAL_KEY, JSON.stringify(state.journal));
+}
+
+function persist() {
+  state.persistDirty = true;
+  if (!state.persistTimer) state.persistTimer = setTimeout(persistNow, 400);
+}
+
+/** « Mémoriser les listes » switched: save everything now, or erase the saved copy. */
+function applyMemorySetting() {
   if (ui.keepHistory.checked) {
-    if (!storageSet(HISTORY_KEY, JSON.stringify(state.records))) {
-      ui.keepHistory.checked = false;
-      if (!storageSet(HISTORY_KEY, null)) {
-        message('Le navigateur ne permet ni de conserver ni d’effacer l’ancienne copie de l’historique. Ferme ScanCam et efface les données de ce fichier dans le navigateur si tu souhaites la supprimer.', 'warning');
-      }
-      savePreferences();
-    }
+    state.persistDirty = true;
+    persistNow();
   } else {
-    if (!storageSet(HISTORY_KEY, null)) {
-      message('L’historique est limité à cette session, mais le navigateur n’a pas permis d’effacer une éventuelle ancienne copie enregistrée. Utilise les réglages de données du navigateur pour la supprimer.', 'warning');
+    clearTimeout(state.persistTimer);
+    state.persistTimer = 0;
+    state.persistDirty = false;
+    const erased = [LISTS_KEY, JOURNAL_KEY, HISTORY_KEY].map((key) => storageSet(key, null)).every(Boolean);
+    if (!erased) {
+      message('Les listes sont limitées à cette session, mais le navigateur n’a pas permis d’effacer une ancienne copie enregistrée. Utilise les réglages de données du navigateur pour la supprimer.', 'warning');
     }
   }
+  renderLists();
+}
+
+function loadLists() {
+  const now = new Date().toISOString();
+  const saved = storageGet(LISTS_KEY);
+  let store = null;
+  try { store = normalizeStore(JSON.parse(saved || 'null'), now); } catch { store = null; }
+  if (!store) {
+    // Keep unreadable data aside instead of overwriting it.
+    if (saved) storageSet(LISTS_BACKUP_KEY, saved);
+    let legacy = null;
+    try { legacy = JSON.parse(storageGet(HISTORY_KEY) || 'null'); } catch { legacy = null; }
+    store = migrateHistory(Array.isArray(legacy) ? legacy : [], now);
+    if (storageSet(LISTS_KEY, JSON.stringify(store))) storageSet(HISTORY_KEY, null);
+  } else if (storageGet(HISTORY_KEY) !== null) storageSet(HISTORY_KEY, null);
+  state.store = store;
+  try { state.journal = normalizeJournal(JSON.parse(storageGet(JOURNAL_KEY) || '[]')); } catch { state.journal = []; }
 }
 
 function loadPreferences() {
@@ -325,29 +426,12 @@ function loadPreferences() {
     if (shortcutChoices.includes(prefs.scanShortcut)) ui.scanShortcut.value = prefs.scanShortcut;
     else if (host) ui.scanShortcut.value = 'volume';
     if (ui.scanShortcut.value === 'custom' && !state.customShortcut) ui.scanShortcut.value = 'none';
-    if (ui.keepHistory.checked) {
-      const records = JSON.parse(storageGet(HISTORY_KEY) || '[]');
-      if (Array.isArray(records)) {
-        const keys = new Set();
-        state.records = records.filter((record) => {
-          if (!record || typeof record.text !== 'string' || record.text.length > 100000 ||
-              typeof record.format !== 'string' || record.format.length > 100 ||
-              typeof record.timestamp !== 'string' || !Number.isFinite(Date.parse(record.timestamp))) return false;
-          const key = `${record.format}\0${record.text}`;
-          if (keys.has(key)) return false;
-          keys.add(key);
-          return true;
-        }).slice(0, HISTORY_LIMIT).map((record) => ({
-          text: record.text, format: record.format, timestamp: record.timestamp,
-          count: Number.isSafeInteger(record.count) && record.count > 0 ? Math.min(record.count, 1000000) : 1,
-        }));
-      }
-    } else {
-      storageSet(HISTORY_KEY, null);
-    }
+    if (ui.keepHistory.checked) loadLists();
+    else for (const key of [HISTORY_KEY, LISTS_KEY, JOURNAL_KEY]) storageSet(key, null);
   } catch {
-    state.records = [];
+    state.store = null;
   }
+  state.store ??= createStore(new Date().toISOString());
   updateThemeLabel();
   updateVolumeLabel();
   updateUiScale();
@@ -454,34 +538,30 @@ function updateUiScale() {
   requestAnimationFrame(updateScanGuide);
 }
 
-function showResult(record) {
+/** Fill the details dialog with one code of a list (or a code read but not kept). */
+function showResult(record, listId = null) {
   state.current = record;
-  ui.resultPlaceholder.hidden = true;
-  ui.resultContent.hidden = false;
+  state.detailListId = listId;
+  const list = listId ? findList(state.store, listId) : null;
   ui.resultText.value = record.text;
   ui.detectedFormat.textContent = formatLabel(record.format);
   ui.resultTime.textContent = displayTime(record.timestamp);
+  ui.resultFirst.textContent = displayTime(record.firstAt || record.timestamp);
+  ui.resultCount.textContent = (record.count || 1).toLocaleString('fr-FR');
+  ui.resultList.textContent = list?.name || 'Aucune';
+  ui.deleteResult.hidden = !list;
   ui.copyResult.disabled = false;
   ui.fieldCards.replaceChildren();
   const fields = parseLabelFields(record.text);
   if (fields) {
     for (const [key, label] of [['serial', 'Numéro de série'], ['product', 'Référence produit']]) {
       if (!fields[key]) continue;
-      const card = document.createElement('div');
-      card.className = 'field-card';
-      const title = document.createElement('span');
-      title.className = 'field-label';
-      title.textContent = label;
-      const value = document.createElement('span');
-      value.className = 'field-value';
-      value.textContent = fields[key];
-      const button = document.createElement('button');
+      const card = element('div', 'field-card');
+      const button = element('button', 'field-copy', 'Copier');
       button.type = 'button';
-      button.className = 'field-copy';
-      button.textContent = 'Copier';
       button.setAttribute('aria-label', `Copier : ${label}`);
       button.addEventListener('click', () => copyText(fields[key]));
-      card.append(title, value, button);
+      card.append(element('span', 'field-label', label), element('span', 'field-value', fields[key]), button);
       ui.fieldCards.append(card);
     }
   }
@@ -489,44 +569,158 @@ function showResult(record) {
   ui.openLink.hidden = !url;
   if (url) ui.openLink.title = url;
   else ui.openLink.removeAttribute('title');
+  workspace?.notifyResult(record, { announce: false });
 }
 
-function revealResult(record) {
-  showResult(record);
-  workspace.notifyResult(record, { announce: false });
-  workspace.navigate('result');
+function revealResult(record, listId) {
+  showResult(record, listId);
+  openDialog(ui.resultDialog, { focus: ui.resultDialog.querySelector('[data-close-dialog]') });
 }
 
-function renderRecentReads() {
+/** The code the last read refers to, as it is now in its list. */
+function lastReadItem() {
+  const read = state.lastRead;
+  const list = read && findList(state.store, read.listId);
+  const item = list?.items.find((entry) => entry.format === read.format && entry.text === read.text);
+  return item ? { list, item } : null;
+}
+
+function animate(target, keyframes, duration) {
+  if (document.documentElement.dataset.motion !== 'full' || typeof target.animate !== 'function') return;
+  target.animate(keyframes, { duration, easing: 'cubic-bezier(.2, .75, .25, 1)' });
+}
+
+/** The card under the viewfinder: the last code read, without leaving the scanner. */
+function renderScanResult({ fresh = false, bumped = false } = {}) {
+  const found = lastReadItem();
+  ui.scanResult.hidden = !found;
+  if (!found) return;
+  const { list, item } = found;
+  ui.scanResultFormat.textContent = formatLabel(item.format);
+  ui.scanResultCount.hidden = item.count < 2;
+  ui.scanResultCount.textContent = `×${item.count.toLocaleString('fr-FR')}`;
+  ui.scanResultCount.title = `${plural(item.count, 'lecture')} dans cette liste`;
+  ui.scanResultTime.dateTime = item.timestamp;
+  ui.scanResultTime.textContent = clockFormat.format(new Date(item.timestamp));
+  ui.scanResultList.textContent = list.name;
+  ui.scanResultText.textContent = item.text;
+  ui.scanResultOpen.setAttribute('aria-label', `Détails : ${formatLabel(item.format)}, ${item.text.slice(0, 80)}, liste ${list.name}`);
+  ui.scanResultLink.hidden = !safeHttpUrl(item.text);
+  ui.scanResultUndo.hidden = !state.lastRead.undo;
+  if (fresh) animate(ui.scanResult, [{ opacity: .35, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], 320);
+  if (bumped) animate(ui.scanResultCount, [{ transform: 'scale(1)' }, { transform: 'scale(1.4)' }, { transform: 'scale(1)' }], 420);
+}
+
+/** Active list on the scanner (pill), in the side panel (desktop) and on the Listes tab. */
+function renderActiveList() {
+  const list = activeList(state.store);
+  const stats = listStats(list);
+  ui.activeListName.textContent = list.name;
+  ui.activeListCount.textContent = stats.unique.toLocaleString('fr-FR');
+  ui.activeListPill.setAttribute('aria-label', `Liste active : ${list.name}, ${plural(stats.unique, 'code')}. Changer de liste`);
+  ui.activeListTitle.textContent = list.name;
+  workspace?.syncHistory({ total: stats.total, unique: stats.unique });
   const fragment = document.createDocumentFragment();
-  for (const record of state.records.slice(0, 3)) {
-    const button = document.createElement('button');
+  for (const record of list.items.slice(0, 6)) {
+    const button = element('button', 'recent-read');
     button.type = 'button';
-    button.className = 'recent-read';
-    const copy = document.createElement('span');
-    copy.className = 'recent-read-copy';
-    const format = document.createElement('span');
-    format.className = 'recent-read-format';
-    format.textContent = formatLabel(record.format);
-    const value = document.createElement('span');
-    value.className = 'recent-read-text';
-    value.textContent = record.text;
-    const time = document.createElement('span');
-    time.className = 'recent-read-time';
-    time.textContent = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' }).format(new Date(record.timestamp));
-    copy.append(format, value);
-    button.append(copy, time);
+    const copy = element('span', 'recent-read-copy');
+    copy.append(element('span', 'recent-read-format', `${formatLabel(record.format)}${record.count > 1 ? ` · ×${record.count}` : ''}`),
+      element('span', 'recent-read-text', record.text));
+    button.append(copy, element('span', 'recent-read-time', new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' }).format(new Date(record.timestamp))));
     button.title = record.text;
-    button.addEventListener('click', () => revealResult(record));
+    button.addEventListener('click', () => revealResult(record, list.id));
     fragment.append(button);
   }
   ui.recentReads.replaceChildren(fragment);
-  ui.emptyRecent.hidden = state.records.length > 0;
+  ui.emptyRecent.hidden = list.items.length > 0;
+}
+
+/** The list shown by Listes → one list (the active one if none was chosen). */
+function viewedList() {
+  return findList(state.store, state.viewListId) || activeList(state.store);
+}
+
+/** Only the screen in view is rebuilt after a read or a change. */
+function refreshVisibleLists() {
+  if (workspace?.screen !== 'lists') return;
+  const page = workspace.listsPage;
+  if (page === 'home') renderLists();
+  else if (page === 'journal') renderJournal();
+  else renderHistory();
+}
+
+function renderLists() {
+  const { store } = state;
+  const active = activeList(store);
+  ui.listsCount.textContent = String(store.lists.length);
+  ui.listsMemoryNotice.hidden = ui.keepHistory.checked;
+  ui.newList.disabled = store.lists.length >= LIMITS.lists;
+  ui.exportAll.disabled = !store.lists.some((list) => list.items.length);
+  ui.journalCount.textContent = state.journal.length.toLocaleString('fr-FR');
+  const fragment = document.createDocumentFragment();
+  for (const list of [active, ...store.lists.filter((entry) => entry !== active)]) {
+    const stats = listStats(list);
+    const card = element('div', `list-card${list === active ? ' is-active' : ''}`);
+    card.setAttribute('role', 'listitem');
+    const open = element('button', 'list-card-open');
+    open.type = 'button';
+    const counts = `${plural(stats.unique, 'code')} · ${plural(stats.total, 'lecture')}`;
+    const last = stats.lastAt ? `Dernière lecture ${shortDateFormat.format(new Date(stats.lastAt))}` : 'Aucune lecture';
+    open.append(element('span', 'list-card-name', list.name), element('span', 'list-card-stats', counts), element('span', 'list-card-last', last));
+    open.setAttribute('aria-label', `${list.name}${list === active ? ', liste active' : ''} : ${counts}. ${last}`);
+    open.addEventListener('click', () => openList(list.id));
+    const side = element('div', 'list-card-side');
+    if (list === active) side.append(element('span', 'badge active-badge', 'Active'));
+    const menu = element('button', 'icon-button list-card-menu');
+    menu.type = 'button';
+    menu.title = 'Actions';
+    menu.setAttribute('aria-label', `Actions pour la liste ${list.name}`);
+    menu.setAttribute('aria-haspopup', 'dialog');
+    menu.append(icon('more'));
+    menu.addEventListener('click', () => openListActions(list.id));
+    side.append(menu);
+    card.append(open, side);
+    fragment.append(card);
+  }
+  ui.listsGrid.replaceChildren(fragment);
+}
+
+function renderJournal() {
+  const needle = ui.searchJournal.value.trim().toLocaleLowerCase('fr');
+  const entries = !needle ? state.journal : state.journal.filter((entry) =>
+    `${entry.text} ${formatLabel(entry.format)} ${entry.list}`.toLocaleLowerCase('fr').includes(needle));
+  ui.journalTotal.textContent = state.journal.length.toLocaleString('fr-FR');
+  ui.exportJournal.disabled = ui.shareJournal.disabled = ui.clearJournal.disabled = state.journal.length === 0;
+  ui.emptyJournal.hidden = entries.length > 0;
+  ui.emptyJournal.textContent = state.journal.length ? 'Aucune lecture pour cette recherche.' : 'Aucune lecture dans le journal.';
+  const fragment = document.createDocumentFragment();
+  for (const entry of entries) {
+    const row = element('li', 'journal-entry');
+    const date = new Date(entry.timestamp);
+    const time = element('time', 'journal-time');
+    time.dateTime = entry.timestamp;
+    time.append(element('span', 'history-date', historyDateFormat.format(date)), document.createTextNode(' '),
+      element('span', 'history-clock', clockFormat.format(date)));
+    const format = element('span', 'badge', formatLabel(entry.format));
+    const copy = element('button', 'table-action journal-copy');
+    copy.type = 'button';
+    copy.title = 'Copier';
+    copy.setAttribute('aria-label', `Copier : ${entry.text.slice(0, 80)}`);
+    copy.append(icon('copy'));
+    copy.addEventListener('click', () => copyText(selectedCopyText(entry)));
+    const value = element('span', 'journal-text', entry.text);
+    value.title = entry.text;
+    row.append(time, element('span', 'journal-list-name', entry.list || '—'), format, value, copy);
+    fragment.append(row);
+  }
+  ui.journalList.replaceChildren(fragment);
 }
 
 function filteredHistory() {
+  const { items } = viewedList();
   const needle = ui.searchHistory.value.trim().toLocaleLowerCase('fr');
-  return !needle ? state.records : state.records.filter((record) =>
+  return !needle ? items : items.filter((record) =>
     `${record.text} ${formatLabel(record.format)}`.toLocaleLowerCase('fr').includes(needle));
 }
 
@@ -537,7 +731,7 @@ function currentHistoryPage() {
 function scheduleHistoryFit() {
   cancelAnimationFrame(state.historyFitFrame);
   state.historyFitFrame = requestAnimationFrame(() => {
-    if (workspace?.screen !== 'history') return;
+    if (workspace?.screen !== 'lists' || ['home', 'journal'].includes(workspace.listsPage)) return;
     const wrapper = ui.historyBody.closest('.history-table-wrap');
     const row = ui.historyBody.querySelector('tr');
     if (!wrapper || !row || wrapper.clientHeight < 1) return;
@@ -558,8 +752,6 @@ function scheduleHistoryFit() {
 
 function changeHistoryPage(delta) {
   state.pendingDelete = state.pendingDeleteBatch = null;
-  ui.clearConfirm.hidden = true;
-  ui.clearHistory.setAttribute('aria-expanded', 'false');
   state.historyPage = Math.max(0, state.historyPage + delta);
   renderHistory();
 }
@@ -582,24 +774,33 @@ function cancelDeleteScan() {
   focusHistoryAction(index);
 }
 
-function removeHistoryRecords(keys) {
-  const { kept, removed } = partitionHistorySelection(state.records, keys);
-  state.records = kept;
-  for (const record of removed) {
+function forgetSeen(records) {
+  for (const record of records) {
     const key = `${record.format}\0${record.text}`;
     state.seen.delete(key);
     state.visibleCodes.delete(key);
   }
-  if (removed.some((record) => sameCode(record, state.current))) resetResult();
-  if (removed.length) persistHistory();
+}
+
+function removeHistoryRecords(keys) {
+  const list = viewedList();
+  const { removed } = partitionHistorySelection(list.items, keys);
+  const result = removeItems(state.store, list.id, keys);
+  state.store = result.store;
+  forgetSeen(removed);
+  if (result.removed) {
+    persist();
+    renderScanResult();
+    renderActiveList();
+  }
   renderHistory();
-  return removed.length;
+  return result.removed;
 }
 
 function deleteScan() {
   const target = state.pendingDelete;
   const visibleIndex = currentHistoryPage().rows.findIndex((record) => sameCode(record, target));
-  const index = state.records.findIndex((record) => sameCode(record, target));
+  const index = viewedList().items.findIndex((record) => sameCode(record, target));
   state.pendingDelete = null;
   if (index < 0) {
     renderHistory();
@@ -627,11 +828,12 @@ function deleteSelectedScans() {
 }
 
 function updateHistorySelection(visible, displayed = visible) {
-  state.selectedHistory = reconcileHistorySelection(state.records, state.selectedHistory);
+  const { items } = viewedList();
+  state.selectedHistory = reconcileHistorySelection(items, state.selectedHistory);
   const selectedCount = state.selectedHistory.size;
   const visibleSelected = visible.filter((record) => state.selectedHistory.has(historyKey(record))).length;
   const hiddenCount = selectedCount - displayed.filter((record) => state.selectedHistory.has(historyKey(record))).length;
-  ui.historySelection.hidden = state.records.length === 0;
+  ui.historySelection.hidden = items.length === 0;
   ui.selectAllHistory.disabled = visible.length === 0;
   ui.selectAllHistory.checked = visible.length > 0 && visibleSelected === visible.length;
   ui.selectAllHistory.indeterminate = visibleSelected > 0 && visibleSelected < visible.length;
@@ -641,15 +843,16 @@ function updateHistorySelection(visible, displayed = visible) {
     : 'Aucune sélection';
   ui.clearSelection.hidden = selectedCount === 0;
   ui.copySelection.disabled = ui.deleteSelection.disabled = selectedCount === 0;
+  ui.moveSelection.disabled = selectedCount === 0;
   const exportTarget = selectedCount
-    ? (selectedCount === 1 ? 'le scan sélectionné' : `les ${selectedCount} scans sélectionnés`) : 'tout l’historique';
+    ? (selectedCount === 1 ? 'le scan sélectionné' : `les ${selectedCount} scans sélectionnés`) : 'toute la liste';
   const exportVerb = host ? 'Enregistrer' : 'Exporter';
   ui.exportCsv.querySelector('span').textContent = selectedCount ? `${exportVerb} la sélection` : `${exportVerb} CSV`;
   ui.exportCsv.setAttribute('aria-label', `${exportVerb} ${exportTarget} en CSV${host ? ' sur le téléphone' : ''}`);
   ui.shareCsv.setAttribute('aria-label', `Partager ${exportTarget} en CSV`);
   ui.historyTimezone.textContent = historyClockFormat.resolvedOptions().timeZone;
   if (state.pendingDeleteBatch) {
-    state.pendingDeleteBatch = reconcileHistorySelection(state.records, state.pendingDeleteBatch);
+    state.pendingDeleteBatch = reconcileHistorySelection(items, state.pendingDeleteBatch);
     if (!state.pendingDeleteBatch.size) state.pendingDeleteBatch = null;
   }
   const deleting = state.pendingDeleteBatch?.size || 0;
@@ -667,9 +870,14 @@ function renderHistory() {
   const focusedSelection = historyCheckboxKeys.get(document.activeElement);
   const focusedConfirmation = ['cancelDeleteScan', 'confirmDeleteScan'].includes(document.activeElement?.id)
     ? document.activeElement.id : null;
-  if (state.pendingDelete && !state.records.some((record) => sameCode(record, state.pendingDelete))) {
+  const list = viewedList();
+  const stats = listStats(list);
+  if (state.pendingDelete && !list.items.some((record) => sameCode(record, state.pendingDelete))) {
     state.pendingDelete = null;
   }
+  ui.historyTitle.textContent = list.name;
+  ui.listActiveBadge.hidden = list.id !== state.store.activeId;
+  ui.activateList.hidden = !ui.listActiveBadge.hidden;
   const visible = filteredHistory();
   const page = paginateHistory(visible, state.historyPage, state.historyPageSize);
   state.historyPage = page.page;
@@ -723,6 +931,13 @@ function renderHistory() {
     badge.className = 'badge';
     badge.textContent = formatLabel(record.format);
     format.append(badge);
+    if (record.count > 1) {
+      const reads = document.createElement('span');
+      reads.className = 'read-count';
+      reads.textContent = `×${record.count.toLocaleString('fr-FR')}`;
+      reads.title = `${record.count.toLocaleString('fr-FR')} lectures`;
+      format.append(reads);
+    }
     const value = document.createElement('td');
     value.className = 'history-value';
     value.dataset.label = 'Contenu';
@@ -756,7 +971,7 @@ function renderHistory() {
       actions.append(confirmation);
     } else {
       for (const [label, action] of [
-        ['Afficher', () => revealResult(record)],
+        ['Afficher', () => revealResult(record, list.id)],
         ['Copier', () => copyText(selectedCopyText(record))],
       ]) {
         const button = document.createElement('button');
@@ -772,12 +987,10 @@ function renderHistory() {
       remove.dataset.deleteScan = '';
       remove.title = 'Supprimer ce scan';
       remove.setAttribute('aria-label', 'Supprimer ce scan');
-      remove.append(ui.clearHistory.querySelector('svg').cloneNode(true));
+      remove.append(icon('trash'));
       remove.addEventListener('click', () => {
         state.pendingDeleteBatch = null;
         state.pendingDelete = record;
-        ui.clearConfirm.hidden = true;
-        ui.clearHistory.setAttribute('aria-expanded', 'false');
         renderHistory();
         $('cancelDeleteScan')?.focus({ preventScroll: true });
         $('cancelDeleteScan')?.closest('.history-delete-confirm').scrollIntoView({ block: 'nearest', behavior: 'instant' });
@@ -789,15 +1002,13 @@ function renderHistory() {
   }
   ui.historyBody.replaceChildren(fragment);
   ui.emptyHistory.hidden = visible.length > 0;
-  ui.emptyHistory.textContent = state.records.length ? 'Aucun résultat pour cette recherche.' : 'Les codes lus apparaîtront ici.';
-  ui.historyCount.textContent = String(state.records.length);
-  ui.uniqueCount.textContent = String(state.records.length);
-  const total = state.records.reduce((sum, record) => sum + record.count, 0);
-  ui.totalCount.textContent = String(total);
-  ui.exportCsv.disabled = ui.shareCsv.disabled = state.records.length === 0;
-  ui.clearHistory.disabled = state.records.length === 0;
-  workspace?.syncHistory({ total, unique: state.records.length });
-  renderRecentReads();
+  ui.emptyHistory.textContent = list.items.length ? 'Aucun résultat pour cette recherche.'
+    : list.id === state.store.activeId ? 'Aucun code dans cette liste : les prochaines lectures arriveront ici.' : 'Aucun code dans cette liste.';
+  ui.uniqueCount.textContent = stats.unique.toLocaleString('fr-FR');
+  ui.totalCount.textContent = stats.total.toLocaleString('fr-FR');
+  $('uniqueLabel').textContent = stats.unique > 1 ? 'codes' : 'code';
+  $('totalLabel').textContent = stats.total > 1 ? 'lectures' : 'lecture';
+  ui.exportCsv.disabled = ui.shareCsv.disabled = list.items.length === 0;
   scheduleHistoryFit();
   if (focusedConfirmation) ($(focusedConfirmation) || ui.searchHistory).focus({ preventScroll: true });
   if (focusedSelection) {
@@ -819,20 +1030,47 @@ function acceptResult(result, source = 'image') {
       for (const [oldKey, seenAt] of state.seen) if (now - seenAt > 60000) state.seen.delete(oldKey);
     }
   }
-  const index = state.records.findIndex((record) => record.format === format && record.text === result.text);
-  const existing = index >= 0 ? state.records.splice(index, 1)[0] : null;
-  const record = { text: result.text, format, timestamp: new Date().toISOString(), count: (existing?.count || 0) + 1 };
-  state.historyPage = 0;
-  state.records.unshift(record);
-  state.records.length = Math.min(state.records.length, HISTORY_LIMIT);
-  showResult(record);
-  workspace.notifyResult({ ...record, format: formatLabel(format) });
-  renderHistory();
-  persistHistory();
+  const timestamp = new Date(now).toISOString();
+  const step = addRead(state.store, { format, text: result.text }, timestamp);
+  if (!step.added) {
+    // A full list keeps its codes: the read is refused, never an old code dropped.
+    if (step.reason === 'full') {
+      messageWithAction(`La liste « ${step.list.name} » est pleine (${LIMITS.items.toLocaleString('fr-FR')} codes). Crée une autre liste pour continuer.`,
+        'warning', 'Nouvelle liste', () => openNameDialog('create'));
+    }
+    return false;
+  }
+  state.store = step.store;
+  const logged = appendJournal(state.journal, { format, text: result.text, list: step.list }, timestamp);
+  state.journal = logged.journal;
+  state.lastRead = { listId: step.list.id, format, text: result.text, undo: step.undo, journalId: logged.entry.id };
+  if (step.list.id === viewedList().id) state.historyPage = 0;
+  renderScanResult({ fresh: true, bumped: !step.isNew });
+  renderActiveList();
+  refreshVisibleLists();
+  persist();
+  workspace.notifyResult({ ...step.item, format: formatLabel(format) });
   beep();
   host?.haptic();
-  if (ui.autoCopy.checked) void copyText(selectedCopyText(record), true);
+  if (ui.autoCopy.checked) void copyText(selectedCopyText(step.item), true);
   return true;
+}
+
+/** « Annuler » on the card: as if the code had not been read. */
+function undoLastRead() {
+  const read = state.lastRead;
+  if (!read?.undo) return;
+  const result = undoRead(state.store, read.undo);
+  if (result.undone) state.store = result.store;
+  state.journal = removeJournalEntry(state.journal, read.journalId);
+  forgetSeen([read]);
+  state.lastRead = null;
+  renderScanResult();
+  renderActiveList();
+  refreshVisibleLists();
+  persist();
+  toast(result.undone ? 'Lecture annulée' : 'Ce code n’est plus dans la liste');
+  (ui.manualScan.hidden ? ui.startCamera.hidden ? ui.stopCamera : ui.startCamera : ui.manualScan).focus({ preventScroll: true });
 }
 
 function confirmCameraScan() {
@@ -897,7 +1135,7 @@ function cameraFrameSize(width, height) {
 }
 
 function isScannerSurface() {
-  return workspace?.screen === 'scanner' || (workspace?.screen === 'result' && !workspace.isMobile);
+  return workspace?.screen === 'scanner' && !state.dialog;
 }
 
 // One decoder pipeline for camera and imported images. An aborted older request
@@ -1299,7 +1537,7 @@ async function listCameras() {
 
 async function startCamera() {
   if (!state.ready || state.importing || state.starting) return;
-  if (!['scanner', 'settings'].includes(workspace.screen) && !(workspace.screen === 'result' && !workspace.isMobile)) workspace.navigate('scanner', { focus: false });
+  if (!['scanner', 'settings'].includes(workspace.screen)) workspace.navigate('scanner', { focus: false });
   message();
   prepareSound();
   releaseCamera(false);
@@ -1483,74 +1721,373 @@ async function importFiles(input) {
   if (failures.length) {
     message(`${failures.slice(0, 3).join(' ')}${failures.length > 3 ? ` Et ${failures.length - 3} autre(s) image(s).` : ''} Vérifie le format sélectionné, la netteté et les reflets.`, 'warning');
   }
-  if (found && workspace.isMobile && workspace.screen === 'scanner') workspace.navigate('result');
   flushSharedFiles();
 }
 
-/** The selected scans, or the whole history, as a CSV file. */
-function historyCsv() {
-  if (!state.records.length) return null;
-  const rows = state.selectedHistory.size
-    ? partitionHistorySelection(state.records, state.selectedHistory).removed : state.records;
-  if (!rows.length) return null;
-  const name = `ScanCam-${new Date().toISOString().slice(0, 10)}${state.selectedHistory.size ? '-selection' : ''}.csv`;
-  return { name, rows, text: toCsv(rows) };
+function fileSlug(name) {
+  return name.normalize('NFD').replace(/\p{M}+/gu, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'liste';
 }
 
-function exportHistory() {
-  const csv = historyCsv();
+function today() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/** CSV of one list, or of its selected codes. */
+function listCsv(list, { selection = false } = {}) {
+  const items = selection ? partitionHistorySelection(list.items, state.selectedHistory).removed : list.items;
+  if (!items.length) return null;
+  return {
+    name: `ScanCam-${fileSlug(list.name)}-${today()}${selection ? '-selection' : ''}.csv`,
+    text: toCsv(items.map((item) => ({ ...item, list: list.name })), { list: true, count: true }),
+    done: selection ? `${plural(items.length, 'code exporté', 'codes exportés')} en CSV` : `« ${list.name} » exportée en CSV`,
+  };
+}
+
+/** In the app: « Enregistrer sous » or the share sheet. In a browser: a download. */
+function deliverCsv(csv, { share = false } = {}) {
   if (!csv) return;
-  // In the app, Android's « Enregistrer sous » writes the file on the phone (or a cloud folder).
+  if (share) { host?.shareFile({ name: csv.name, mime: 'text/csv', text: csv.text }); return; }
   if (host?.saveFile({ name: csv.name, mime: 'text/csv', text: csv.text })) return;
-  const { name, rows } = csv;
-  const blob = new Blob([csv.text], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(new Blob([csv.text], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = name;
+  link.download = csv.name;
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast(state.selectedHistory.size ? `${rows.length} scans exportés en CSV` : 'Historique exporté en CSV');
+  toast(csv.done);
+}
+
+function exportHistory() {
+  deliverCsv(listCsv(viewedList(), { selection: state.selectedHistory.size > 0 }));
 }
 
 /** App only: Android's share sheet sends the file (mail, Drive, Bluetooth…). */
 function shareHistory() {
-  const csv = historyCsv();
-  if (csv) host?.shareFile({ name: csv.name, mime: 'text/csv', text: csv.text });
+  deliverCsv(listCsv(viewedList(), { selection: state.selectedHistory.size > 0 }), { share: true });
 }
 
-function resetResult() {
-  state.current = null;
-  ui.resultText.value = '';
-  ui.detectedFormat.textContent = 'Aucun code';
-  ui.resultTime.textContent = 'En attente d’une lecture';
-  ui.fieldCards.replaceChildren();
-  ui.copyResult.disabled = true;
-  ui.openLink.hidden = true;
-  ui.openLink.removeAttribute('title');
-  ui.resultPlaceholder.hidden = false;
-  ui.resultContent.hidden = true;
-  workspace.clearResult();
+function allListsCsv() {
+  const rows = state.store.lists.flatMap((list) => list.items.map((item) => ({ ...item, list: list.name })));
+  return rows.length ? {
+    name: `ScanCam-listes-${today()}.csv`, text: toCsv(rows, { list: true, count: true }),
+    done: `${plural(state.store.lists.length, 'liste exportée', 'listes exportées')} en CSV`,
+  } : null;
 }
 
-function clearHistory() {
-  stopAll();
-  state.records = [];
-  state.seen.clear();
-  state.pendingDelete = null;
-  state.pendingDeleteBatch = null;
+function journalCsv() {
+  if (!state.journal.length) return null;
+  const rows = state.journal.map(({ list, timestamp, format, text }) => ({ list, timestamp, format, text }));
+  return { name: `ScanCam-journal-${today()}.csv`, text: toCsv(rows, { list: true }), done: 'Journal exporté en CSV' };
+}
+
+/** A ScanCam CSV (any version) becomes one or more new lists. */
+async function importCsvFile(file) {
+  if (!file) return;
+  if (file.size > MAX_CSV_BYTES) { message('Fichier trop volumineux pour un import (5 Mo au plus).', 'warning'); return; }
+  let text;
+  try { text = await file.text(); }
+  catch { message('Le fichier n’a pas pu être lu.', 'warning'); return; }
+  const now = new Date().toISOString();
+  let read;
+  try { read = readCodesCsv(text, now, { fileName: file.name }); }
+  catch (error) { message(error?.message || 'Fichier CSV non reconnu.', 'warning'); return; }
+  if (!read.drafts.length) { message('Aucun code à importer dans ce fichier.', 'warning'); return; }
+  const added = addLists(state.store, read.drafts, now);
+  state.store = added.store;
+  persist();
+  renderActiveList();
+  refreshVisibleLists();
+  const codes = added.created.reduce((sum, list) => sum + list.items.length, 0);
+  const lost = read.skipped + added.skipped;
+  if (added.created.length) {
+    toast(`${plural(codes, 'code importé', 'codes importés')} dans ${added.created.length > 1 ? `${added.created.length} listes` : `« ${added.created[0].name} »`}`);
+  }
+  if (!added.created.length) message(`Nombre maximal de listes atteint (${LIMITS.lists}) : supprime une liste avant d’importer.`, 'warning');
+  else if (lost) message(`${plural(lost, 'ligne ignorée', 'lignes ignorées')} : contenu invalide, liste pleine ou nombre de listes atteint.`, 'warning');
+}
+
+function openList(id) {
+  state.viewListId = id;
   state.selectedHistory.clear();
+  state.pendingDelete = state.pendingDeleteBatch = null;
   state.historyPage = 0;
   ui.searchHistory.value = '';
-  resetResult();
-  ui.clearConfirm.hidden = true;
-  ui.clearHistory.setAttribute('aria-expanded', 'false');
-  persistHistory();
-  renderHistory();
-  $('historyTitle')?.focus({ preventScroll: true });
-  toast('Historique effacé');
+  workspace.navigateLists(id);
+}
+
+function activateList(id) {
+  const list = findList(state.store, id);
+  if (!list) return;
+  state.store = setActive(state.store, id);
+  persist();
+  renderActiveList();
+  refreshVisibleLists();
+  toast(`Les lectures vont dans « ${list.name} »`);
+}
+
+/**
+ * Dialogs: one at a time. Each adds a history entry, so Android's Back button
+ * (and the browser's) closes the dialog instead of leaving the screen.
+ */
+function openDialog(dialog, { focus } = {}) {
+  if (dialog.open) return;
+  const previous = state.dialog;
+  if (previous) {
+    state.dialogSwap = true;
+    previous.close();
+    state.dialogSwap = false;
+  }
+  manualScanner?.cancel();
+  message();
+  dialog.showModal();
+  state.dialog = dialog;
+  try {
+    const current = window.history.state && typeof window.history.state === 'object' ? window.history.state : {};
+    const entry = { ...current, scancamDialog: dialog.id };
+    if (previous) window.history.replaceState(entry, '', window.location.href);
+    else window.history.pushState(entry, '', window.location.href);
+  } catch { /* Dialogs still work without a history entry. */ }
+  (focus || dialog.querySelector('input:not([hidden]), button'))?.focus({ preventScroll: true });
+  syncHost();
+}
+
+/** Close the open dialog, then run next once Back has taken its history entry away. */
+function closeDialog(next) {
+  const dialog = state.dialog;
+  if (!dialog) { next?.(); return; }
+  state.afterDialog = window.history.state?.scancamDialog === dialog.id ? next || null : null;
+  dialog.close();
+  if (!state.afterDialog) next?.();
+}
+
+function dialogClosed(dialog) {
+  if (state.dialogSwap) return;
+  if (state.dialog === dialog) state.dialog = null;
+  if (dialog === ui.resultDialog) state.current = null;
+  if (!state.dialogFromHistory && window.history.state?.scancamDialog === dialog.id) {
+    try { window.history.back(); } catch { state.afterDialog?.(); state.afterDialog = null; }
+  }
+  syncHost();
+}
+
+function dialogPopState() {
+  if (state.dialog && window.history.state?.scancamDialog !== state.dialog.id) {
+    state.dialogFromHistory = true;
+    state.dialog.close();
+    state.dialogFromHistory = false;
+  }
+  const next = state.afterDialog;
+  state.afterDialog = null;
+  next?.();
+}
+
+function openListPicker(mode = 'activate') {
+  const transfer = mode === 'transfer';
+  state.picker = { mode, fromId: viewedList().id };
+  const count = state.selectedHistory.size;
+  ui.listPickerTitle.textContent = transfer ? `${plural(count, 'code')} vers une liste` : 'Liste active';
+  ui.listPickerHint.textContent = transfer ? 'Choisis la liste qui recevra les codes sélectionnés.' : 'Les prochaines lectures iront dans la liste choisie.';
+  ui.listPickerCopyRow.hidden = !transfer;
+  ui.listPickerCopy.checked = false;
+  ui.listPickerManage.hidden = transfer;
+  ui.listPickerName.value = '';
+  ui.listPickerName.placeholder = `Nouvelle liste (${nextListName(state.store)})`;
+  const fragment = document.createDocumentFragment();
+  for (const list of state.store.lists) {
+    if (transfer && list.id === state.picker.fromId) continue;
+    const stats = listStats(list);
+    const option = element('button', 'picker-option');
+    option.type = 'button';
+    option.setAttribute('role', 'listitem');
+    if (!transfer && list.id === state.store.activeId) option.setAttribute('aria-current', 'true');
+    const mark = element('span', 'picker-option-mark');
+    mark.append(icon(!transfer && list.id === state.store.activeId ? 'check' : 'list'));
+    option.append(mark, element('span', 'picker-option-name', list.name), element('span', 'picker-option-count', plural(stats.unique, 'code')));
+    option.addEventListener('click', () => pickList(list.id));
+    fragment.append(option);
+  }
+  ui.listPickerOptions.replaceChildren(fragment);
+  const current = ui.listPickerOptions.querySelector('[aria-current="true"]');
+  openDialog(ui.listPicker, { focus: current || ui.listPickerOptions.querySelector('button') || ui.listPickerName });
+}
+
+function pickList(id) {
+  const picker = state.picker;
+  const target = findList(state.store, id);
+  if (!picker || !target) return;
+  if (picker.mode === 'transfer') {
+    const move = !ui.listPickerCopy.checked;
+    const result = transferItems(state.store, picker.fromId, id, state.selectedHistory, { move });
+    state.store = result.store;
+    if (move && result.transferred) state.selectedHistory.clear();
+    closeDialog();
+    persist();
+    renderScanResult();
+    renderActiveList();
+    refreshVisibleLists();
+    if (result.transferred) toast(`${plural(result.transferred, 'code')} ${move ? (result.transferred > 1 ? 'déplacés' : 'déplacé') : (result.transferred > 1 ? 'copiés' : 'copié')} vers « ${target.name} »`);
+    if (result.skipped) message(`« ${target.name} » est pleine : ${plural(result.skipped, 'code est resté', 'codes sont restés')} dans la liste d’origine.`, 'warning');
+    return;
+  }
+  closeDialog();
+  if (id !== state.store.activeId) activateList(id);
+}
+
+/** Create from the picker: the new list receives the reads, or the selected codes. */
+function createFromPicker(event) {
+  event.preventDefault();
+  const picker = state.picker;
+  const created = createList(state.store, ui.listPickerName.value, new Date().toISOString(), { activate: picker?.mode !== 'transfer' });
+  if (!created.list) { message(`Nombre maximal de listes atteint (${LIMITS.lists}).`, 'warning'); return; }
+  state.store = created.store;
+  if (picker?.mode === 'transfer') { pickList(created.list.id); return; }
+  closeDialog();
+  persist();
+  renderActiveList();
+  refreshVisibleLists();
+  toast(`« ${created.list.name} » créée : les lectures y vont désormais`);
+}
+
+function openNameDialog(action, listId = null) {
+  const list = listId ? findList(state.store, listId) : null;
+  if (action === 'create' && state.store.lists.length >= LIMITS.lists) {
+    message(`Nombre maximal de listes atteint (${LIMITS.lists}) : supprime une liste pour en créer une autre.`, 'warning');
+    return;
+  }
+  state.nameAction = { action, listId };
+  ui.nameDialogTitle.textContent = list ? 'Renommer la liste' : 'Nouvelle liste';
+  ui.nameSubmit.textContent = list ? 'Renommer' : 'Créer';
+  ui.nameInput.value = list ? list.name : nextListName(state.store);
+  openDialog(ui.nameDialog, { focus: ui.nameInput });
+  ui.nameInput.select();
+}
+
+function submitName(event) {
+  event.preventDefault();
+  const action = state.nameAction;
+  const now = new Date().toISOString();
+  if (action?.action === 'rename') {
+    state.store = renameList(state.store, action.listId, ui.nameInput.value);
+    closeDialog();
+  } else {
+    const created = createList(state.store, ui.nameInput.value, now);
+    if (!created.list) { closeDialog(); message(`Nombre maximal de listes atteint (${LIMITS.lists}).`, 'warning'); return; }
+    state.store = created.store;
+    closeDialog();
+    toast(`« ${created.list.name} » créée : les lectures y vont désormais`);
+  }
+  persist();
+  renderActiveList();
+  renderScanResult();
+  refreshVisibleLists();
+}
+
+function confirmThen({ title, text, accept, run }) {
+  ui.confirmTitle.textContent = title;
+  ui.confirmText.textContent = text;
+  ui.confirmAccept.textContent = accept;
+  state.confirmRun = run;
+  openDialog(ui.confirmDialog, { focus: ui.confirmDialog.querySelector('[data-close-dialog]') });
+}
+
+function openListActions(id) {
+  const list = findList(state.store, id);
+  if (!list) return;
+  state.actionListId = id;
+  const action = (name) => ui.listActions.querySelector(`[data-list-action="${name}"]`);
+  ui.listActionsTitle.textContent = list.name;
+  action('open').hidden = workspace.screen === 'lists' && workspace.listsPage === id;
+  action('activate').hidden = id === state.store.activeId;
+  action('export').querySelector('span').textContent = host ? 'Enregistrer en CSV' : 'Exporter en CSV';
+  action('share').hidden = !host;
+  for (const name of ['export', 'share', 'clear']) action(name).disabled = list.items.length === 0;
+  action('delete').disabled = state.store.lists.length <= 1;
+  action('delete').title = state.store.lists.length <= 1 ? 'Il reste toujours au moins une liste.' : '';
+  openDialog(ui.listActions);
+}
+
+function runListAction(name) {
+  const id = state.actionListId;
+  const list = findList(state.store, id);
+  if (!list) { closeDialog(); return; }
+  const stats = listStats(list);
+  if (name === 'open') closeDialog(() => openList(id));
+  else if (name === 'activate') { closeDialog(); activateList(id); }
+  else if (name === 'rename') openNameDialog('rename', id);
+  else if (name === 'export' || name === 'share') { closeDialog(); deliverCsv(listCsv(list), { share: name === 'share' }); }
+  else if (name === 'clear') {
+    confirmThen({
+      title: `Vider « ${list.name} » ?`,
+      text: `${plural(stats.unique, 'code sera retiré', 'codes seront retirés')} de la liste. Le journal garde la trace des lectures.`,
+      accept: 'Vider la liste',
+      run: () => {
+        forgetSeen(list.items);
+        state.store = clearList(state.store, id).store;
+        state.selectedHistory.clear();
+        persist();
+        renderScanResult();
+        renderActiveList();
+        refreshVisibleLists();
+        toast(`« ${list.name} » vidée`);
+      },
+    });
+  } else if (name === 'delete') {
+    const active = id === state.store.activeId;
+    confirmThen({
+      title: `Supprimer « ${list.name} » ?`,
+      text: `La liste et ${plural(stats.unique, 'code', 'codes')} seront supprimés de cet appareil.${active ? ' Une autre liste recevra les lectures.' : ''} Le journal garde la trace des lectures.`,
+      accept: 'Supprimer la liste',
+      run: () => {
+        const result = deleteList(state.store, id);
+        if (!result.deleted) return;
+        forgetSeen(list.items);
+        state.store = result.store;
+        persist();
+        renderScanResult();
+        renderActiveList();
+        if (workspace.screen === 'lists' && workspace.listsPage === id) workspace.navigateLists('home', { replace: true });
+        else refreshVisibleLists();
+        toast(`« ${list.name} » supprimée${active ? ` · lectures dans « ${activeList(state.store).name} »` : ''}`);
+      },
+    });
+  }
+}
+
+function deleteCurrentResult() {
+  const record = state.current;
+  const list = findList(state.store, state.detailListId);
+  if (!record || !list) return;
+  confirmThen({
+    title: 'Retirer ce code de la liste ?',
+    text: `Il sera retiré de « ${list.name} » (${plural(record.count || 1, 'lecture')}). Le journal garde la trace des lectures.`,
+    accept: 'Retirer',
+    run: () => {
+      state.store = removeItems(state.store, list.id, new Set([historyKey(record)])).store;
+      forgetSeen([record]);
+      persist();
+      renderScanResult();
+      renderActiveList();
+      refreshVisibleLists();
+      toast('Code retiré de la liste');
+    },
+  });
+}
+
+/** Show the requested part of Listes; an unknown list goes back to the overview. */
+function showListsPage(page) {
+  if (page === 'home') renderLists();
+  else if (page === 'journal') renderJournal();
+  else if (findList(state.store, page)) {
+    if (state.viewListId !== page) {
+      state.viewListId = page;
+      state.selectedHistory.clear();
+      state.historyPage = 0;
+      ui.searchHistory.value = '';
+    }
+    renderHistory();
+  } else workspace.navigateLists('home', { replace: true });
 }
 
 function toggleHelp(open = ui.helpPanel.hidden) {
@@ -1633,6 +2170,83 @@ function bindEvents() {
     if (files.length) void importFiles(files);
   });
   ui.copyResult.addEventListener('click', () => { if (state.current) void copyText(selectedCopyText(state.current)); });
+  ui.deleteResult.addEventListener('click', deleteCurrentResult);
+  // Result card on the scanner.
+  ui.scanResultOpen.addEventListener('click', () => {
+    const found = lastReadItem();
+    if (found) revealResult(found.item, found.list.id);
+  });
+  ui.scanResultCopy.addEventListener('click', () => {
+    const found = lastReadItem();
+    if (found) void copyText(selectedCopyText(found.item));
+  });
+  ui.scanResultLink.addEventListener('click', () => {
+    const url = safeHttpUrl(lastReadItem()?.item.text);
+    if (url && !host?.openUrl(url)) window.open(url, '_blank', 'noopener,noreferrer');
+  });
+  ui.scanResultUndo.addEventListener('click', undoLastRead);
+  // Active list: pill on the viewfinder, side panel on wide screens.
+  ui.activeListPill.addEventListener('click', () => openListPicker('activate'));
+  ui.switchList.addEventListener('click', () => openListPicker('activate'));
+  ui.openActiveList.addEventListener('click', () => openList(state.store.activeId));
+  ui.newListAside.addEventListener('click', () => openNameDialog('create'));
+  // Listes: overview, one list, journal.
+  ui.newList.addEventListener('click', () => openNameDialog('create'));
+  ui.importCsv.addEventListener('click', () => ui.csvInput.click());
+  ui.csvInput.addEventListener('change', () => {
+    const [file] = Array.from(ui.csvInput.files || []);
+    ui.csvInput.value = '';
+    void importCsvFile(file);
+  });
+  ui.exportAll.addEventListener('click', () => deliverCsv(allListsCsv()));
+  ui.enableMemory.addEventListener('click', () => {
+    ui.keepHistory.checked = true;
+    savePreferences();
+    applyMemorySetting();
+    toast('Listes mémorisées sur cet appareil');
+  });
+  ui.openJournal.addEventListener('click', () => workspace.navigateLists('journal'));
+  for (const back of [ui.listBack, ui.journalBack]) back.addEventListener('click', () => workspace.navigateLists('home'));
+  ui.activateList.addEventListener('click', () => activateList(viewedList().id));
+  ui.listMenu.addEventListener('click', () => openListActions(viewedList().id));
+  ui.moveSelection.addEventListener('click', () => { if (state.selectedHistory.size) openListPicker('transfer'); });
+  ui.searchJournal.addEventListener('input', renderJournal);
+  ui.exportJournal.addEventListener('click', () => deliverCsv(journalCsv()));
+  ui.shareJournal.addEventListener('click', () => deliverCsv(journalCsv(), { share: true }));
+  ui.clearJournal.addEventListener('click', () => confirmThen({
+    title: 'Effacer le journal ?',
+    text: `${plural(state.journal.length, 'lecture sera effacée', 'lectures seront effacées')} du journal. Les listes ne changent pas.`,
+    accept: 'Effacer le journal',
+    run: () => {
+      state.journal = [];
+      if (state.lastRead) state.lastRead = { ...state.lastRead, journalId: null };
+      persist();
+      refreshVisibleLists();
+      toast('Journal effacé');
+    },
+  }));
+  // Dialogs.
+  for (const dialog of [ui.resultDialog, ui.listPicker, ui.nameDialog, ui.confirmDialog, ui.listActions]) {
+    dialog.addEventListener('close', () => dialogClosed(dialog));
+    // A tap on the dimmed backdrop closes the dialog.
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) closeDialog(); });
+  }
+  document.addEventListener('click', (event) => {
+    if (event.target.closest?.('[data-close-dialog]')) closeDialog();
+  });
+  window.addEventListener('popstate', dialogPopState);
+  ui.listPickerForm.addEventListener('submit', createFromPicker);
+  ui.listPickerManage.addEventListener('click', () => closeDialog(() => workspace.navigate('lists')));
+  ui.nameForm.addEventListener('submit', submitName);
+  ui.confirmAccept.addEventListener('click', () => {
+    const run = state.confirmRun;
+    state.confirmRun = null;
+    closeDialog(run);
+  });
+  ui.listActions.addEventListener('click', (event) => {
+    const button = event.target.closest?.('[data-list-action]');
+    if (button && !button.disabled) runListAction(button.dataset.listAction);
+  });
   ui.openLink.addEventListener('click', () => {
     const url = state.current && safeHttpUrl(state.current.text);
     if (url && !host?.openUrl(url)) window.open(url, '_blank', 'noopener,noreferrer');
@@ -1645,7 +2259,7 @@ function bindEvents() {
   ui.historyPagePrevious.addEventListener('click', () => changeHistoryPage(-1));
   ui.historyPageNext.addEventListener('click', () => changeHistoryPage(1));
   ui.selectAllHistory.addEventListener('change', () => {
-    state.selectedHistory = selectVisibleHistory(state.records, state.selectedHistory, filteredHistory(), ui.selectAllHistory.checked);
+    state.selectedHistory = selectVisibleHistory(viewedList().items, state.selectedHistory, filteredHistory(), ui.selectAllHistory.checked);
     state.pendingDelete = state.pendingDeleteBatch = null;
     renderHistory();
   });
@@ -1656,15 +2270,13 @@ function bindEvents() {
     (ui.selectAllHistory.disabled ? ui.searchHistory : ui.selectAllHistory).focus({ preventScroll: true });
   });
   ui.copySelection.addEventListener('click', () => {
-    const selected = partitionHistorySelection(state.records, state.selectedHistory).removed;
+    const selected = partitionHistorySelection(viewedList().items, state.selectedHistory).removed;
     if (selected.length) void copyText(selected.map(selectedCopyText).join('\n'));
   });
   ui.deleteSelection.addEventListener('click', () => {
     if (!state.selectedHistory.size) return;
     state.pendingDelete = null;
     state.pendingDeleteBatch = new Set(state.selectedHistory);
-    ui.clearConfirm.hidden = true;
-    ui.clearHistory.setAttribute('aria-expanded', 'false');
     renderHistory();
     ui.cancelDeleteSelection.focus({ preventScroll: true });
     ui.deleteSelectionConfirm.scrollIntoView({ block: 'nearest', behavior: 'instant' });
@@ -1673,21 +2285,6 @@ function bindEvents() {
   ui.confirmDeleteSelection.addEventListener('click', deleteSelectedScans);
   ui.exportCsv.addEventListener('click', exportHistory);
   ui.shareCsv.addEventListener('click', shareHistory);
-  ui.clearHistory.addEventListener('click', () => {
-    if (!state.records.length) return;
-    state.pendingDelete = state.pendingDeleteBatch = null;
-    renderHistory();
-    ui.clearConfirm.hidden = false;
-    ui.clearHistory.setAttribute('aria-expanded', 'true');
-    ui.cancelClearHistory.focus({ preventScroll: true });
-    ui.clearConfirm.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-  });
-  ui.confirmClearHistory.addEventListener('click', clearHistory);
-  ui.cancelClearHistory.addEventListener('click', () => {
-    ui.clearConfirm.hidden = true;
-    ui.clearHistory.setAttribute('aria-expanded', 'false');
-    ui.clearHistory.focus({ preventScroll: true });
-  });
   ui.toggleTheme.addEventListener('click', () => {
     document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
     updateThemeLabel(); savePreferences();
@@ -1697,7 +2294,7 @@ function bindEvents() {
   for (const control of [ui.formatSelect, ui.autoCopy, ui.copyMode, ui.beepEnabled, ui.keepHistory, ui.tryHarder].filter(Boolean)) {
     control.addEventListener('change', () => {
       savePreferences();
-      if (control === ui.keepHistory) persistHistory();
+      if (control === ui.keepHistory) applyMemorySetting();
       if (control === ui.beepEnabled) prepareSound();
       if (control === ui.formatSelect || control === ui.tryHarder) {
         manualScanner.cancel();
@@ -1712,10 +2309,10 @@ function bindEvents() {
       event.preventDefault();
       if (!ui.importImage.disabled) ui.importImage.click();
     }
-    if (event.key === 'Escape') {
+    // An open dialog closes itself on Escape.
+    if (event.key === 'Escape' && !state.dialog) {
       if (state.pendingDelete) cancelDeleteScan();
       else if (state.pendingDeleteBatch) cancelDeleteSelection();
-      else if (!ui.clearConfirm.hidden) ui.cancelClearHistory.click();
       else if (!ui.helpPanel.hidden) toggleHelp(false);
       else if (manualScanner.isBusy) manualScanner.cancel();
       else stopAll();
@@ -1744,9 +2341,14 @@ function bindEvents() {
   document.addEventListener('drop', (event) => {
     event.preventDefault();
     ui.viewport.classList.remove('is-dragging');
-    if (event.dataTransfer?.files?.length) void importFiles(event.dataTransfer.files);
+    const files = Array.from(event.dataTransfer?.files || []);
+    // A dropped CSV becomes a list; images are read.
+    const csv = files.find((file) => /\.csv$/i.test(file.name) || file.type === 'text/csv');
+    if (csv) void importCsvFile(csv);
+    else if (files.length) void importFiles(files);
   });
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) persistNow();
     if (document.hidden && state.shortcutSession) stopShortcutSession('Association interrompue.');
     if (document.hidden && (state.running || state.starting)) {
       releaseCamera();
@@ -1756,7 +2358,7 @@ function bindEvents() {
   });
   // The system bar colours follow the layout (mobile bar or desktop sidebar).
   if (host) window.addEventListener('resize', () => requestAnimationFrame(syncHost));
-  window.addEventListener('pagehide', stopAll);
+  window.addEventListener('pagehide', () => { persistNow(); stopAll(); });
   navigator.mediaDevices?.addEventListener?.('devicechange', () => void listCameras());
 }
 
@@ -1789,24 +2391,20 @@ async function boot() {
   });
   loadPreferences();
   workspace = createWorkspaceUI({
-    onScreenChange: ({ screen, isMobile, reason, settingsPage }) => {
+    onScreenChange: ({ screen, reason, settingsPage, listsPage }) => {
       state.pressedKeys.clear();
-      if (screen !== 'scanner' && !(screen === 'result' && !isMobile)) manualScanner.cancel();
+      if (screen !== 'scanner') manualScanner.cancel();
       if ((screen !== 'settings' || (settingsPage && settingsPage !== 'trigger')) && state.shortcutSession) stopShortcutSession('Association interrompue.');
       // Settings retain the same live preview so hardware adjustments stay visible.
-      // Leaving it for History or a mobile result also invalidates a pending prompt.
-      if ((screen === 'history' || (screen === 'result' && isMobile)) && (state.running || state.starting)) releaseCamera();
-      if ((screen === 'scanner' || (screen === 'result' && !isMobile)) && state.running && ui.scanMode.value !== 'auto') status('Visée manuelle', 'aiming');
+      // Leaving it for the lists also invalidates a pending prompt.
+      if (screen === 'lists' && (state.running || state.starting)) releaseCamera();
+      if (screen === 'scanner' && state.running && ui.scanMode.value !== 'auto') status('Visée manuelle', 'aiming');
       if (reason !== 'init') {
-        if (state.pendingDelete || state.pendingDeleteBatch) {
-          state.pendingDelete = state.pendingDeleteBatch = null;
-          renderHistory();
-        }
-        ui.clearConfirm.hidden = true;
-        ui.clearHistory.setAttribute('aria-expanded', 'false');
+        state.pendingDelete = state.pendingDeleteBatch = null;
         ui.helpPanel.hidden = true;
         ui.helpToggle.setAttribute('aria-expanded', 'false');
       }
+      if (screen === 'lists') showListsPage(listsPage);
       const cameraToken = state.cameraToken;
       requestAnimationFrame(() => {
         setControls();
@@ -1832,11 +2430,16 @@ async function boot() {
   // The app sends its state and any shared images once the page answers.
   host?.hello({ app: 'ScanCam', version: __SCANCAM_VERSION__ });
   updateShortcutControls();
-  renderHistory();
-  if (state.records.length) {
-    showResult(state.records[0]);
-    workspace.notifyResult(state.records[0], { announce: false });
+  // A reload never reopens a dialog: drop the entry it may have left behind.
+  if (window.history.state?.scancamDialog) {
+    try {
+      const { scancamDialog, ...entry } = window.history.state;
+      window.history.replaceState(entry, '', window.location.href);
+    } catch { /* Optional. */ }
   }
+  renderActiveList();
+  renderScanResult();
+  if (workspace.screen === 'lists') showListsPage(workspace.listsPage);
   setControls();
   renderCameraSettings();
   status('Chargement du lecteur…', 'loading');

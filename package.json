@@ -1,6 +1,6 @@
 {
   "name": "scancam",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "Lecteur local de Data Matrix, QR codes et codes-barres, sans installation.",
   "private": true,
   "type": "module",

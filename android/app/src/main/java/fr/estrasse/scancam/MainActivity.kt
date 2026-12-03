@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
         finishSave(uri)
     }
 
-    /** Back walks the reader's own screens (#scanner, #settings…), then leaves. */
+    /** Back walks the reader's own screens and windows (#scanner, #listes, #reglages…), then leaves. */
     private val back = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
             val view = webView
