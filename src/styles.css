@@ -1169,6 +1169,6 @@ dialog.sheet[open] { animation: sheet-in .24s var(--ease); }
   .journal-entry > *, .journal-entry .badge { grid-area: auto; }
 }
 /* Android app: touch labels everywhere, no desktop paste hint. */
-:root[data-platform="android"] .paste-hint, :root[data-platform="android"] .wide-label { display: none; }
-:root[data-platform="android"] .narrow-label { display: inline; }
+:root:is([data-platform="android"], [data-platform="ios"]) :is(.paste-hint, .wide-label) { display: none; }
+:root:is([data-platform="android"], [data-platform="ios"]) .narrow-label { display: inline; }
 .message-action { margin: .55rem 0 0; }

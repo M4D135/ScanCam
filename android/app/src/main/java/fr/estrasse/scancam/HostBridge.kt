@@ -26,7 +26,7 @@ class HostBridge(private val webView: WebView, private val actions: Actions) : W
         fun shareCsv(name: String, text: String)
         fun saveCsv(name: String, text: String)
         fun openExternal(url: String)
-        fun haptic()
+        fun haptic(kind: String)
         fun openAppSettings()
     }
 
@@ -88,7 +88,7 @@ class HostBridge(private val webView: WebView, private val actions: Actions) : W
                 }
             }
             "open-url" -> HostProtocol.safeExternalUrl(json.optString("url"))?.let(actions::openExternal)
-            "haptic" -> actions.haptic()
+            "haptic" -> actions.haptic(json.optString("kind"))
             "open-settings" -> actions.openAppSettings()
         }
     }

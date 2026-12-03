@@ -140,3 +140,11 @@ test('hardware key events only represent the forwarded Android buttons', () => {
   assert.equal(hardwareKeyEvent({}, { action: 'keydown', key: 'Camera' }), null);
   assert.equal(hardwareKeyEvent(win, { action: 'keydown', key: 'Camera', repeat: 'yes' }).repeat, false);
 });
+
+test('the iOS app names itself; any other value is the Android app', () => {
+  const sent = [];
+  const port = { platform: 'ios', postMessage(text) { sent.push(JSON.parse(text)); }, addEventListener() {} };
+  assert.equal(connectHost({ [HOST_OBJECT]: port }).platform, 'ios');
+  assert.equal(connectHost({ [HOST_OBJECT]: { ...port, platform: 'autre' } }).platform, 'android');
+  assert.equal(connectHost({ [HOST_OBJECT]: { postMessage() {} } }).platform, 'android');
+});

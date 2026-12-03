@@ -12,6 +12,8 @@ on:
   push:
     branches: [main, android]
     tags: ['v*']
+    # L'app iOS a son propre flux (ios.yml).
+    paths-ignore: ['ios/**', '.github/workflows/ios.yml', '.github/scripts/ios-smoke.sh', 'docs/IOS.md']
   workflow_dispatch:
 
 permissions:

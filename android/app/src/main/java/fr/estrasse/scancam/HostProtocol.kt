@@ -40,6 +40,39 @@ object HostProtocol {
 
     fun isAppOrigin(origin: String?): Boolean = origin?.trimEnd('/') == APP_ORIGIN
 
+    /**
+     * Felt without looking at the screen (timings in ms, starting with a pause):
+     * one short pulse for a new code, two for a code already in the list, a long
+     * one when nothing was read. An unknown kind is a new code.
+     */
+    fun vibrationFor(kind: String?): LongArray = when (kind) {
+        "repeat" -> longArrayOf(0, 30, 70, 30)
+        "miss" -> longArrayOf(0, 250)
+        else -> longArrayOf(0, 45)
+    }
+
+    /** MIME types of the files offered for a list import (the page asks for .csv or text). */
+    val CSV_TYPES = arrayOf("text/csv", "text/comma-separated-values", "application/csv", "text/plain", "application/vnd.ms-excel")
+
+    /**
+     * What an <input type=file> asks for: null for images (the photo picker),
+     * otherwise the document types to offer. A request without a known type
+     * offers every file.
+     */
+    fun documentTypes(acceptTypes: Array<String>?): Array<String>? {
+        val requested = acceptTypes.orEmpty().flatMap { it.split(',') }.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        if (requested.isEmpty() || requested.all { it.startsWith("image/") }) return null
+        val types = LinkedHashSet<String>()
+        for (type in requested) {
+            when {
+                type == ".csv" || type == "text/csv" || type == "text/comma-separated-values" -> types.addAll(CSV_TYPES)
+                type == ".txt" || type == "text/plain" -> types.add("text/plain")
+                type.contains('/') && !type.startsWith("image/") -> types.add(type)
+            }
+        }
+        return if (types.isEmpty()) arrayOf("*/*") else types.toTypedArray()
+    }
+
     /** Same acceptance as safeHttpUrl() in src/core.js: http(s), a host, no credentials. */
     fun safeExternalUrl(raw: String?): String? {
         val text = raw ?: return null

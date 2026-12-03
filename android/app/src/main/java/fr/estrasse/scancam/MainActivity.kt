@@ -13,6 +13,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
@@ -91,6 +94,15 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
 
     private val pickImages = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
         finishFileChooser(uris.takeIf { it.isNotEmpty() }?.toTypedArray())
+    }
+
+    private val openDocument = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        finishFileChooser(uri?.let { arrayOf(it) })
+    }
+
+    private val vibrator: Vibrator? by lazy {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) getSystemService(VibratorManager::class.java)?.defaultVibrator
+        else @Suppress("DEPRECATION") getSystemService(Vibrator::class.java)
     }
 
     private val createCsv = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -266,13 +278,18 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
         ): Boolean {
             pendingFiles?.onReceiveValue(null)
             pendingFiles = filePathCallback
-            // The system photo picker needs no storage permission.
+            // A list import asks for a CSV: the document picker. Images use the
+            // system photo picker. Neither needs a storage permission.
+            val documents = HostProtocol.documentTypes(fileChooserParams.acceptTypes)
             val request = PickVisualMediaRequest.Builder()
                 .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 .build()
             return try {
-                if (fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE) pickImages.launch(request)
-                else pickImage.launch(request)
+                when {
+                    documents != null -> openDocument.launch(documents)
+                    fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE -> pickImages.launch(request)
+                    else -> pickImage.launch(request)
+                }
                 true
             } catch (error: ActivityNotFoundException) {
                 pendingFiles = null
@@ -511,7 +528,12 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
         }
     }
 
-    override fun haptic() {
+    override fun haptic(kind: String) {
+        val device = vibrator
+        if (device?.hasVibrator() == true) {
+            device.vibrate(VibrationEffect.createWaveform(HostProtocol.vibrationFor(kind), -1))
+            return
+        }
         val feedback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM
         else HapticFeedbackConstants.LONG_PRESS
         (webView ?: frame).performHapticFeedback(feedback)

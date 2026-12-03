@@ -1,11 +1,13 @@
 /**
- * Bridge to a native host: the ScanCam Android app.
+ * Bridge to a native host: the ScanCam Android or iOS app.
  *
  * In a browser no host object exists, connectHost() returns null and ScanCam
  * keeps its web behaviour unchanged. The Android app injects `ScanCamHost`
  * with androidx.webkit's WebMessageListener, restricted to the app's own
- * origin. Every message is a JSON string; shared image bytes may arrive as
- * ArrayBuffer messages announced by a JSON header.
+ * origin; the iOS app injects an object with the same interface over a
+ * WKScriptMessageHandler, and names itself with `platform: 'ios'`. Every
+ * message is a JSON string; shared image bytes may arrive as ArrayBuffer
+ * messages announced by a JSON header.
  */
 export const HOST_OBJECT = 'ScanCamHost';
 export const PROTOCOL_VERSION = 1;
@@ -100,7 +102,7 @@ export function connectHost(win = globalThis) {
   else port.onmessage = receive;
 
   return Object.freeze({
-    platform: 'android',
+    platform: port.platform === 'ios' ? 'ios' : 'android',
     onMessage(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

@@ -5,6 +5,8 @@
     <!-- Seule permission : la caméra. Pas d'accès Internet : le lecteur est embarqué
          et le contenu de la page ne peut rien envoyer hors de l'appareil. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Distinct vibrations for a new code, a repeat and a miss; granted at install, no prompt. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <!-- Pas de sauvegarde dans le cloud : l'historique peut contenir des numéros

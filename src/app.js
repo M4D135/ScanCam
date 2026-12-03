@@ -256,13 +256,18 @@ function syncHost() {
 }
 
 function prepareHost() {
-  document.documentElement.dataset.platform = 'android';
-  // The app receives the volume buttons that a browser keeps for the system.
-  if (!ui.scanShortcut.querySelector('option[value="volume"]')) {
-    ui.scanShortcut.insertBefore(new Option('Boutons de volume', 'volume'), ui.scanShortcut.options[1] || null);
-  }
+  document.documentElement.dataset.platform = host.platform;
+  // The Android app receives the volume buttons that a browser keeps for the
+  // system. iOS gives them to no app: the big button is the trigger there.
   const help = $('shortcutHelp');
-  if (help) help.textContent = 'Dans l’app, les boutons Volume lancent la lecture quand la caméra est active en mode manuel ; ailleurs, ils règlent le volume.';
+  if (host.platform === 'android') {
+    if (!ui.scanShortcut.querySelector('option[value="volume"]')) {
+      ui.scanShortcut.insertBefore(new Option('Boutons de volume', 'volume'), ui.scanShortcut.options[1] || null);
+    }
+    if (help) help.textContent = 'Dans l’app, les boutons Volume lancent la lecture quand la caméra est active en mode manuel ; ailleurs, ils règlent le volume.';
+  } else if (help) {
+    help.textContent = 'Sur iPhone, les boutons Volume ne peuvent pas lancer la lecture : utilise le gros bouton Scanner.';
+  }
   // Exporter becomes « Enregistrer » (a file on the phone); Partager sends it.
   ui.shareCsv.hidden = false;
   ui.shareJournal.hidden = false;

@@ -1,6 +1,7 @@
 package fr.estrasse.scancam
 
 import android.view.KeyEvent
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -73,5 +74,27 @@ class HostProtocolTest {
                 "rgb(a, b, c)", "url(x)", "#" + "0".repeat(80))) {
             assertNull("couleur $value", HostProtocol.parseCssColor(value))
         }
+    }
+
+    @Test
+    fun vibrationsDifferForANewCodeARepeatAndAMiss() {
+        assertArrayEquals(longArrayOf(0, 45), HostProtocol.vibrationFor("new"))
+        assertArrayEquals(longArrayOf(0, 30, 70, 30), HostProtocol.vibrationFor("repeat"))
+        assertArrayEquals(longArrayOf(0, 250), HostProtocol.vibrationFor("miss"))
+        assertArrayEquals(HostProtocol.vibrationFor("new"), HostProtocol.vibrationFor(""))
+        assertArrayEquals(HostProtocol.vibrationFor("new"), HostProtocol.vibrationFor(null))
+        assertArrayEquals(HostProtocol.vibrationFor("new"), HostProtocol.vibrationFor("inconnu"))
+    }
+
+    @Test
+    fun csvImportsOpenTheDocumentPickerAndImagesThePhotoPicker() {
+        assertNull(HostProtocol.documentTypes(arrayOf("image/*")))
+        assertNull(HostProtocol.documentTypes(arrayOf("")))
+        assertNull(HostProtocol.documentTypes(null))
+        val csv = HostProtocol.documentTypes(arrayOf(".csv,text/csv,text/comma-separated-values,text/plain"))!!
+        assertTrue(csv.contains("text/csv") && csv.contains("text/plain") && csv.contains("application/vnd.ms-excel"))
+        assertEquals(csv.toSet().size, csv.size)
+        assertArrayEquals(arrayOf("*/*"), HostProtocol.documentTypes(arrayOf(".xyz")))
+        assertArrayEquals(arrayOf("application/json"), HostProtocol.documentTypes(arrayOf("application/json")))
     }
 }

@@ -8,8 +8,9 @@ L’application Android reprend **le même lecteur** que la version web : le fic
 | Touche Caméra (certains modèles) | Réservée au système | Peut être associée dans **Réglages → Déclenchement** |
 | Export CSV | Téléchargement | **Enregistrer** : « Enregistrer sous » d’Android (Téléchargements, stockage du téléphone, carte SD, Drive…), sans autorisation de stockage ; **Partager** : mail, Drive, Bluetooth… |
 | Image | Sélecteur du navigateur | Sélecteur de photos du système, sans autorisation de stockage, et **Partager → Lire avec ScanCam** depuis la galerie |
+| Import d’une liste (CSV) | Sélecteur du navigateur | Sélecteur de documents d’Android (Téléchargements, Drive, stockage…), sans autorisation de stockage |
 | Copie | Autorisation du navigateur | Presse-papiers Android |
-| Lecture validée | Bip | Bip et vibration (selon les réglages de retour tactile du téléphone) |
+| Retour de lecture | Bip ; vibration si le navigateur la permet | Bip et vibration distincts, ressentis sans regarder l’écran : une courte pour un nouveau code, deux pour un code déjà dans la liste, une longue quand rien n’est lu |
 | Écran | Peut se mettre en veille | Reste allumé tant que la caméra est active |
 | Listes et journal | En mémoire par défaut, avec un bouton **Mémoriser sur cet appareil** | Mémorisés par défaut : Android peut fermer l’application en arrière-plan |
 | Réseau | Page chargée depuis le site | **Aucune autorisation Internet** : rien ne peut sortir du téléphone |
@@ -18,7 +19,7 @@ L’application Android reprend **le même lecteur** que la version web : le fic
 
 1. Sur le téléphone, ouvrir les [Releases du projet](https://github.com/M4D135/ScanCam/releases) et télécharger **`ScanCam-x.y.z.apk`** : dans la préversion **android-preview** (dernière compilation) ou dans la release d’une version. C’est l’application **ScanCam** (`fr.estrasse.scancam`, compilation finale signée avec la clé du projet) : chaque nouvelle version s’installe par-dessus la précédente, réglages et listes conservés (l’historique d’une version 1.5 devient « Liste 1 »).
 2. Autoriser l’installation depuis le navigateur ou le gestionnaire de fichiers lorsque Android le demande.
-3. Ouvrir **ScanCam**, appuyer sur **Caméra** et accepter l’accès à la caméra.
+3. Ouvrir **ScanCam**, appuyer sur **Activer la caméra** et accepter l’accès à la caméra.
 
 Android 8.0 ou supérieur et une version à jour d’**Android System WebView** (ou de Chrome) sont nécessaires. Une flotte gérée peut distribuer le même APK signé par sa console MDM.
 
@@ -55,6 +56,8 @@ android/app ── MainActivity ── WebView ── https://appassets.androidp
 - Les échanges sont des messages JSON validés des deux côtés : aucune méthode Java n’est exposée à la page. L’application n’accepte que des liens `http(s)` sans identifiants, des noms de fichiers CSV nettoyés et les touches Volume + / − / Caméra.
 - La page indique à l’application quelles touches lui appartiennent à cet instant (`keys` : par exemple Volume + et Volume − en visée manuelle, rien ailleurs), si la caméra tourne (écran allumé) et les couleurs à afficher derrière les barres système. Une touche non réservée garde son rôle Android.
 - Lorsque l’application passe en arrière-plan, elle prévient la page, qui libère la caméra.
+- Les vibrations passent par le vibreur du téléphone, avec trois motifs (`HostProtocol.vibrationFor`). L’autorisation `VIBRATE` est accordée à l’installation, sans question ; sans vibreur, l’application garde le retour tactile du système.
+- **Importer** (écran Listes) ouvre le sélecteur de documents d’Android pour un CSV ; une image ouvre toujours le sélecteur de photos.
 - Au lancement, l’écran de démarrage reste affiché jusqu’au premier message de la page (1,5 s au plus) : pas d’écran vide entre les deux.
 - **Enregistrer** écrit d’abord le CSV dans le cache privé de l’application, puis ouvre « Enregistrer sous » ; le fichier est copié à l’endroit choisi et la page affiche le nom retenu. Si Android ferme l’application pendant ce choix, le fichier attend dans le cache et l’enregistrement se termine au retour.
 - Pas de sauvegarde dans le cloud (`allowBackup="false"`) : les listes peuvent contenir des numéros de série. Le transfert direct vers un nouveau téléphone reste possible selon le constructeur.
@@ -74,7 +77,7 @@ La tâche `copyWebApp…` copie `dist/ScanCam.html` dans les ressources de l’A
 
 | Fichier | Rôle |
 | --- | --- |
-| `MainActivity.kt` | WebView, autorisation caméra, sélecteur de photos, Enregistrer sous et partage du CSV, boutons, cycle de vie, retour, barres système, écran de démarrage |
+| `MainActivity.kt` | WebView, autorisation caméra, sélecteurs de photos et de documents, Enregistrer sous et partage du CSV, vibrations, boutons, cycle de vie, retour, barres système, écran de démarrage |
 | `HostBridge.kt` | Messages avec la page, état transmis par la page |
 | `HostProtocol.kt` | Règles pures (touches, origine, liens, noms de fichiers, couleurs), couvertes par les tests JVM |
 | `SharedImages.kt` | Lecture bornée des images partagées vers l’application |
