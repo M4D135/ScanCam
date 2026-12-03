@@ -2,7 +2,7 @@
 
 **Lecteur gratuit de Data Matrix, QR codes et codes-barres, toutes marques, avec webcam ou fichier image.**
 
-ScanCam 1.6.0 fonctionne dans un fichier HTML autonome et en **application Android**. Le moteur de lecture est inclus : aucune installation, aucun abonnement, aucun compte et aucun serveur local ne sont nécessaires pour utiliser le fichier téléchargé. Le traitement des images reste sur l’appareil.
+ScanCam 1.6.0 fonctionne dans un fichier HTML autonome et en **applications Android et iPhone**. Le moteur de lecture est inclus : aucune installation, aucun abonnement, aucun compte et aucun serveur local ne sont nécessaires pour utiliser le fichier téléchargé. Le traitement des images reste sur l’appareil.
 
 La version **1.6.0** remplace l’historique par des **listes** et garde le résultat sur l’écran de lecture. Le dernier code lu s’affiche en haut de l’aperçu, avec **Annuler** ; un appui dessus ouvre ses détails. Le scan se fait au pouce et sans regarder : un seul gros bouton en bas, toujours au même endroit, et une vibration et un son différents pour un nouveau code, un code déjà lu et un échec. Chaque lecture va dans la **liste active**, choisie depuis la pastille de l’aperçu : la liste par défaut (« Liste 1 »), que l’on peut renommer, ou une nouvelle liste créée au lieu de purger l’ancienne. Un code déjà présent dans la liste n’y est pas dupliqué : son compteur augmente et il remonte en tête. L’écran **Listes** crée, renomme, vide, supprime, exporte et importe des listes, et déplace ou copie des codes de l’une à l’autre. Le **journal** garde les 1 000 dernières lectures, toutes listes confondues, même effacées d’une liste. La navigation passe à trois écrans : **Scanner**, **Listes** et **Réglages**. L’historique d’une version précédente devient « Liste 1 » à la première ouverture. L’APK Android 1.6.0 suit : import d’une liste par le sélecteur de documents d’Android et trois vibrations distinctes. Une **app iPhone** arrive avec cette version, voir [`docs/IOS.md`](docs/IOS.md).
 
@@ -48,7 +48,7 @@ La page hébergée nécessite une connexion Internet pour être chargée ; son a
 
 Le fichier doit être téléchargé et ouvert dans le navigateur. Un aperçu de fichier dans GitHub, une messagerie ou une autre application peut empêcher l’accès à la caméra.
 
-La distribution `ScanCam-1.6.0-PROD.zip` contient la version prête à utiliser, sous forme de fichier HTML à ouvrir dans le navigateur. Le pack `ScanCam-1.6.0-DEV.zip` contient les sources, y compris celles de l’application Android, et les fichiers nécessaires à la reconstruction. Après une compilation depuis les sources, le résultat se trouve dans `dist/ScanCam.html`. Les fichiers générés sont distribués dans les Releases et ne sont pas suivis dans Git.
+La distribution `ScanCam-1.6.0-PROD.zip` contient la version prête à utiliser, sous forme de fichier HTML à ouvrir dans le navigateur. Le pack `ScanCam-1.6.0-DEV.zip` contient les sources, y compris celles des applications Android et iPhone, et les fichiers nécessaires à la reconstruction. Après une compilation depuis les sources, le résultat se trouve dans `dist/ScanCam.html`. Les fichiers générés sont distribués dans les Releases et ne sont pas suivis dans Git.
 
 Trois images de démonstration entièrement fictives sont fournies dans `examples/` : un Data Matrix avec une paire d’identifiants fictifs, un QR contenant du texte et `data-matrix-pale.png`, un petit Data Matrix peu contrasté sur fond texturé.
 
@@ -62,7 +62,7 @@ Android 8.0 ou supérieur et une version à jour d’Android System WebView sont
 
 ### Application iPhone
 
-`ScanCam-x.y.z-ios.ipa`, dans la préversion **ios-preview** des [Releases](https://github.com/M4D135/ScanCam/releases), embarque le même lecteur. Elle ajoute ce que Safari refuse à une page : le **Taptic Engine** pour sentir chaque lecture sans regarder l’écran, des bips même en mode silencieux, l’enregistrement du CSV dans l’app Fichiers, l’écran gardé allumé, la caméra sans question à chaque ouverture. L’IPA n’est pas signée : elle s’installe avec un identifiant Apple (Sideloadly ou AltStore, signature de 7 jours avec un identifiant gratuit) ou par TestFlight avec un compte Apple Developer. iOS 15 ou supérieur. Installation et fonctionnement : [`docs/IOS.md`](docs/IOS.md).
+L’app iPhone embarque le même lecteur. Elle ajoute ce que Safari refuse à une page : le **Taptic Engine** pour sentir chaque lecture sans regarder l’écran, des bips même en mode silencieux, l’enregistrement du CSV dans l’app Fichiers, l’écran gardé allumé, la caméra sans question à chaque ouverture. Avec un Mac, `ScanCam-x.y.z-ios-xcode.zip`, dans les [Releases](https://github.com/M4D135/ScanCam/releases) (release d’une version ou préversion **ios-preview**), est le projet Xcode prêt à ouvrir, lecteur compris : Xcode le signe avec un identifiant Apple et l’installe sur l’iPhone, pour un an avec un compte Apple Developer, pour 7 jours avec un identifiant gratuit. `ScanCam-x.y.z-ios.ipa` est la même app compilée, non signée : elle s’installe avec Sideloadly ou AltStore, ou par TestFlight. iOS 15 ou supérieur. Installation et fonctionnement : [`docs/IOS.md`](docs/IOS.md).
 
 ## Navigation sur PC et mobile
 
