@@ -15,9 +15,22 @@ Les boutons Volume ne déclenchent pas la lecture : iOS ne les transmet qu’aux
 
 ## Installer sur un iPhone
 
-Chaque compilation publie **`ScanCam-x.y.z-ios.ipa`** dans la préversion **ios-preview** des [Releases du projet](https://github.com/M4D135/ScanCam/releases). Ce fichier **n’est pas signé** : Apple n’autorise une app sur un iPhone qu’une fois signée par un compte Apple. Deux voies :
+Apple n’autorise une app sur un iPhone qu’une fois signée par un compte Apple. Chaque compilation publie dans la préversion **ios-preview** des [Releases du projet](https://github.com/M4D135/ScanCam/releases) :
 
-### Avec un identifiant Apple gratuit (Sideloadly ou AltStore)
+- **`ScanCam-x.y.z-ios-xcode.zip`** : le projet Xcode prêt à ouvrir, lecteur compris ;
+- **`ScanCam-x.y.z-ios.ipa`** : la même app compilée, non signée.
+
+### Avec un Mac et Xcode (identifiant Apple gratuit)
+
+1. Dézipper `ScanCam-x.y.z-ios-xcode.zip` et ouvrir `ScanCam.xcodeproj` (Xcode 15 ou plus).
+2. Cible **ScanCam → Signing & Capabilities** : garder **Automatically manage signing**, choisir son identifiant Apple dans **Team** (**Add an Account…** s’il manque). Si Xcode refuse `fr.estrasse.scancam`, le remplacer par exemple par `fr.estrasse.scancam.frere`.
+3. Brancher l’iPhone, le déverrouiller, accepter **Faire confiance**, le choisir comme destination en haut de la fenêtre, puis **Produit → Exécuter** (⌘R).
+4. Sur l’iPhone (iOS 16 ou plus), si Xcode le demande : **Réglages → Confidentialité et sécurité → Mode développeur**, l’activer, redémarrer.
+5. Si iOS bloque le premier lancement : **Réglages → Général → VPN et gestion de l’appareil**, faire confiance à son identifiant Apple.
+
+Avec un identifiant gratuit, l’app fonctionne **7 jours** : ⌘R depuis Xcode la réinstalle, listes et réglages gardés. Le même mode d’emploi est dans `LISEZ-MOI.txt`, à la racine du zip. La CI compile ce zip tel quel avant de le publier.
+
+### Sans Mac, avec un identifiant Apple gratuit (Sideloadly ou AltStore)
 
 1. Sur un PC Windows ou un Mac, installer **Sideloadly** (ou AltStore), avec iTunes et iCloud dans leur version du site d’Apple sur Windows.
 2. Brancher l’iPhone en USB et accepter **Faire confiance** à cet ordinateur.
@@ -50,7 +63,8 @@ ios/ ── AppDelegate ── ScannerViewController ── WKWebView ── htt
 
 | Fichier | Rôle |
 | --- | --- |
-| `ios/project.yml` | Projet Xcode, généré par XcodeGen (`xcodegen generate`) |
+| `ios/project.yml` | Projet Xcode, généré par XcodeGen (`xcodegen generate`) ; la CI le publie tout prêt dans `ScanCam-x.y.z-ios-xcode.zip` |
+| `ios/LISEZ-MOI.txt` | Installation depuis Xcode, jointe au zip |
 | `ios/ScanCam/ScannerViewController.swift` | WKWebView, caméra, Fichiers et partage du CSV, liens, écran allumé, barre d’état, relance si le moteur web s’arrête |
 | `ios/ScanCam/HostProtocol.swift` | Pont : script injecté, lecture et contrôle des messages, couleurs, noms de fichiers, liens |
 | `ios/ScanCam/Haptics.swift` | Les trois retours du Taptic Engine |
@@ -76,6 +90,6 @@ Dans Xcode, choisir son équipe dans **Signing & Capabilities**, brancher l’iP
 | Point | Comportement |
 | --- | --- |
 | Boutons Volume | Ne déclenchent pas la lecture : iOS ne les transmet qu’à une app qui pilote elle-même la caméra, ce que ne fait pas la page |
-| IPA de la CI | Non signée : à signer à l’installation (Sideloadly, AltStore, Xcode) ou par TestFlight |
+| IPA et projet de la CI | Non signés : Xcode signe le projet avec son identifiant Apple ; l’IPA se signe à l’installation (Sideloadly, AltStore) ou par TestFlight |
 | Simulateur | Sans caméra : la CI vérifie le démarrage, le pont et le moteur, pas une lecture réelle |
 | Partage vers ScanCam depuis Photos | Absent : ouvrir l’image avec le bouton Image de l’app |

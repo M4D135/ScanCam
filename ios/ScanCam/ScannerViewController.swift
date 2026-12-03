@@ -41,7 +41,10 @@ final class ScannerViewController: UIViewController, WKNavigationDelegate, WKUID
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.bounces = false
         webView.allowsBackForwardNavigationGestures = false
+        #if compiler(>=5.8)
+        // Safari's Web Inspector on a Mac can open the page (Xcode 14.3 or later).
         if #available(iOS 16.4, *) { webView.isInspectable = true }
+        #endif
         self.webView = webView
         view = webView
     }

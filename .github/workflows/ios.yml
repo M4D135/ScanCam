@@ -6,6 +6,8 @@ name: iOS
 # Chaque compilation : tests JS, tests Swift dans un simulateur d'iPhone, app
 # lancée deux fois dans ce simulateur (page prête, pont actif, moteur de
 # lecture chargé, contexte sécurisé), puis compilation pour iPhone.
+# ScanCam-x.y.z-ios-xcode.zip : le projet Xcode prêt à ouvrir sur un Mac (lecteur
+# compris) ; Xcode le signe avec son identifiant Apple et l'installe sur l'iPhone.
 # ScanCam-x.y.z-ios.ipa n'est pas signée : elle s'installe avec un identifiant
 # Apple (Sideloadly, AltStore…), voir docs/IOS.md. Préversion ios-preview.
 
@@ -59,9 +61,21 @@ jobs:
           echo "BUILD_NUMBER=$code" >> "$GITHUB_ENV"
           mkdir -p ios/ScanCam/Web
           cp dist/ScanCam.html ios/ScanCam/Web/index.html
+          # Le projet ouvert dans Xcode porte la version de package.json.
+          sed -i '' -E "s/MARKETING_VERSION: \"[^\"]*\"/MARKETING_VERSION: \"$version\"/; s/CURRENT_PROJECT_VERSION: \"[^\"]*\"/CURRENT_PROJECT_VERSION: \"$code\"/" ios/project.yml
+          grep -E 'MARKETING_VERSION|CURRENT_PROJECT_VERSION' ios/project.yml
           brew list xcodegen > /dev/null 2>&1 || brew install xcodegen
           (cd ios && xcodegen generate)
           xcodebuild -version
+
+      - name: Projet Xcode prêt à ouvrir
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          rm -rf export && mkdir -p export/ScanCam-iOS
+          cp -R ios/ScanCam ios/ScanCamTests ios/ScanCam.xcodeproj ios/project.yml ios/LISEZ-MOI.txt export/ScanCam-iOS/
+          (cd export && ditto -c -k --keepParent ScanCam-iOS "../out/ScanCam-$VERSION-ios-xcode.zip")
+          unzip -l "out/ScanCam-$VERSION-ios-xcode.zip" | tail -n 3
 
       - name: Simulateur d'iPhone
         run: |
@@ -87,6 +101,14 @@ jobs:
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             CODE_SIGNING_ALLOWED=NO | tail -n 40
 
+      - name: Projet Xcode du zip compilé tel quel
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/zipcheck && mkdir /tmp/zipcheck
+          unzip -q "out/ScanCam-$VERSION-ios-xcode.zip" -d /tmp/zipcheck
+          xcodebuild build -project /tmp/zipcheck/ScanCam-iOS/ScanCam.xcodeproj -scheme ScanCam \
+            -destination "id=$SIM_UDID" -derivedDataPath build/zipcheck CODE_SIGNING_ALLOWED=NO | tail -n 5
+
       - name: Lancement dans le simulateur
         run: |
           set -euo pipefail
@@ -108,7 +130,7 @@ jobs:
           rm -rf Payload && mkdir Payload && cp -R "$app" Payload/
           ipa="out/ScanCam-$VERSION-ios.ipa"
           ditto -c -k --sequesterRsrc --keepParent Payload "$ipa"
-          (cd out && shasum -a 256 *.ipa > SHA256SUMS.txt)
+          (cd out && shasum -a 256 *.ipa *.zip > SHA256SUMS.txt)
           ls -l out
 
       - uses: actions/upload-artifact@v4
@@ -120,12 +142,12 @@ jobs:
         if: github.ref_type == 'branch'
         run: |
           set -euo pipefail
-          notes="ScanCam-$VERSION-ios.ipa : l'app iOS (fr.estrasse.scancam), compilée depuis ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Non signée : à installer avec un identifiant Apple (Sideloadly, AltStore…), voir docs/IOS.md. Lancée deux fois dans un simulateur d'iPhone avant publication (capture jointe). Somme SHA-256 dans SHA256SUMS.txt."
+          notes="ScanCam-$VERSION-ios-xcode.zip : le projet Xcode prêt à ouvrir sur un Mac, lecteur compris (voir LISEZ-MOI.txt) ; Xcode le signe avec son identifiant Apple et l'installe sur l'iPhone. ScanCam-$VERSION-ios.ipa : la même app compilée, non signée (Sideloadly, AltStore…). Compilées depuis ${GITHUB_REF_NAME} (${GITHUB_SHA::7}) et lancées deux fois dans un simulateur d'iPhone avant publication (capture jointe). Voir docs/IOS.md. Sommes SHA-256 dans SHA256SUMS.txt."
           gh release delete ios-preview --cleanup-tag --yes > /dev/null 2>&1 || true
           gh release create ios-preview --prerelease --target "$GITHUB_SHA" \
             --title "ScanCam iOS $VERSION — préversion (${GITHUB_REF_NAME})" --notes "$notes" \
-            out/*.ipa out/SHA256SUMS.txt out/*.png
+            out/*.zip out/*.ipa out/SHA256SUMS.txt out/*.png
 
       - name: Release
         if: github.ref_type == 'tag'
-        run: gh release upload "$GITHUB_REF_NAME" out/*.ipa --clobber
+        run: gh release upload "$GITHUB_REF_NAME" out/*.zip out/*.ipa --clobber
