@@ -47,8 +47,11 @@ jobs:
         run: |
           set -euo pipefail
           echo "JAVA_HOME=${JAVA_HOME_21_X64:-${JAVA_HOME_17_X64:?aucun JDK 17 ou 21 sur le runner}}" >> "$GITHUB_ENV"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
-            "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0" > /dev/null
+          # « yes » s'arrête sur SIGPIPE quand sdkmanager a fini : sans effet avec pipefail.
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0" > /tmp/sdkmanager.log \
+            || { tail -n 40 /tmp/sdkmanager.log; exit 1; }
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
 
       - uses: actions/cache@v4
         with:

@@ -2,7 +2,9 @@
 
 **Lecteur gratuit de Data Matrix, QR codes et codes-barres, toutes marques, avec webcam ou fichier image.**
 
-ScanCam 1.4.1 fonctionne dans un fichier HTML autonome. Le moteur de lecture est inclus : aucune installation, aucun abonnement, aucun compte et aucun serveur local ne sont nécessaires pour utiliser le fichier téléchargé. Le traitement des images reste sur l’appareil.
+ScanCam 1.5.0 fonctionne dans un fichier HTML autonome et en **application Android**. Le moteur de lecture est inclus : aucune installation, aucun abonnement, aucun compte et aucun serveur local ne sont nécessaires pour utiliser le fichier téléchargé. Le traitement des images reste sur l’appareil.
+
+La version **1.5.0** ajoute l’**application Android**. Elle embarque le même lecteur et apporte ce qu’une page web ne peut pas obtenir : les **boutons Volume** déclenchent la lecture, l’export CSV passe par le partage Android, une photo de la galerie peut être partagée vers ScanCam, et l’application n’a aucun accès Internet. Le lecteur web reste identique dans le navigateur. Voir [`docs/ANDROID.md`](docs/ANDROID.md).
 
 La version **1.4.1** dégage l’aperçu dès qu’un code est validé : le cadre de visée disparaît, une petite coche verte confirme la lecture pendant **650 ms**, puis s’efface. En manuel, le cadre revient au prochain appui sur **Scanner**. Le grand bandeau mobile « Code lu » est supprimé ; le résultat reste accessible par son onglet et son indicateur. Le retour visuel reste bref et statique lorsque les animations sont réduites.
 
@@ -42,9 +44,17 @@ La page hébergée nécessite une connexion Internet pour être chargée ; son a
 
 Le fichier doit être téléchargé et ouvert dans le navigateur. Un aperçu de fichier dans GitHub, une messagerie ou une autre application peut empêcher l’accès à la caméra.
 
-La distribution `ScanCam-1.4.1-PROD.zip` contient la version prête à utiliser, sous forme de fichier HTML à ouvrir dans le navigateur. Le pack `ScanCam-1.4.1-DEV.zip` contient les sources et les fichiers nécessaires à la reconstruction. Après une compilation depuis les sources, le résultat se trouve dans `dist/ScanCam.html`. Les fichiers générés sont distribués dans les Releases et ne sont pas suivis dans Git.
+La distribution `ScanCam-1.5.0-PROD.zip` contient la version prête à utiliser, sous forme de fichier HTML à ouvrir dans le navigateur. Le pack `ScanCam-1.5.0-DEV.zip` contient les sources, y compris celles de l’application Android, et les fichiers nécessaires à la reconstruction. Après une compilation depuis les sources, le résultat se trouve dans `dist/ScanCam.html`. Les fichiers générés sont distribués dans les Releases et ne sont pas suivis dans Git.
 
 Trois images de démonstration entièrement fictives sont fournies dans `examples/` : un Data Matrix avec une paire d’identifiants fictifs, un QR contenant du texte et `data-matrix-pale.png`, un petit Data Matrix peu contrasté sur fond texturé.
+
+### Application Android
+
+1. Sur le téléphone, télécharger l’APK dans les [Releases du projet](https://github.com/M4D135/ScanCam/releases) : `ScanCam-x.y.z.apk` pour la version de production, ou `ScanCam-x.y.z-test.apk` dans la préversion **android-preview** pour l’application **ScanCam test**, installable à côté.
+2. Autoriser l’installation lorsque Android le demande, puis ouvrir **ScanCam**.
+3. Appuyer sur **Caméra** et accepter l’accès à la caméra. En mode **Manuel**, viser puis appuyer sur **Scanner** ou sur un **bouton Volume**.
+
+Android 8.0 ou supérieur et une version à jour d’Android System WebView sont nécessaires. L’application conserve son historique par défaut et ne demande que la caméra : pas d’accès Internet. Installation, signature, fonctionnement et limites : [`docs/ANDROID.md`](docs/ANDROID.md).
 
 ## Navigation sur PC et mobile
 
@@ -102,6 +112,8 @@ Dans Scanner, **Annuler** remplace le bouton caméra pendant son ouverture ; **A
 ### Déclencher avec un bouton ou une touche
 
 Dans **Réglages → Déclenchement**, choisir **Bouton à l’écran uniquement**, **Barre d’espace**, **Entrée** ou **Touche associée**. **Associer un bouton** attend une touche réellement reçue du clavier ou d’une télécommande ; **Tester le bouton** vérifie sa réception sans enregistrer de scan. Ces raccourcis fonctionnent dans Scanner, caméra active, en mode manuel, en dehors des champs de saisie et des autres commandes. Les combinaisons Ctrl/Alt/Commande/Maj, les touches de navigation réservées et les répétitions d’un appui maintenu ne déclenchent pas de lectures supplémentaires.
+
+**Dans l’application Android**, le choix **Boutons de volume** est proposé et sélectionné au premier lancement : Volume + et Volume − déclenchent **Scanner** lorsque la caméra est active en mode manuel, et règlent le son le reste du temps. La touche Caméra de certains téléphones peut être associée avec **Associer un bouton**.
 
 **Les boutons Volume du téléphone ne sont pas garantis dans une page HTML.** Le [code Chromium Android consulté](https://chromium.googlesource.com/chromium/src/+/27c7fe6e7a57093e09bcdb675cc6cfedac716110/content/public/android/java/src/org/chromium/content/browser/ContentUiEventHandler.java) écarte Volume et Camera avant leur transmission au contenu web. Apple propose la capture par boutons physiques avec son [API native `AVCaptureEventInteraction`](https://developer.apple.com/documentation/avkit/avcaptureeventinteraction), qui n’est pas une API JavaScript du lecteur. La [norme des touches clavier](https://www.w3.org/TR/uievents-key/) ne garantit pas leur disponibilité sur chaque appareil. ScanCam associe seulement les événements qu’il reçoit ; aucune simulation de volume ou interception du système n’est utilisée. Une télécommande envoyant Espace ou Entrée peut servir de déclencheur si le navigateur la reconnaît : effectuer le test d’association sur le téléphone concerné.
 
@@ -225,6 +237,8 @@ Le fichier téléchargé ne démarre aucun serveur et n’ouvre aucun port local
 | Copie refusée | Utiliser la copie manuelle proposée et **Ctrl+C**, puis **Ctrl+V** dans le logiciel de destination. |
 | Historique non conservé | Vérifier l’option **Conserver l’historique**. Si le stockage du navigateur n’est pas disponible, exporter le CSV avant de fermer la fenêtre. |
 | Moteur indisponible ou aperçu intégré | Ouvrir le lien hébergé directement dans le navigateur ou le fichier HTML complet téléchargé, puis recharger. |
+| Android : les boutons Volume règlent le son | Ils ne déclenchent la lecture que dans **Scanner**, caméra active, en mode **Manuel**, avec **Boutons de volume** ou un bouton associé dans **Réglages → Déclenchement**. |
+| Android : « application non installée » lors d’une mise à jour | L’APK est signé avec une autre clé (version de test contre production). Installer la même variante, ou exporter l’historique en CSV avant de désinstaller. |
 | Le site de test privé demande une connexion | Utiliser le compte ChatGPT associé au projet, ou ouvrir le site principal [scan.estrasse.fr](https://scan.estrasse.fr). Le fichier HTML téléchargé fonctionne sans compte. |
 
 **Qualification :** les vérifications réalisées et leurs limites sont décrites dans [`docs/VALIDATION.md`](docs/VALIDATION.md). Une interface adaptée au mobile ne remplace pas un essai de la caméra et du son sur l’appareil cible.
@@ -250,6 +264,8 @@ Les archives et leurs sommes SHA-256 se trouvent dans `artifacts/`.
 
 Le build produit `dist/ScanCam.html` et incorpore le moteur ainsi que les notices de licence. Modifier les fichiers de `src/`, puis reconstruire ; le fichier généré n’est pas la source à éditer.
 
+L’APK Android embarque ce même fichier. GitHub Actions le compile à chaque push (`.github/workflows/android.yml`) ; une compilation locale demande le SDK Android : `cd android && ./gradlew assembleDebug` après `npm run build`. Détails et signature : [`docs/ANDROID.md`](docs/ANDROID.md).
+
 Pour reproduire les scénarios caméra dans un navigateur après le build :
 
 ```sh
@@ -271,7 +287,10 @@ Ouvrir ensuite **`dist/camera-check.html` dans l’aperçu local** du projet. Ce
 | `src/camera.js` | Capacités caméra, application et vérification des réglages. |
 | `src/sound.js` | Volume et génération du bip de confirmation. |
 | `src/core.js` | Extraction de champs nommés, validation des liens et export CSV. |
+| `src/platform.js` | Pont vers l’application Android (boutons, partage, copie, vibration, images partagées) ; absent du comportement web. |
+| `android/` | Application Android : coque Kotlin et WebView qui embarque `dist/ScanCam.html`. Voir [`docs/ANDROID.md`](docs/ANDROID.md). |
 | `scripts/build.mjs` | Construction du fichier HTML autonome. |
+| `.github/workflows/android.yml` | Compilation, tests et signature des APK, publication dans les Releases. |
 | `tests/` | Tests du moteur et des traitements des données. |
 | `tests/browser-camera-harness.mjs` | Générateur d’une page de contrôle avec caméra et lampe simulées pour les essais dans le navigateur. |
 
