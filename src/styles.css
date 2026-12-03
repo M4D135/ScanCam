@@ -1067,6 +1067,7 @@ dialog.sheet[open] { animation: sheet-in .24s var(--ease); }
 .picker-option-count { flex: 0 0 auto; color: var(--subtle); font-size: .72rem; font-variant-numeric: tabular-nums; }
 .picker-rename { width: 3.2rem; height: auto; background: var(--input); border-color: var(--border-soft); border-radius: .85rem; }
 .picker-rename svg { width: 1.15rem; height: 1.15rem; }
+.picker-rename[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); }
 .picker-new { display: flex; gap: .5rem; }
 .picker-new input { flex: 1 1 auto; }
 .picker-new .button { flex: 0 0 auto; }

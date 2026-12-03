@@ -138,6 +138,7 @@ const ICONS = {
   trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   rename: '<path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
   list: '<path d="M3 6.5 4.5 8 7 5.5M3 12.5 4.5 14 7 11.5M3 18.5 4.5 20 7 17.5M11 7h10M11 13h10M11 19h10"/>',
 };
 
@@ -1891,15 +1892,21 @@ function dialogPopState() {
 
 function openListPicker(mode = 'activate') {
   const transfer = mode === 'transfer';
-  state.picker = { mode, fromId: viewedList().id };
+  state.picker = { mode, fromId: viewedList().id, renameId: null };
   const count = state.selectedHistory.size;
   ui.listPickerTitle.textContent = transfer ? `${plural(count, 'code')} vers une liste` : 'Liste active';
   ui.listPickerHint.textContent = transfer ? 'Choisis la liste qui recevra les codes sélectionnés.' : 'Les prochaines lectures iront dans la liste choisie.';
   ui.listPickerCopyRow.hidden = !transfer;
   ui.listPickerCopy.checked = false;
   ui.listPickerManage.hidden = transfer;
-  ui.listPickerName.value = '';
-  ui.listPickerName.placeholder = `Nouvelle liste (${nextListName(state.store)})`;
+  renderPickerOptions();
+  updatePickerForm();
+  const current = ui.listPickerOptions.querySelector('[aria-current="true"]');
+  openDialog(ui.listPicker, { focus: current || ui.listPickerOptions.querySelector('button') || ui.listPickerName });
+}
+
+function renderPickerOptions() {
+  const transfer = state.picker.mode === 'transfer';
   const fragment = document.createDocumentFragment();
   for (const list of state.store.lists) {
     if (transfer && list.id === state.picker.fromId) continue;
@@ -1920,14 +1927,35 @@ function openListPicker(mode = 'activate') {
       rename.title = 'Renommer';
       rename.setAttribute('aria-label', `Renommer « ${list.name} »`);
       rename.append(icon('rename'));
-      rename.addEventListener('click', () => openNameDialog('rename', list.id));
+      rename.dataset.renameList = list.id;
+      rename.setAttribute('aria-pressed', 'false');
+      rename.addEventListener('click', () => renameFromPicker(state.picker.renameId === list.id ? null : list.id));
       row.append(rename);
     }
     fragment.append(row);
   }
   ui.listPickerOptions.replaceChildren(fragment);
-  const current = ui.listPickerOptions.querySelector('[aria-current="true"]');
-  openDialog(ui.listPicker, { focus: current || ui.listPickerOptions.querySelector('button') || ui.listPickerName });
+}
+
+/** One field for both: the name of a new list, or of the list whose pencil is on. */
+function updatePickerForm() {
+  const list = state.picker.renameId ? findList(state.store, state.picker.renameId) : null;
+  ui.listPickerName.value = list ? list.name : '';
+  ui.listPickerName.placeholder = list ? list.name : `Nouvelle liste (${nextListName(state.store)})`;
+  ui.listPickerForm.querySelector('label').textContent = list ? `Nouveau nom de « ${list.name} »` : 'Nom de la nouvelle liste';
+  $('listPickerCreate').replaceChildren(icon(list ? 'check' : 'plus'), element('span', '', list ? 'Renommer' : 'Créer'));
+  for (const button of ui.listPickerOptions.querySelectorAll('[data-rename-list]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.renameList === list?.id));
+  }
+}
+
+/** The pencil: rename this list in the field; a second tap goes back to « Créer ». */
+function renameFromPicker(id) {
+  state.picker.renameId = id;
+  updatePickerForm();
+  if (!id) return;
+  ui.listPickerName.focus({ preventScroll: true });
+  ui.listPickerName.select();
 }
 
 function pickList(id) {
@@ -1952,10 +1980,24 @@ function pickList(id) {
   if (id !== state.store.activeId) activateList(id);
 }
 
-/** Create from the picker: the new list receives the reads, or the selected codes. */
-function createFromPicker(event) {
+/** Rename the list whose pencil is on, or create: the new list receives the reads, or the selected codes. */
+function submitPicker(event) {
   event.preventDefault();
   const picker = state.picker;
+  if (picker?.renameId) {
+    const id = picker.renameId;
+    state.store = renameList(state.store, id, ui.listPickerName.value);
+    picker.renameId = null;
+    persist();
+    renderActiveList();
+    renderScanResult();
+    refreshVisibleLists();
+    // The sheet stays open on the renamed list; the keyboard goes away.
+    renderPickerOptions();
+    updatePickerForm();
+    ui.listPickerOptions.querySelector(`[data-rename-list="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+    return;
+  }
   const created = createList(state.store, ui.listPickerName.value, new Date().toISOString(), { activate: picker?.mode !== 'transfer' });
   if (!created.list) { message(`Nombre maximal de listes atteint (${LIMITS.lists}).`, 'warning'); return; }
   state.store = created.store;
@@ -2245,7 +2287,7 @@ function bindEvents() {
     if (event.target.closest?.('[data-close-dialog]')) closeDialog();
   });
   window.addEventListener('popstate', dialogPopState);
-  ui.listPickerForm.addEventListener('submit', createFromPicker);
+  ui.listPickerForm.addEventListener('submit', submitPicker);
   ui.listPickerManage.addEventListener('click', () => closeDialog(() => workspace.navigate('lists')));
   ui.nameForm.addEventListener('submit', submitName);
   ui.confirmAccept.addEventListener('click', () => {
