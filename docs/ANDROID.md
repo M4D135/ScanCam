@@ -97,7 +97,7 @@ gh secret set SCANCAM_KEYSTORE_PASSWORD --repo M4D135/ScanCam
 
 À la première compilation qui dispose de ce secret, quelle que soit la branche, le workflow génère `release.p12`, l’enregistre dans cette branche (le fichier est inutilisable sans le mot de passe), puis signe ScanCam. Une autre branche ne peut pas créer une seconde clé : sa compilation échoue et demande de fusionner d’abord la branche qui porte la clé. Les compilations suivantes réutilisent la même clé : c’est elle qui permet d’installer les mises à jour **sans désinstaller** l’application ni perdre son historique.
 
-Avant publication, la CI vérifie l’APK final (paquet `fr.estrasse.scancam`, non débogable, signataire différent de la clé du dépôt), puis l’installe et le lance dans un **émulateur Android 14** : aucun plantage, page chargée et pont actif (message `Page prête` du journal). La capture de l’écran est jointe à la préversion.
+Avant publication, la CI vérifie l’APK final (paquet `fr.estrasse.scancam`, non débogable, signataire différent de la clé du dépôt), puis l’installe et le lance deux fois dans un **émulateur Android 14**, à froid puis après arrêt forcé : ni plantage ni « ne répond pas », page chargée et pont actif (message `Page prête` du journal). La capture de l’écran est jointe à la préversion.
 
 - Ne jamais supprimer `release.p12` ni changer le secret : un APK signé par une autre clé ne peut pas remplacer l’application installée.
 - Pour une compilation locale signée : `SCANCAM_KEYSTORE_PASSWORD=… ./gradlew assembleRelease`.

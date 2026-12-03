@@ -12,6 +12,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
@@ -125,26 +126,29 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
         // Android may close the app while « Enregistrer sous » is open: the CSV waits in the cache.
         pendingExport = savedInstanceState?.getString(STATE_PENDING_EXPORT)?.let(::File)
             ?.takeIf { it.parentFile == exportDirectory() && it.isFile }
-        holdFirstFrame()
+        // Android 12+ shows a launch screen until the first frame; older versions only a dark window.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) holdFirstFrame() else pageVisible = true
         // A restored activity must not import the images of its original share again.
         if (createWebView() && savedInstanceState == null) receiveShare(intent)
     }
 
     /**
-     * Keeps the launch screen (Android 12+) or the dark window until the page
-     * has started, instead of showing an empty WebView first. Never longer than
-     * FIRST_FRAME_TIMEOUT_MS, whatever happens to the page.
+     * Keeps the launch screen until the page has started, instead of showing an
+     * empty WebView first; never longer than FIRST_FRAME_TIMEOUT_MS after onCreate.
+     * The limit is checked here, at each frame: while drawing is held, Android
+     * keeps a sync barrier on the main thread, so a posted timeout would not run.
      */
     private fun holdFirstFrame() {
         val content = findViewById<View>(android.R.id.content)
+        val started = SystemClock.uptimeMillis()
         content.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
-                if (!pageVisible) return false
+                if (!pageVisible && SystemClock.uptimeMillis() - started < FIRST_FRAME_TIMEOUT_MS) return false
+                pageVisible = true
                 content.viewTreeObserver.removeOnPreDrawListener(this)
                 return true
             }
         })
-        content.postDelayed({ revealPage() }, FIRST_FRAME_TIMEOUT_MS)
     }
 
     private fun revealPage() {

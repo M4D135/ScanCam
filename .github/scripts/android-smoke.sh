@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Lance l'APK dans l'émulateur de la CI : installation, démarrage, page prête
-# (le pont page ⇄ application répond), aucun plantage. Laisse une capture.
+# (le pont page ⇄ application répond), ni plantage ni « ne répond pas ».
+# Deux lancements : à froid, puis après arrêt forcé. Laisse une capture.
 # Usage : android-smoke.sh <apk> <capture.png>
 set -euo pipefail
 apk=$1
@@ -9,38 +10,63 @@ package=fr.estrasse.scancam
 
 adb install -r "$apk" > /dev/null
 adb logcat -c
-adb shell am start -W -n "$package/.MainActivity" | grep -E "^(Status|TotalTime|WaitTime)" || true
 
-ready=
-for _ in $(seq 1 90); do
-  if adb logcat -d -s ScanCam:I | grep -q "Page prête"; then ready=1; break; fi
-  sleep 1
-done
-# Le temps que la page se dessine après son premier message.
-sleep 4
+launch() {
+  echo "== Lancement ($1)"
+  adb shell am start -W -n "$package/.MainActivity" | grep -E "^(Status|LaunchState|TotalTime|WaitTime)" || true
+  local ready=
+  for _ in $(seq 1 90); do
+    if [ "$(adb logcat -d -s ScanCam:I | grep -c "Page prête")" -ge "$2" ]; then ready=1; break; fi
+    sleep 1
+  done
+  [ -n "$ready" ] || { echo "::error::La page n'a pas répondu ($1) : page non chargée ou pont absent."; return 1; }
+  # Le moteur de lecture démarre après le premier message de la page.
+  sleep 10
+}
+
+problem=
+launch "à froid" 1 || problem=1
+if [ -z "$problem" ]; then
+  adb shell am force-stop "$package"
+  sleep 2
+  launch "après arrêt forcé" 2 || problem=1
+fi
+
 mkdir -p "$(dirname "$shot")"
 adb exec-out screencap -p > "$shot"
-
+echo "== Affichage"
+adb logcat -d | grep -E "Displayed $package" || true
 echo "== Textes à l'écran"
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
-adb shell cat /sdcard/ui.xml 2>/dev/null | grep -oE '(text|content-desc)="[^"]{1,60}"' | sort -u | head -50 || true
+adb shell cat /sdcard/ui.xml 2>/dev/null | grep -oE '(text|content-desc)="[^"]{1,60}"' | sort -u | head -n 60 || true
 echo "== Journal de ScanCam"
 adb logcat -d -s ScanCam:I | tail -n 5
+echo "== Console de la page"
+adb logcat -d -s chromium:I | tail -n 20 || true
 
-crash=$(adb logcat -d | grep -E "FATAL EXCEPTION|Process: $package" || true)
-pid=$(adb shell pidof "$package" || true)
-if [ -n "$crash" ]; then
-  adb logcat -d -s AndroidRuntime:E | tail -n 80
-  echo "::error::ScanCam a planté au lancement."
-  exit 1
+if adb logcat -d | grep -qE "ANR in $package"; then
+  echo "== Ne répond pas"
+  adb logcat -d | grep -A 15 -E "ANR in $package" | head -n 40 || true
+  adb root > /dev/null 2>&1 || true
+  sleep 2
+  adb wait-for-device
+  trace=$(adb shell 'ls -t /data/anr/ 2>/dev/null | head -n 1' | tr -d '\r' || true)
+  if [ -n "$trace" ]; then
+    echo "== Fil principal ($trace)"
+    adb shell "cat /data/anr/$trace" 2>/dev/null | awk '/^"main"/{f=1} f{print; n++} n>=50{exit}' || true
+  fi
+  echo "::error::ScanCam ne répond pas (ANR)."
+  problem=1
 fi
+if adb logcat -d | grep -qE "FATAL EXCEPTION|Process: $package"; then
+  adb logcat -d -s AndroidRuntime:E | tail -n 80
+  echo "::error::ScanCam a planté."
+  problem=1
+fi
+pid=$(adb shell pidof "$package" || true)
 if [ -z "$pid" ]; then
   echo "::error::ScanCam ne tourne plus après le lancement."
-  exit 1
+  problem=1
 fi
-if [ -z "$ready" ]; then
-  adb logcat -d | grep -iE "chromium|webview|scancam" | tail -n 80 || true
-  echo "::error::La page n'a pas répondu : page non chargée ou pont absent."
-  exit 1
-fi
-echo "ScanCam lancé : page prête, processus $pid, aucun plantage."
+[ -z "$problem" ] || exit 1
+echo "ScanCam lancé deux fois : page prête, processus $pid, ni plantage ni « ne répond pas »."

@@ -161,7 +161,7 @@ jobs:
           for file in $(printf '%s\n' $final $apk | sort -u); do
             echo "== $file ($(stat -c %s "$file") octets)"
             "$tools/apksigner" verify --print-certs "$file" | grep -E "Signer #1 certificate (DN|SHA-256)"
-            "$tools/aapt2" dump badging "$file" | grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission|application-label|application-debuggable|launchable-activity):?" || true
+            "$tools/aapt2" dump badging "$file" | grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission|application-label|launchable-activity):|^application-debuggable$" || true
           done
           (cd out && sha256sum *.apk | tee SHA256SUMS.txt)
           echo "version=$version" >> "$GITHUB_OUTPUT"
