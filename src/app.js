@@ -38,7 +38,7 @@ const ui = Object.fromEntries([
   'resetCameraSettings', 'cameraResolution', 'cameraFrameRate', 'cameraDetails',
   'detectionProfile', 'scanRegion', 'scanGuide', 'scanMetrics',
   'beepVolume', 'beepVolumeValue', 'testSound', 'uiScale',
-  'motionPreference', 'densityPreference', 'resultPosition', 'resultContent',
+  'motionPreference', 'densityPreference', 'resultContent',
   'recentReads', 'emptyRecent',
   'closeHelp', 'stopCameraLabel',
   'historySelection', 'selectAllHistory', 'selectAllHistoryLabel', 'selectionSummary',
@@ -51,7 +51,7 @@ const ui = Object.fromEntries([
   'cameraControlPrev', 'cameraControlNext', 'cameraControlPage',
   // Result card, active list, lists, journal and dialogs (1.6).
   'scanResult', 'scanResultOpen', 'scanResultFormat', 'scanResultCount', 'scanResultTime', 'scanResultList',
-  'scanResultText', 'scanResultUndo', 'autoPause', 'autoPauseLabel',
+  'scanResultText', 'scanResultUndo', 'scanResultEmpty', 'autoPause', 'autoPauseLabel',
   'activeListPill', 'activeListName', 'activeListCount', 'activeListTitle', 'switchList', 'openActiveList', 'newListAside',
   'listsTitle', 'listsCount', 'listsGrid', 'newList', 'importCsv', 'exportAll', 'csvInput',
   'listsMemoryNotice', 'enableMemory', 'openJournal', 'journalCount',
@@ -362,7 +362,6 @@ function savePreferences() {
     uiScale: ui.uiScale.value,
     motion: ui.motionPreference.value,
     density: ui.densityPreference.value,
-    resultPosition: ui.resultPosition.value,
     scanMode: ui.scanMode.value,
     manualTimeout: Number(ui.manualTimeout.value),
     scanShortcut: ui.scanShortcut.value,
@@ -441,7 +440,6 @@ function loadPreferences() {
     if (['100', '125', '150', '200'].includes(String(prefs.uiScale))) ui.uiScale.value = String(prefs.uiScale);
     if (['auto', 'full', 'reduced'].includes(prefs.motion)) ui.motionPreference.value = prefs.motion;
     if (['comfortable', 'compact'].includes(prefs.density)) ui.densityPreference.value = prefs.density;
-    ui.resultPosition.value = prefs.resultPosition === 'top' ? 'top' : 'bottom';
     ui.scanMode.value = prefs.scanMode === 'auto' ? 'auto' : 'manual';
     if ([1500, 3000, 5000].includes(Number(prefs.manualTimeout))) ui.manualTimeout.value = String(prefs.manualTimeout);
     state.customShortcut = normalizeScanShortcut(prefs.customShortcut);
@@ -456,7 +454,6 @@ function loadPreferences() {
   updateThemeLabel();
   updateVolumeLabel();
   updateUiScale();
-  updateResultPosition();
 }
 
 function updateThemeLabel() {
@@ -592,11 +589,6 @@ function updateUiScale() {
   requestAnimationFrame(updateScanGuide);
 }
 
-/** Last-read card on the camera picture: at its bottom edge unless chosen at the top. */
-function updateResultPosition() {
-  document.documentElement.dataset.resultPosition = ui.resultPosition.value === 'top' ? 'top' : 'bottom';
-}
-
 /** Fill the details dialog with one code of a list (or a code read but not kept). */
 function showResult(record, listId = null) {
   state.current = record;
@@ -649,10 +641,11 @@ function animate(target, keyframes, duration) {
   target.animate(keyframes, { duration, easing: 'cubic-bezier(.2, .75, .25, 1)' });
 }
 
-/** The card under the viewfinder: the last code read, without leaving the scanner. */
+/** The last code read, next to the active list, without leaving the scanner. */
 function renderScanResult({ fresh = false, bumped = false } = {}) {
   const found = lastReadItem();
   ui.scanResult.hidden = !found;
+  ui.scanResultEmpty.hidden = Boolean(found);
   if (!found) return;
   const { list, item } = found;
   ui.scanResultFormat.textContent = formatLabel(item.format);
@@ -662,6 +655,8 @@ function renderScanResult({ fresh = false, bumped = false } = {}) {
   ui.scanResultTime.dateTime = item.timestamp;
   ui.scanResultTime.textContent = clockFormat.format(new Date(item.timestamp));
   ui.scanResultList.textContent = list.name;
+  // The pill beside it already names the active list.
+  ui.scanResultList.hidden = list.id === state.store.activeId;
   ui.scanResultText.textContent = item.text;
   ui.scanResultOpen.setAttribute('aria-label', `Détails : ${formatLabel(item.format)}, ${item.text.slice(0, 80)}, liste ${list.name}`);
   ui.scanResultUndo.hidden = !state.lastRead.undo;
@@ -674,6 +669,7 @@ function renderActiveList() {
   const list = activeList(state.store);
   const stats = listStats(list);
   ui.activeListName.textContent = list.name;
+  if (state.lastRead) ui.scanResultList.hidden = state.lastRead.listId === list.id;
   ui.activeListCount.textContent = stats.unique.toLocaleString('fr-FR');
   ui.activeListPill.setAttribute('aria-label', `Liste active : ${list.name}, ${plural(stats.unique, 'code')}. Changer de liste`);
   ui.activeListTitle.textContent = list.name;
@@ -1133,6 +1129,34 @@ function updateScanGuide() {
   };
   // Called after every analysis: rewriting an unchanged guide would repaint it.
   for (const [key, value] of Object.entries(box)) if (ui.scanGuide.style[key] !== value) ui.scanGuide.style[key] = value;
+}
+
+/**
+ * iPhone (and Chrome on Android) draw the keyboard over the page instead of
+ * shrinking it: lift the bottom sheets by the hidden height while a field
+ * has the focus, so the field being typed in stays visible.
+ */
+function followKeyboard() {
+  const view = window.visualViewport;
+  if (!view) return;
+  const root = document.documentElement.style;
+  let frame = 0;
+  const update = () => {
+    frame = 0;
+    const typing = document.activeElement?.matches?.('input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, [contenteditable="true"]');
+    const hidden = Math.round(window.innerHeight - view.height - view.offsetTop);
+    // A pinch-zoomed page also shrinks the visual viewport: only a keyboard-sized gap counts.
+    const keyboard = typing && Math.abs(view.scale - 1) < 0.01 && hidden > 80 ? hidden : 0;
+    root.setProperty('--keyboard-inset', `${keyboard}px`);
+    if (keyboard) root.setProperty('--visible-height', `${Math.round(view.height)}px`);
+    else root.removeProperty('--visible-height');
+  };
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+  view.addEventListener('resize', schedule);
+  view.addEventListener('scroll', schedule);
+  document.addEventListener('focusin', schedule);
+  document.addEventListener('focusout', () => setTimeout(schedule, 50));
+  update();
 }
 
 function freshZoom() {
@@ -2352,9 +2376,9 @@ function bindEvents() {
   ui.uiScale.addEventListener('change', () => { updateUiScale(); savePreferences(); });
   ui.motionPreference.addEventListener('change', () => { workspace.applyMotion(ui.motionPreference.value); savePreferences(); });
   ui.densityPreference.addEventListener('change', () => { workspace.applyDensity(ui.densityPreference.value); savePreferences(); });
-  ui.resultPosition.addEventListener('change', () => { updateResultPosition(); savePreferences(); });
   ui.video.addEventListener('resize', updateScanGuide);
   watchPinch(ui.viewport, { start: beginZoom, change: changeZoom, end: endZoom });
+  followKeyboard();
   ui.zoomReset.addEventListener('click', resetZoom);
   if (typeof ResizeObserver === 'function') new ResizeObserver(updateScanGuide).observe(ui.viewport);
   else window.addEventListener('resize', updateScanGuide);
