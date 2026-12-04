@@ -2,8 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Seule permission : la caméra. Pas d'accès Internet : le lecteur est embarqué
-         et le contenu de la page ne peut rien envoyer hors de l'appareil. -->
+    <!-- Images, codes and lists stay local. The Store and ML Kit SDK can use
+         network services (including SDK metrics); WebView requests stay local. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Distinct vibrations for a new code, a repeat and a miss; granted at install, no prompt. -->
     <uses-permission android:name="android.permission.VIBRATE" />

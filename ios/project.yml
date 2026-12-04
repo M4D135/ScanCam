@@ -9,10 +9,12 @@ options:
     iOS: "15.0"
 settings:
   base:
-    MARKETING_VERSION: "1.7.2"
-    CURRENT_PROJECT_VERSION: "10701"
+    MARKETING_VERSION: "1.8.0"
+    CURRENT_PROJECT_VERSION: "10800"
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1,2"
+    SCANCAM_STORE_EDITION: "NO"
+    SCANCAM_UNLOCK_PRODUCT_ID: "fr.estrasse.scancam.unlock"
 targets:
   ScanCam:
     type: application

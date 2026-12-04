@@ -52,6 +52,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewAssetLoader
 import java.io.File
 import java.io.IOException
+import java.io.ByteArrayInputStream
+import org.json.JSONObject
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -67,6 +69,8 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
     private lateinit var frame: InsetFrame
     private var webView: WebView? = null
     private var bridge: HostBridge? = null
+    private lateinit var services: NativeServices
+    private var foreground = false
     private val io: ExecutorService = Executors.newSingleThreadExecutor()
     private var pendingPermission: PermissionRequest? = null
     private var pendingFiles: ValueCallback<Array<Uri>>? = null
@@ -136,6 +140,7 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
             WindowInsetsCompat.CONSUMED
         }
         onBackPressedDispatcher.addCallback(this, back)
+        services = NativeServices(this, savedInstanceState) { bridge?.sendV2(it) }
         // Android may close the app while « Enregistrer sous » is open: the CSV waits in the cache.
         pendingExport = savedInstanceState?.getString(STATE_PENDING_EXPORT)?.let(::File)
             ?.takeIf { it.parentFile == exportDirectory() && it.isFile }
@@ -188,6 +193,7 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
             displayZoomControls = false
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
+            mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         }
         view.setBackgroundColor(HostProtocol.DEFAULT_BACKGROUND)
         view.overScrollMode = View.OVER_SCROLL_NEVER
@@ -197,7 +203,14 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
         webView = view
         val channel = HostBridge(view, this)
         bridge = channel
-        if (!channel.install()) Toast.makeText(this, R.string.webview_outdated, Toast.LENGTH_LONG).show()
+        if (!channel.install()) {
+            frame.removeView(view)
+            view.destroy()
+            webView = null
+            bridge = null
+            showFatal(R.string.webview_outdated)
+            return false
+        }
         view.loadUrl(HostProtocol.START_URL)
         return true
     }
@@ -216,12 +229,14 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
     }
 
     private inner class PageClient : WebViewClient() {
-        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse =
             assetLoader.shouldInterceptRequest(request.url)
+                ?: WebResourceResponse("text/plain", "UTF-8", 403, "Local content only", emptyMap(), ByteArrayInputStream(ByteArray(0)))
 
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url
-            if (url.scheme == "https" && url.host == HostProtocol.ASSET_HOST) return false
+            if (url.scheme == "https" && url.host == HostProtocol.ASSET_HOST && (url.port == -1 || url.port == 443) &&
+                url.userInfo == null && url.path == "/assets/index.html") return false
             // Nothing else loads inside the app; a followed link opens in the browser.
             if (request.isForMainFrame && request.hasGesture()) {
                 HostProtocol.safeExternalUrl(url.toString())?.let { openExternal(it) }
@@ -233,6 +248,7 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
             if (view !== webView) return true
             // The page process crashed or was reclaimed: start again with a clean WebView.
             bridge?.reset()
+            services.background()
             bridge = null
             webView = null
             frame.removeView(view)
@@ -315,7 +331,7 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val channel = bridge
         val key = HostProtocol.webKeyFor(event.keyCode)
-        if (key == null || channel == null || key !in channel.state.keys) return super.dispatchKeyEvent(event)
+        if (!foreground || key == null || channel == null || !channel.state.camera || key !in channel.state.keys) return super.dispatchKeyEvent(event)
         when (event.action) {
             KeyEvent.ACTION_DOWN -> channel.sendKey("keydown", key, event.repeatCount > 0)
             KeyEvent.ACTION_UP -> channel.sendKey("keyup", key, repeat = false)
@@ -325,13 +341,17 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
 
     override fun onStart() {
         super.onStart()
+        foreground = true
         webView?.onResume()
         bridge?.sendLifecycle(visible = true)
+        services.foreground()
     }
 
     override fun onStop() {
         // The page releases the camera before Android pauses the WebView.
         bridge?.sendLifecycle(visible = false)
+        foreground = false
+        services.background()
         webView?.onPause()
         super.onStop()
     }
@@ -339,6 +359,7 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         pendingExport?.let { outState.putString(STATE_PENDING_EXPORT, it.path) }
+        services.saveState(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -351,6 +372,7 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
         pendingPermission = null
         finishFileChooser(null)
         io.shutdownNow()
+        services.close()
         webView?.let {
             frame.removeView(it)
             it.destroy()
@@ -401,6 +423,9 @@ class MainActivity : ComponentActivity(), HostBridge.Actions {
         revealPage()
         deliverShared()
     }
+
+    override fun onNativeRequest(message: JSONObject) { services.request(message) }
+    override fun onNativeCancel(id: String) { services.cancel(id) }
 
     override fun onStateChanged(state: HostBridge.State) {
         if (state.camera) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

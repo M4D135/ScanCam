@@ -13,6 +13,7 @@ final class ScannerViewController: UIViewController, WKNavigationDelegate, WKUID
     private var lightPage = false
     private var cameraOn = false
     private var pendingSave: String?
+    private var services: NativeServices?
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
         lightPage ? .darkContent : .lightContent
@@ -41,7 +42,7 @@ final class ScannerViewController: UIViewController, WKNavigationDelegate, WKUID
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.bounces = false
         webView.allowsBackForwardNavigationGestures = false
-        #if compiler(>=5.8)
+        #if DEBUG && compiler(>=5.8)
         // Safari's Web Inspector on a Mac can open the page (Xcode 14.3 or later).
         if #available(iOS 16.4, *) { webView.isInspectable = true }
         #endif
@@ -51,10 +52,43 @@ final class ScannerViewController: UIViewController, WKNavigationDelegate, WKUID
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        loadReader()
+        // Establish native migration evidence before the new page creates any storage.
+        NativeServices.prepareLegacy { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard case .success(let legacy) = result else {
+                    self.showStartupFailure(); return
+                }
+                self.services = NativeServices(owner: self, legacy: legacy) { [weak self] message in self?.sendNative(message) }
+                self.installLocalContentPolicy()
+            }
+        }
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(wentToBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         center.addObserver(self, selector: #selector(cameToForeground), name: UIApplication.willEnterForegroundNotification, object: nil)
+    }
+
+    private func showStartupFailure() {
+        let label = UILabel()
+        label.text = "ScanCam : stockage local indisponible. Vos données existantes sont conservées. / Local storage unavailable. Existing data is preserved."
+        label.numberOfLines = 0
+        label.textAlignment = .center
+        label.textColor = .label
+        label.backgroundColor = .systemBackground
+        view = label
+    }
+
+    private func installLocalContentPolicy() {
+        // The HTML includes all required resources. No business content can be sent by the WebView.
+        let rules = #"[{"trigger":{"url-filter":"^https?://"},"action":{"type":"block"}}]"#
+        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "scancam-local-only-v2", encodedContentRuleList: rules) { [weak self] rules, _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard let rules else { self.showStartupFailure(); return }
+                self.webView.configuration.userContentController.add(rules)
+                self.loadReader()
+            }
+        }
     }
 
     private func loadReader() {
@@ -69,10 +103,19 @@ final class ScannerViewController: UIViewController, WKNavigationDelegate, WKUID
     @objc private func wentToBackground() {
         // The page releases the camera, as in the Android app.
         send("lifecycle", ["state": "hidden"])
+        services?.background()
     }
 
     @objc private func cameToForeground() {
         send("lifecycle", ["state": "visible"])
+        services?.foreground()
+    }
+
+    private func sendNative(_ message: [String: Any]) {
+        guard JSONSerialization.isValidJSONObject(message),
+              let data = try? JSONSerialization.data(withJSONObject: message),
+              let json = String(data: data, encoding: .utf8), let script = HostProtocol.deliveryScript(json) else { return }
+        webView.evaluateJavaScript(script, completionHandler: nil)
     }
 
     private func send(_ type: String, _ fields: [String: Any] = [:]) {
@@ -109,6 +152,10 @@ final class ScannerViewController: UIViewController, WKNavigationDelegate, WKUID
             Haptics.play(kind)
         case .openSettings:
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        case .native(let request):
+            services?.request(request)
+        case .cancel(let id):
+            services?.cancel(id)
         }
     }
 
@@ -188,7 +235,7 @@ final class ScannerViewController: UIViewController, WKNavigationDelegate, WKUID
             decisionHandler(.cancel)
             return
         }
-        if url.host == HostProtocol.appHost || url.absoluteString == "about:blank" {
+        if HostProtocol.isAppURL(url) || url.absoluteString == "about:blank" {
             decisionHandler(.allow)
             return
         }
@@ -208,7 +255,7 @@ final class ScannerViewController: UIViewController, WKNavigationDelegate, WKUID
 
     /// iOS asks once for the camera (NSCameraUsageDescription); the page is not asked again at every session.
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        decisionHandler(HostProtocol.isAppOrigin(origin) && type == .camera ? .grant : .deny)
+        decisionHandler(frame.isMainFrame && HostProtocol.isAppOrigin(origin) && type == .camera ? .grant : .deny)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -220,8 +267,13 @@ final class ScannerViewController: UIViewController, WKNavigationDelegate, WKUID
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         log.error("ScanCam : moteur web arrêté, rechargement")
+        services?.background()
+        cameraOn = false
+        UIApplication.shared.isIdleTimerDisabled = false
         loadReader()
     }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
 }
 
 /// The content controller keeps its handlers: this relay keeps the view controller weak.

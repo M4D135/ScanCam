@@ -32,6 +32,8 @@ enum HostRequest: Equatable {
     case open(URL)
     case haptic(HapticKind)
     case openSettings
+    case native(NativeRequest)
+    case cancel(String)
 }
 
 /// Message channel between the page (src/platform.js) and the app.
@@ -60,6 +62,7 @@ enum HostProtocol {
       const listeners = new Set();
       const host = {
         platform: 'ios',
+        protocolVersion: 2,
         postMessage(message) { window.webkit.messageHandlers.\(handlerName).postMessage(String(message)); },
         addEventListener(type, listener) { if (type === 'message' && typeof listener === 'function') listeners.add(listener); },
         removeEventListener(type, listener) { listeners.delete(listener); },
@@ -87,6 +90,14 @@ enum HostProtocol {
               let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)),
               let json = object as? [String: Any],
               let type = json["type"] as? String else { return nil }
+        if let version = json["v"] as? Int, version != 1 && version != 2 { return nil }
+        if type == "request" || type == "cancel" {
+            guard json["v"] as? Int == 2, let id = json["id"] as? String, NativeProtocol.validID(id) else { return nil }
+            if type == "cancel" { return .cancel(id) }
+            guard let action = json["action"] as? String else { return nil }
+            return .native(NativeRequest(id: id, action: action, name: json["name"] as? String,
+                mime: json["mime"] as? String, base64: json["base64"] as? String, text: json["text"] as? String))
+        }
         switch type {
         case "hello":
             return .hello
@@ -156,6 +167,11 @@ enum HostProtocol {
 
     static func isAppOrigin(_ origin: WKSecurityOrigin) -> Bool {
         origin.protocol == "https" && origin.host == appHost && (origin.port == 0 || origin.port == 443)
+    }
+
+    static func isAppURL(_ url: URL) -> Bool {
+        url.scheme == "https" && url.host == appHost && (url.port == nil || url.port == 443) &&
+            url.user == nil && url.password == nil && (url.path.isEmpty || url.path == "/")
     }
 
     /// A message for the page, as the JSON text it parses.

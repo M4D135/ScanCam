@@ -2,4 +2,5 @@
 <paths>
     <!-- CSV exports handed to the share sheet; only the latest one is kept. -->
     <cache-path name="exports" path="exports/" />
+    <cache-path name="exports-v2" path="exports-v2/" />
 </paths>

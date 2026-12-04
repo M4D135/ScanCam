@@ -28,6 +28,8 @@ class HostBridge(private val webView: WebView, private val actions: Actions) : W
         fun openExternal(url: String)
         fun haptic(kind: String)
         fun openAppSettings()
+        fun onNativeRequest(message: JSONObject)
+        fun onNativeCancel(id: String)
     }
 
     /** What the page reports: the hardware keys that currently trigger a scan, and its colours. */
@@ -50,8 +52,25 @@ class HostBridge(private val webView: WebView, private val actions: Actions) : W
 
     /** Must run before the page loads. Returns false on a WebView too old for the bridge. */
     fun install(): Boolean {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return false
-        WebViewCompat.addWebMessageListener(webView, HostProtocol.JS_OBJECT, setOf(HostProtocol.APP_ORIGIN), this)
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
+            !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return false
+        WebViewCompat.addWebMessageListener(webView, "_ScanCamNative", setOf(HostProtocol.APP_ORIGIN), this)
+        WebViewCompat.addDocumentStartJavaScript(webView, """
+            (() => {
+              const native = window._ScanCamNative;
+              if (!native || window.ScanCamHost) return;
+              const listeners = new Set();
+              native.onmessage = event => {
+                for (const listener of listeners) { try { listener(event); } catch (_) {} }
+              };
+              Object.defineProperty(window, 'ScanCamHost', {value: Object.freeze({
+                platform: 'android', protocolVersion: 2,
+                postMessage(message) { native.postMessage(String(message)); },
+                addEventListener(type, listener) { if (type === 'message' && typeof listener === 'function') listeners.add(listener); },
+                removeEventListener(type, listener) { if (type === 'message') listeners.delete(listener); }
+              })});
+            })();
+        """.trimIndent(), setOf(HostProtocol.APP_ORIGIN))
         return true
     }
 
@@ -69,6 +88,16 @@ class HostBridge(private val webView: WebView, private val actions: Actions) : W
         val json = try {
             JSONObject(text)
         } catch (error: JSONException) {
+            return
+        }
+        val version = json.opt("v")
+        if (version != null && version != 1 && version != 2) return
+        val type = json.opt("type") as? String ?: return
+        if (type == "request" || type == "cancel") {
+            val id = json.opt("id") as? String
+            if (version != 2 || !CommercialProtocol.validId(id)) return
+            this.replyProxy = replyProxy
+            if (type == "cancel") actions.onNativeCancel(id!!) else actions.onNativeRequest(json)
             return
         }
         when (json.optString("type")) {
@@ -129,6 +158,11 @@ class HostBridge(private val webView: WebView, private val actions: Actions) : W
         } catch (error: RuntimeException) {
             false
         }
+    }
+
+    fun sendV2(json: JSONObject): Boolean {
+        val proxy = replyProxy ?: return false
+        return try { proxy.postMessage(json.toString()); true } catch (_: RuntimeException) { false }
     }
 
     fun sendKey(action: String, key: String, repeat: Boolean) {

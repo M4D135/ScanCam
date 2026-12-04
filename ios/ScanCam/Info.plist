@@ -15,7 +15,12 @@
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>fr</string>
+		<string>en</string>
 	</array>
+	<key>ScanCamStoreEdition</key>
+	<string>$(SCANCAM_STORE_EDITION)</string>
+	<key>ScanCamUnlockProductID</key>
+	<string>$(SCANCAM_UNLOCK_PRODUCT_ID)</string>
 	<key>CFBundleName</key>
 	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key>

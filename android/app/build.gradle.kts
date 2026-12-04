@@ -1,6 +1,8 @@
 import java.util.Properties
+import java.io.File
 
 import groovy.json.JsonSlurper
+import groovy.json.JsonOutput
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -20,6 +22,14 @@ val webVersionCode: Int = run {
     require(parts[1] < 100 && parts[2] < 100) { "Mineure et correctif doivent rester sous 100 : $webVersion" }
     parts[0] * 10_000 + parts[1] * 100 + parts[2]
 }
+
+// Existing APKs stay free. Store builds are explicit and never reuse the exposed
+// repository signing material; their signature must be supplied outside Git.
+val storeEdition = providers.gradleProperty("scancamStoreEdition").orNull == "true"
+val unsignedBuild = providers.gradleProperty("scancamUnsigned").orNull == "true"
+val productId = providers.gradleProperty("scancamProductId").orNull ?: "scancam_unlock"
+val playPublicKey = providers.gradleProperty("scancamPlayPublicKey").orNull.orEmpty().filterNot(Char::isWhitespace)
+require(Regex("^[a-z0-9._]{1,200}$").matches(productId)) { "Invalid ScanCam product ID" }
 
 /** Copies the self-contained reader (npm run build) into the app assets. */
 abstract class CopyWebAppTask : DefaultTask() {
@@ -51,6 +61,9 @@ android {
         targetSdk = 36
         versionCode = webVersionCode
         versionName = webVersion
+        buildConfigField("boolean", "STORE_EDITION", storeEdition.toString())
+        buildConfigField("String", "UNLOCK_PRODUCT_ID", JsonOutput.toJson(productId))
+        buildConfigField("String", "PLAY_PUBLIC_KEY", JsonOutput.toJson(playPublicKey))
     }
 
     signingConfigs {
@@ -66,10 +79,13 @@ android {
         // (signing/release.properties), never in the DEV pack: whoever can read
         // the repository can sign an update (see docs/ANDROID.md).
         create("release") {
-            val properties = rootProject.file("signing/release.properties")
-            if (properties.isFile) {
+            val external = providers.gradleProperty("scancamSigningProperties").orNull
+            val properties = external?.let(::File)
+                ?: rootProject.file("signing/release.properties").takeIf { !storeEdition }
+            if (!unsignedBuild && properties?.isFile == true) {
                 val values = Properties().apply { properties.inputStream().use { load(it) } }
-                storeFile = rootProject.file("signing/" + values.getProperty("storeFile", "release.p12"))
+                storeFile = if (external != null) File(properties.parentFile, values.getProperty("storeFile"))
+                    else rootProject.file("signing/" + values.getProperty("storeFile", "release.p12"))
                 storePassword = values.getProperty("storePassword")
                 keyAlias = values.getProperty("keyAlias", "scancam")
                 keyPassword = values.getProperty("keyPassword") ?: values.getProperty("storePassword")
@@ -148,5 +164,8 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.webkit:webkit:1.14.0")
+    // Bundled Latin model: OCR works on first use without downloading a model.
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.android.billingclient:billing:9.1.0")
     testImplementation("junit:junit:4.13.2")
 }
