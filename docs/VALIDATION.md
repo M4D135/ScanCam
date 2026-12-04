@@ -1,6 +1,6 @@
 # Validation de ScanCam 1.7.1
 
-État de qualification du **4 décembre 2026** (1.7.1). Le dernier code lu quitte l’aperçu pour une barre au-dessus des commandes, à côté de la liste active ; les fenêtres du bas remontent au-dessus du clavier. Voir la première section.
+État de qualification du **4 décembre 2026** (1.7.1). Le dernier code lu quitte l’aperçu et se place sous le gros bouton, sous la liste active ; les grands téléphones en paysage prennent la mise en page de téléphone ; les fenêtres du bas remontent au-dessus du clavier. Voir la première section.
 
 État de qualification du **4 décembre 2026**. La version 1.7.0 ajoute le zoom au pincement sur l’aperçu et place le dernier code lu en bas de l’aperçu, ou en haut au choix ; voir sa section. Les sections suivantes reprennent les qualifications précédentes.
 
@@ -13,7 +13,8 @@ Contrôlés dans **Chrome sans écran (macOS)** avec la vidéo synthétique de 1
 | Périmètre | Résultat | Portée |
 | --- | --- | --- |
 | Tests automatisés | **125 réussis, 1 ignoré, aucun échec** | Mêmes 126 tests qu’en 1.7.0. |
-| Barre liste + dernier code | **Contrôlée** | Pastille de la liste active à gauche, dernier code (ou « Aucun code lu pour l’instant ») à droite avec **Annuler** ; aperçu sans carte par-dessus. De 320 px de large au PC, en paysage, aux tailles 150 et 200 % et en thème clair. Sur PC, la barre ne montre que le code. Le réglage « place du dernier code lu » n’existe plus. |
+| Liste + dernier code sous le bouton | **Contrôlés** | Chrome, 12 tailles (320 × 568 à 1280 × 800, paysage 667 × 375 à 956 × 440) avant et après une lecture, et tailles 150 et 200 % : pastille puis dernier code (ou « Aucun code lu pour l’instant ») sous le gros bouton, côte à côte en paysage ; aucun chevauchement, rien hors de l’écran, même hauteur vide ou rempli. Sur PC, seul le code. Simulateur iOS : portrait et paysage conformes. Le réglage « place du dernier code lu » n’existe plus. |
+| Grands téléphones en paysage | **Contrôlés (Chrome)** | 932 × 430, 915 × 412 et 956 × 440 tactiles prennent la mise en page de téléphone : aperçu de 291, 273 et 301 px de haut, contre 53, 35 et 63 px en 1.7.0 ; commandes sur une ligne. Non essayé sur un écran de PC bas avec souris (prévu : mise en page de PC). |
 | Clavier sur une fenêtre du bas | **Contrôlé** | Chrome, clavier simulé de 340 px à 390 × 844 : le choix de liste passe de 554–844 à 214–504 px, puis revient en bas à la fermeture du clavier. Simulateur iOS : le crayon ouvre le champ « Liste 1 » au-dessus du clavier (fenêtre 147–471 pt, clavier à partir de 471 pt), renommage validé, fenêtre revenue en bas. |
 | Correctif WebKit | **Contrôlé** | Dans l’app iPhone, une hauteur maximale en pourcentage écrasait le choix de liste à 67 pt ; la règle n’utilise plus de pourcentage et la fenêtre fait 324 pt. |
 
