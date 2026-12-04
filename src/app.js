@@ -52,7 +52,7 @@ const ui = Object.fromEntries([
   // Result card, active list, lists, journal and dialogs (1.6).
   'scanResult', 'scanResultOpen', 'scanResultFormat', 'scanResultCount', 'scanResultTime', 'scanResultList',
   'scanResultText', 'scanResultUndo', 'scanResultEmpty', 'autoPause', 'autoPauseLabel',
-  'activeListPill', 'activeListName', 'activeListCount', 'activeListTitle', 'switchList', 'openActiveList', 'newListAside',
+  'activeListTitle', 'switchList', 'openActiveList', 'newListAside',
   'listsTitle', 'listsCount', 'listsGrid', 'newList', 'importCsv', 'exportAll', 'csvInput',
   'listsMemoryNotice', 'enableMemory', 'openJournal', 'journalCount',
   'historyTitle', 'listBack', 'listActiveBadge', 'activateList', 'listMenu',
@@ -655,8 +655,6 @@ function renderScanResult({ fresh = false, bumped = false } = {}) {
   ui.scanResultTime.dateTime = item.timestamp;
   ui.scanResultTime.textContent = clockFormat.format(new Date(item.timestamp));
   ui.scanResultList.textContent = list.name;
-  // The pill beside it already names the active list.
-  ui.scanResultList.hidden = list.id === state.store.activeId;
   ui.scanResultText.textContent = item.text;
   ui.scanResultOpen.setAttribute('aria-label', `Détails : ${formatLabel(item.format)}, ${item.text.slice(0, 80)}, liste ${list.name}`);
   ui.scanResultUndo.hidden = !state.lastRead.undo;
@@ -664,14 +662,10 @@ function renderScanResult({ fresh = false, bumped = false } = {}) {
   if (bumped) animate(ui.scanResultCount, [{ transform: 'scale(1)' }, { transform: 'scale(1.4)' }, { transform: 'scale(1)' }], 420);
 }
 
-/** Active list on the scanner (pill), in the side panel (desktop) and on the Listes tab. */
+/** Active list in the side panel (desktop) and on the Listes tab. */
 function renderActiveList() {
   const list = activeList(state.store);
   const stats = listStats(list);
-  ui.activeListName.textContent = list.name;
-  if (state.lastRead) ui.scanResultList.hidden = state.lastRead.listId === list.id;
-  ui.activeListCount.textContent = stats.unique.toLocaleString('fr-FR');
-  ui.activeListPill.setAttribute('aria-label', `Liste active : ${list.name}, ${plural(stats.unique, 'code')}. Changer de liste`);
   ui.activeListTitle.textContent = list.name;
   workspace?.syncHistory({ total: stats.total, unique: stats.unique });
   const fragment = document.createDocumentFragment();
@@ -2408,7 +2402,6 @@ function bindEvents() {
   });
   ui.scanResultUndo.addEventListener('click', undoLastRead);
   // Active list: pill on the viewfinder, side panel on wide screens.
-  ui.activeListPill.addEventListener('click', () => openListPicker('activate'));
   ui.switchList.addEventListener('click', () => openListPicker('activate'));
   ui.openActiveList.addEventListener('click', () => openList(state.store.activeId));
   ui.newListAside.addEventListener('click', () => openNameDialog('create'));
