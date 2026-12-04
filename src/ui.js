@@ -64,7 +64,7 @@ function countText(value) {
 export function createWorkspaceUI({ onScreenChange } = {}) {
   const root = document.documentElement;
   const byId = (id) => document.getElementById(id);
-  const mobileQuery = window.matchMedia('(max-width: 900px)');
+  const mobileQuery = window.matchMedia('(max-width: 900px), (max-height: 500px) and (pointer: coarse)');
   const reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const panels = [...document.querySelectorAll('[data-screen-panel]')];
   const readerPanels = [...document.querySelectorAll('[data-mobile-panel]')];

@@ -1,8 +1,22 @@
-# Validation de ScanCam 1.7.0
+# Validation de ScanCam 1.7.1
 
-État de qualification du **4 décembre 2026**. La version 1.7.0 ajoute le zoom au pincement sur l’aperçu et place le dernier code lu en bas de l’aperçu, ou en haut au choix ; voir la première section. Les sections suivantes reprennent les qualifications précédentes.
+État de qualification du **4 décembre 2026** (1.7.1). Le dernier code lu quitte l’aperçu et se place sous le gros bouton ; la pastille de liste disparaît de Scanner sur téléphone ; les grands téléphones en paysage prennent la mise en page de téléphone ; les fenêtres du bas remontent au-dessus du clavier. Voir la première section.
+
+État de qualification du **4 décembre 2026**. La version 1.7.0 ajoute le zoom au pincement sur l’aperçu et place le dernier code lu en bas de l’aperçu, ou en haut au choix ; voir sa section. Les sections suivantes reprennent les qualifications précédentes.
 
 État de qualification du **3 décembre 2026**. La version 1.6.0 remplace l’historique par des listes et un journal, et affiche le résultat sous l’aperçu au lieu d’un écran séparé. Cette qualification porte sur le **lecteur web** ; l’APK 1.6.0 sera compilé et qualifié après la revue de la maquette. Les qualifications antérieures ci-dessous restent attachées à leur version et à leur date.
+
+## Qualification 1.7.1 (lecteur web et iPhone simulé) — 4 décembre 2026
+
+Contrôlés dans **Chrome sans écran (macOS)** avec la vidéo synthétique de 1.7.0, et dans l’**app iPhone compilée pour le simulateur iOS** (iPhone 17 Pro, clavier logiciel). Aucun essai sur téléphone physique n’est revendiqué.
+
+| Périmètre | Résultat | Portée |
+| --- | --- | --- |
+| Tests automatisés | **125 réussis, 1 ignoré, aucun échec** | Mêmes 126 tests qu’en 1.7.0. |
+| Dernier code sous le bouton | **Contrôlé** | Chrome, 12 tailles (320 × 568 à 1280 × 800, paysage 667 × 375 à 956 × 440) avant et après une lecture, et tailles 150 et 200 % : dernier code (ou « Aucun code lu pour l’instant ») sous le gros bouton, avec le nom de sa liste ; aucun chevauchement, rien hors de l’écran, même hauteur vide ou rempli ; sans pastille et avec l’interface resserrée (en-tête 59 px au lieu de 76, onglets 59 au lieu de 65, carte du code 48 au lieu de 58, marges 8 px), l’aperçu passe de 399 à 489 px de haut à 390 × 844 ; le gros bouton garde 96 px. Aucune erreur JavaScript. Simulateur iOS (avec pastille, avant son retrait) : portrait et paysage conformes. Le réglage « place du dernier code lu » n’existe plus. |
+| Grands téléphones en paysage | **Contrôlés (Chrome)** | 932 × 430, 915 × 412 et 956 × 440 tactiles prennent la mise en page de téléphone : aperçu de 291, 273 et 301 px de haut, contre 53, 35 et 63 px en 1.7.0 ; commandes sur une ligne. Non essayé sur un écran de PC bas avec souris (prévu : mise en page de PC). |
+| Clavier sur une fenêtre du bas | **Contrôlé** | Chrome, clavier simulé de 340 px à 390 × 844 : le choix de liste passe de 554–844 à 214–504 px, puis revient en bas à la fermeture du clavier. Simulateur iOS : le crayon ouvre le champ « Liste 1 » au-dessus du clavier (fenêtre 147–471 pt, clavier à partir de 471 pt), renommage validé, fenêtre revenue en bas. |
+| Correctif WebKit | **Contrôlé** | Dans l’app iPhone, une hauteur maximale en pourcentage écrasait le choix de liste à 67 pt ; la règle n’utilise plus de pourcentage et la fenêtre fait 324 pt. |
 
 ## Qualification 1.7.0 (lecteur web) — 4 décembre 2026
 

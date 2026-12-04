@@ -39,16 +39,19 @@ défilement global des pages, sur PC comme sur mobile.
 Scanner donne la place à l'aperçu et à un seul gros bouton, toujours au même
 endroit en bas, sous le pouce : Activer la caméra, puis Scanner en Manuel,
 ou Pause / Reprendre en Auto. Les commandes secondaires sont en haut, loin du
-pouce : Manuel / Auto, Image, Lampe et Arrêter. Téléphone en paysage,
-l'aperçu passe à gauche, les commandes et le gros bouton à droite.
+pouce : Manuel / Auto, Image, Lampe et Arrêter. Sous le gros bouton :
+le dernier code lu et sa liste. Téléphone en paysage (grands
+téléphones compris), l'aperçu passe à gauche, les commandes sur une ligne
+et le gros bouton à droite.
 Sur PC, la colonne de droite montre la liste active : ses compteurs, ses
 dernières lectures et Nouvelle liste.
 Réglages se parcourt par catégories : Lecture, Déclenchement, Caméra,
 Commandes, Son, Copie et listes, Interface. Ouvrir une catégorie puis
 revenir au menu pour en choisir une autre.
 Les fenêtres (détails d'un code, choix de liste, confirmations) s'ouvrent en
-bas de l'écran sur mobile et au centre sur PC. Le bouton Retour d'Android ou
-du navigateur les ferme avant de changer d'écran.
+bas de l'écran sur mobile et au centre sur PC. Sur mobile, elles remontent
+au-dessus du clavier pendant la saisie. Le bouton Retour d'Android ou du
+navigateur les ferme avant de changer d'écran.
 
 SCANNER SANS REGARDER
 
@@ -62,7 +65,7 @@ silencieux. Pendant que la caméra est active, une note inaudible garde la
 sortie audio allumée pour que le premier bip ne soit pas coupé.
 
 Une lecture caméra affiche brièvement une coche verte. Le dernier code lu
-s'affiche en bas de l'aperçu (en haut au choix dans Réglages > Interface) :
+s'affiche sous le gros bouton :
 format, heure, liste qui l'a reçu et, pour une relecture, le nombre de
 lectures (×2, ×3...).
 Annuler retire cette lecture de la liste et du journal. Un appui sur la carte
@@ -139,17 +142,18 @@ analysés en entier.
 Dans Réglages > Son, ajuster Volume du bip entre 0 et 100 %, puis Tester le son.
 À 0 %, le bip est muet. Le niveau dépend aussi du volume du système et des enceintes.
 Le bouton Changer de thème choisit clair ou sombre. Dans Réglages > Interface,
-choisir la taille 100 à 200 %, la densité Confortable/Compacte, la place du
-dernier code lu (en bas ou en haut de l'aperçu) et les animations :
+choisir la taille 100 à 200 %, la densité Confortable/Compacte et les
+animations :
 Suivre l'appareil, Expressives ou Réduites. Les préférences sont mémorisées
 dans ce navigateur ; la densité compacte concerne surtout le PC.
 
 LISTES
 
-Chaque lecture est rangée dans la liste active, affichée en haut de l'écran
-Scanner sur mobile et dans la colonne de droite sur PC. La toucher (Changer
-sur PC) pour choisir une autre liste, la renommer avec le crayon ou en créer
-une, qui devient aussitôt active. Au premier lancement, la liste s'appelle
+Chaque lecture est rangée dans la liste active, nommée dans la carte du
+dernier code lu. Sur mobile, l'onglet Listes la change : Utiliser pour les
+lectures dans le menu ⋯ d'une liste, ou Nouvelle liste, aussitôt active.
+Sur PC, la colonne de droite la montre ; Changer permet d'en choisir une
+autre, d'en renommer une avec le crayon ou d'en créer une. Au premier lancement, la liste s'appelle
 « Liste 1 » ; l'historique d'une version précédente y est repris, avec ses
 dates et ses compteurs.
 Une liste contient au plus 2 000 codes distincts, identifiés par leur format
