@@ -37,7 +37,7 @@ const ui = Object.fromEntries([
   'resetCameraSettings', 'cameraResolution', 'cameraFrameRate', 'cameraDetails',
   'detectionProfile', 'scanRegion', 'scanGuide', 'scanMetrics',
   'beepVolume', 'beepVolumeValue', 'testSound', 'uiScale',
-  'motionPreference', 'densityPreference', 'resultContent',
+  'motionPreference', 'densityPreference', 'resultPosition', 'resultContent',
   'recentReads', 'emptyRecent',
   'closeHelp', 'stopCameraLabel',
   'historySelection', 'selectAllHistory', 'selectAllHistoryLabel', 'selectionSummary',
@@ -358,6 +358,7 @@ function savePreferences() {
     uiScale: ui.uiScale.value,
     motion: ui.motionPreference.value,
     density: ui.densityPreference.value,
+    resultPosition: ui.resultPosition.value,
     scanMode: ui.scanMode.value,
     manualTimeout: Number(ui.manualTimeout.value),
     scanShortcut: ui.scanShortcut.value,
@@ -436,6 +437,7 @@ function loadPreferences() {
     if (['100', '125', '150', '200'].includes(String(prefs.uiScale))) ui.uiScale.value = String(prefs.uiScale);
     if (['auto', 'full', 'reduced'].includes(prefs.motion)) ui.motionPreference.value = prefs.motion;
     if (['comfortable', 'compact'].includes(prefs.density)) ui.densityPreference.value = prefs.density;
+    ui.resultPosition.value = prefs.resultPosition === 'top' ? 'top' : 'bottom';
     ui.scanMode.value = prefs.scanMode === 'auto' ? 'auto' : 'manual';
     if ([1500, 3000, 5000].includes(Number(prefs.manualTimeout))) ui.manualTimeout.value = String(prefs.manualTimeout);
     state.customShortcut = normalizeScanShortcut(prefs.customShortcut);
@@ -450,6 +452,7 @@ function loadPreferences() {
   updateThemeLabel();
   updateVolumeLabel();
   updateUiScale();
+  updateResultPosition();
 }
 
 function updateThemeLabel() {
@@ -583,6 +586,11 @@ function updateUiScale() {
   document.documentElement.style.setProperty('--ui-scale', String(Number(ui.uiScale.value) / 100));
   document.documentElement.dataset.scale = ui.uiScale.value;
   requestAnimationFrame(updateScanGuide);
+}
+
+/** Last-read card on the camera picture: at its bottom edge unless chosen at the top. */
+function updateResultPosition() {
+  document.documentElement.dataset.resultPosition = ui.resultPosition.value === 'top' ? 'top' : 'bottom';
 }
 
 /** Fill the details dialog with one code of a list (or a code read but not kept). */
@@ -2209,6 +2217,7 @@ function bindEvents() {
   ui.uiScale.addEventListener('change', () => { updateUiScale(); savePreferences(); });
   ui.motionPreference.addEventListener('change', () => { workspace.applyMotion(ui.motionPreference.value); savePreferences(); });
   ui.densityPreference.addEventListener('change', () => { workspace.applyDensity(ui.densityPreference.value); savePreferences(); });
+  ui.resultPosition.addEventListener('change', () => { updateResultPosition(); savePreferences(); });
   ui.video.addEventListener('resize', updateScanGuide);
   if (typeof ResizeObserver === 'function') new ResizeObserver(updateScanGuide).observe(ui.viewport);
   else window.addEventListener('resize', updateScanGuide);

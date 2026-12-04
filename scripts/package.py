@@ -62,8 +62,9 @@ silencieux. Pendant que la caméra est active, une note inaudible garde la
 sortie audio allumée pour que le premier bip ne soit pas coupé.
 
 Une lecture caméra affiche brièvement une coche verte. Le dernier code lu
-s'affiche en haut de l'aperçu (en bas en paysage) : format, heure, liste qui
-l'a reçu et, pour une relecture, le nombre de lectures (×2, ×3...).
+s'affiche en bas de l'aperçu (en haut au choix dans Réglages > Interface) :
+format, heure, liste qui l'a reçu et, pour une relecture, le nombre de
+lectures (×2, ×3...).
 Annuler retire cette lecture de la liste et du journal. Un appui sur la carte
 ouvre les détails : Contenu / Champs, liste, nombre de lectures, première et
 dernière lecture, Copier, Ouvrir le lien et Retirer de la liste.
@@ -133,7 +134,8 @@ analysés en entier.
 Dans Réglages > Son, ajuster Volume du bip entre 0 et 100 %, puis Tester le son.
 À 0 %, le bip est muet. Le niveau dépend aussi du volume du système et des enceintes.
 Le bouton Changer de thème choisit clair ou sombre. Dans Réglages > Interface,
-choisir la taille 100 à 200 %, la densité Confortable/Compacte et les animations :
+choisir la taille 100 à 200 %, la densité Confortable/Compacte, la place du
+dernier code lu (en bas ou en haut de l'aperçu) et les animations :
 Suivre l'appareil, Expressives ou Réduites. Les préférences sont mémorisées
 dans ce navigateur ; la densité compacte concerne surtout le PC.
 
