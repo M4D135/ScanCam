@@ -1198,6 +1198,23 @@ function setScreenZoom(level) {
   renderZoomBadge();
 }
 
+/**
+ * WebKit (iPhone) can keep drawing the camera picture at a stale size after
+ * the stream changes size (camera zoom, rotation, a new camera) or the preview
+ * is resized: the picture then sits small in the middle until the app is
+ * relaunched. A one-frame width change makes it lay the video out again.
+ */
+function relayoutVideo() {
+  const video = ui.video;
+  if (video.hidden || video.dataset.relayout) return;
+  video.dataset.relayout = '1';
+  video.style.width = 'calc(100% - 1px)';
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    video.style.width = '';
+    delete video.dataset.relayout;
+  }));
+}
+
 function clearZoom() {
   state.zoom = freshZoom();
   ui.video.style.transform = '';
@@ -2372,6 +2389,8 @@ function bindEvents() {
   ui.densityPreference.addEventListener('change', () => { workspace.applyDensity(ui.densityPreference.value); savePreferences(); });
   ui.video.addEventListener('resize', updateScanGuide);
   watchPinch(ui.viewport, { start: beginZoom, change: changeZoom, end: endZoom });
+  for (const type of ['loadedmetadata', 'resize', 'playing']) ui.video.addEventListener(type, relayoutVideo);
+  if ('ResizeObserver' in window) new ResizeObserver(relayoutVideo).observe(ui.viewport);
   followKeyboard();
   ui.zoomReset.addEventListener('click', resetZoom);
   if (typeof ResizeObserver === 'function') new ResizeObserver(updateScanGuide).observe(ui.viewport);
