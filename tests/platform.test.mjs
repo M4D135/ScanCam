@@ -148,3 +148,38 @@ test('the iOS app names itself; any other value is the Android app', () => {
   assert.equal(connectHost({ [HOST_OBJECT]: { ...port, platform: 'autre' } }).platform, 'android');
   assert.equal(connectHost({ [HOST_OBJECT]: { postMessage() {} } }).platform, 'android');
 });
+
+test('v2 requests correlate responses, reject stale IDs and preserve Windows identity', async () => {
+  const fake = fakeHost();
+  fake.win.ScanCamHost.protocolVersion = 2;
+  fake.win.ScanCamHost.platform = 'windows';
+  const host = connectHost(fake.win);
+  assert.equal(host.platform, 'windows');
+  const pending = host.request('capabilities', { action: 'purchase', id: 'spoof', type: 'copy' });
+  const sent = fake.sent.at(-1);
+  assert.equal(sent.action, 'capabilities');
+  assert.equal(sent.type, 'request');
+  assert.notEqual(sent.id, 'spoof');
+  fake.deliver(JSON.stringify({ v: 2, type: 'response', id: 'stale', status: 'ok', owned: true }));
+  fake.deliver(JSON.stringify({ v: 2, type: 'response', id: sent.id, status: 'ok', edition: 'store' }));
+  assert.equal((await pending).edition, 'store');
+  host.dispose();
+});
+
+test('cancelled and timed-out native work is rejected without accepting late rights', async () => {
+  const fake = fakeHost();
+  fake.win.ScanCamHost.protocolVersion = 2;
+  const host = connectHost(fake.win);
+  const abort = new AbortController();
+  const pending = host.request('ocr', {}, { signal: abort.signal });
+  abort.abort();
+  assert.equal((await pending).status, 'cancelled');
+  assert.equal(fake.sent.at(-1).type, 'cancel');
+  assert.equal((await host.request('ocr', {}, { timeoutMs: 50 })).error, 'timeout');
+  const received = [];
+  host.onMessage((m) => received.push(m));
+  fake.deliver(JSON.stringify({ v: 1, type: 'entitlement', owned: true }));
+  fake.deliver(JSON.stringify({ v: 9, type: 'entitlement', owned: true }));
+  assert.equal(received.length, 0);
+  host.dispose();
+});

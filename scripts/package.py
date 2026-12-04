@@ -303,6 +303,15 @@ def ios_sources():
         yield path
 
 
+def windows_sources():
+    excluded = {"bin", "obj", "output", ".vs", "packages"}
+    for path in files_in("windows"):
+        parts = path.relative_to(ROOT / "windows").parts
+        if excluded.intersection(parts) or path.name == "store-config.json" or path.suffix.lower() in {".pfx", ".p12", ".cer", ".msix", ".msixbundle"}:
+            continue
+        yield path
+
+
 prod = OUTPUT / f"ScanCam-{VERSION}-PROD.zip"
 with ZipFile(prod, "w", ZIP_DEFLATED, compresslevel=9) as archive:
     archive.write(READER, "ScanCam/ScanCam.html")
@@ -320,7 +329,7 @@ with ZipFile(dev, "w", ZIP_DEFLATED, compresslevel=9) as archive:
     for folder in ("src", "scripts", "tests", "docs", "licenses", "examples", "deploy", ".github"):
         for path in files_in(folder):
             archive.write(path, f"ScanCam-DEV/{path.relative_to(ROOT).as_posix()}")
-    for path in (*android_sources(), *ios_sources()):
+    for path in (*android_sources(), *ios_sources(), *windows_sources()):
         archive.write(path, f"ScanCam-DEV/{path.relative_to(ROOT).as_posix()}")
     archive.write(READER, "ScanCam-DEV/dist/ScanCam.html")
 

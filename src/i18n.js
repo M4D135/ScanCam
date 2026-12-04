@@ -1,0 +1,76 @@
+/** Essential collection and inventory journeys. Scanned/user text never enters
+ * this dictionary. Static labels are marked explicitly, not translated by a DOM
+ * observer that could accidentally rewrite a serial number. */
+let language = 'fr';
+const EN = {
+  'Inventaire': 'Inventory', 'Fiche matériel': 'Equipment details', 'Modifier la fiche': 'Edit equipment',
+  'Saisir / lire du texte': 'Enter / read text', 'Saisir un code ou du texte': 'Enter a code or text',
+  'Contenu / identifiant': 'Content / identifier', 'Numéro de série': 'Serial number', 'Référence produit': 'Product reference',
+  'État du matériel': 'Equipment status', 'Emplacement': 'Location', 'Type de matériel': 'Equipment type', 'Note': 'Note',
+  'Enregistrer': 'Save', 'Ajouter à la liste': 'Add to list', 'Annuler': 'Cancel', 'Fermer': 'Close',
+  'Contexte des prochaines lectures': 'Defaults for next readings', 'Lire le texte cadré': 'Read framed text',
+  'Lire une image': 'Read an image', 'OCR indisponible sur cette édition. La saisie manuelle reste disponible.': 'OCR is unavailable in this edition. Manual entry remains available.',
+  'OCR local : vérifie les caractères avant de valider, notamment O/0 et I/1.': 'Local OCR: check characters before confirming, especially O/0 and I/1.',
+  'Texte OCR original': 'Original OCR text', 'Choisir un candidat': 'Choose a candidate', 'Utiliser comme série': 'Use as serial', 'Utiliser comme référence': 'Use as reference',
+  'Les valeurs préremplies ne modifient pas les anciennes captures.': 'These defaults do not change previous captures.',
+  'Les lectures répétées ne sont pas une quantité de matériel.': 'Repeated readings are not an equipment quantity.',
+  'Fichiers': 'Files', 'Périmètre': 'Scope', 'Liste entière': 'Entire list', 'Résultats filtrés': 'Filtered results',
+  'Sélection (toutes les pages)': 'Selection (all pages)', 'Toutes les listes': 'All lists', 'Journal': 'Reading log',
+  'Exporter CSV': 'Export CSV', 'Exporter Excel': 'Export Excel', 'Sauvegarde complète': 'Full backup',
+  'Copie de récupération': 'Recovery copy', 'Restaurer une sauvegarde': 'Restore a backup', 'Choisir un fichier JSON': 'Choose a JSON file',
+  'Remplacer après sauvegarde': 'Replace after backup', 'Ajouter les listes': 'Add the lists', 'Confirmer la restauration': 'Confirm restore',
+  'Aucune donnée ne change avant confirmation.': 'No data changes before confirmation.',
+  'Excel conserve les identifiants en texte. Le CSV nécessite des colonnes texte à l’import. JSON conserve toutes les métadonnées.': 'Excel keeps identifiers as text. CSV requires text columns when importing. JSON preserves all metadata.',
+  'Édition et achat': 'Edition and purchase', 'Débloquer définitivement': 'Unlock permanently', 'Restaurer les achats': 'Restore purchases',
+  'Un seul achat, sans abonnement. Chaque magasin gère son propre achat.': 'One purchase, no subscription. Each store manages its own purchase.',
+  'La consultation, la copie, les exports et la restauration restent accessibles.': 'Viewing, copying, exports and restore remain available.',
+  'Édition gratuite': 'Free edition', 'Droit hérité : fonctions conservées': 'Legacy entitlement: existing features retained',
+  'Application débloquée': 'App unlocked', 'Achat en attente': 'Payment pending', 'Achat en cours…': 'Purchasing…',
+  'Achat annulé': 'Purchase cancelled', 'Achat indisponible': 'Purchase unavailable', 'Droit révoqué': 'Entitlement revoked',
+  'Découverte : une liste, 30 codes distincts': 'Discovery: one list, 30 distinct codes',
+  'Capacité technique : 100 listes, 2 000 codes par liste ; journal des 1 000 dernières lectures.': 'Technical capacity: 100 lists, 2,000 codes per list; log of the last 1,000 readings.',
+  'Langue': 'Language', 'Français': 'French', 'Anglais': 'English',
+  'Aucune caméra active': 'No active camera', 'Activer la caméra': 'Start camera', 'Activer la webcam': 'Start webcam',
+  'Activer': 'Start', 'Arrêter': 'Stop', 'Scanner': 'Scan', 'Analyse…': 'Analysing…', 'Manuel': 'Manual', 'Auto': 'Auto',
+  'Ouvrir une image': 'Open image', 'Image': 'Image', 'Lampe': 'Torch', 'Pause': 'Pause', 'Reprendre': 'Resume',
+  'Listes': 'Lists', 'Réglages': 'Settings', 'Nouvelle liste': 'New list', 'Importer': 'Import', 'Tout exporter': 'Export all',
+  'Aucun code lu pour l’instant': 'No code read yet', 'Aucun code dans cette liste.': 'No codes in this list.',
+  'Codes': 'Codes', 'Lectures': 'Readings', 'LISTE ACTIVE': 'ACTIVE LIST', 'Dernières lectures': 'Recent readings',
+  'Ouvrir la liste': 'Open list', 'Changer': 'Change', 'Code lu': 'Code read', 'Contenu': 'Content', 'Champs': 'Fields',
+  'Contenu du code': 'Code content', 'Liste': 'List', 'Dernière lecture': 'Last reading', 'Première lecture': 'First reading',
+  'Copier': 'Copy', 'Ouvrir le lien': 'Open link', 'Retirer de la liste': 'Remove from list', 'Nom de la liste': 'List name',
+  'Créer': 'Create', 'Renommer la liste': 'Rename list', 'Renommer': 'Rename', 'Supprimer': 'Delete', 'Vider': 'Clear',
+  'Tout sélectionner': 'Select all', 'Déplacer / copier': 'Move / copy', 'Partager': 'Share', 'Journal des lectures': 'Reading log',
+  'Enregistrer CSV': 'Save CSV', 'Tout enregistrer': 'Save all', 'Mémoriser sur cet appareil': 'Remember on this device',
+  'Mémoriser les listes': 'Remember lists', 'Copie et listes': 'Copy and lists', 'Interface': 'Appearance',
+  'Lecture': 'Reading', 'Déclenchement': 'Trigger', 'Caméra': 'Camera', 'Commandes caméra': 'Camera controls', 'Son': 'Sound',
+  'En attente': 'Waiting', 'Prêt à lire': 'Ready to scan', 'Prêt · hors ligne': 'Ready · offline', 'Initialisation…': 'Initialising…',
+  'Chargement…': 'Loading…', 'Chargement du lecteur…': 'Loading reader…', 'Caméra inactive': 'Camera inactive',
+  'Visée manuelle': 'Manual aiming', 'Lecture en cours…': 'Reading…', 'Aucun code reconnu': 'No code recognised',
+  'Lecture annulée': 'Reading undone', 'Aperçu': 'Preview', 'Zone de recherche': 'Search region',
+  'Active la caméra, puis vise un code.': 'Start the camera, then aim at a code.',
+  'Active la caméra pour la lecture automatique.': 'Start the camera for automatic scanning.',
+  'Un appui lit un seul code dans le cadre.': 'One press reads one code in the frame.',
+  'Recherche d’un code dans le cadre…': 'Searching for a code in the frame…', 'Ouverture de la caméra…': 'Opening camera…',
+  'Analyse des images…': 'Analysing images…', 'Lecture automatique tant que la caméra est active.': 'Automatic scanning while the camera is active.',
+  'Lecture en pause : Reprendre pour continuer.': 'Scanning paused: Resume to continue.',
+  'Code lu. Prêt pour le prochain appui.': 'Code read. Ready for the next press.',
+};
+export function getLanguage() { return language; }
+export function setLanguage(value) { language = value === 'en' ? 'en' : 'fr'; if (globalThis.document) document.documentElement.lang = language; }
+export function t(text) { return language === 'en' ? EN[text] || text : text; }
+
+const staticNodes = [];
+/** Called once, before inventory/user records are rendered. */
+export function markStaticTranslations(root = document) {
+  const walker = document.createTreeWalker(root.body || root, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (node.parentElement?.closest('script,style,textarea')) continue;
+    const key = node.nodeValue.trim();
+    if (Object.hasOwn(EN, key)) staticNodes.push({ node, key, prefix: node.nodeValue.match(/^\s*/)[0], suffix: node.nodeValue.match(/\s*$/)[0] });
+  }
+}
+export function translateStatic() {
+  for (const { node, key, prefix, suffix } of staticNodes) if (node.isConnected) node.nodeValue = prefix + t(key) + suffix;
+}

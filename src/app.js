@@ -9,11 +9,17 @@ import { historyKey, reconcileHistorySelection, selectVisibleHistory, partitionH
 import {
   LIMITS, activeList, addLists, addRead, appendJournal, clearList, createList, createStore, deleteList, findList,
   listStats, migrateHistory, nextListName, normalizeJournal, normalizeStore, readCodesCsv, removeItems,
-  removeJournalEntry, renameList, setActive, transferItems, undoRead,
+  removeJournalEntry, renameList, setActive, transferItems, undoRead, editItem, setListContext, addReadBatch,
 } from './lists.js';
 import { createManualScanner } from './manual-scan.js';
 import { normalizeScanShortcut, shortcutFromEvent, presetScanShortcut, matchesScanShortcut, restoredScanShortcut } from './scan-shortcuts.js';
-import { connectHost, hardwareKeyEvent, HARDWARE_KEYS } from './platform.js';
+import { connectHost, hardwareKeyEvent, HARDWARE_KEYS, bytesToBase64, MAX_NATIVE_FILE_BYTES } from './platform.js';
+import { createPersistence, STORAGE_KEYS } from './storage.js';
+import { createBackup, parseBackup, previewRestore, restoreBackup, toXlsx } from './files.js';
+import { checkAddition, checkProposedStore, discoveryApplies, normalizeEntitlement, inventorySize, DISCOVERY, codeKey } from './commercial.js';
+import { captureContext, captureIsCurrent } from './capture-session.js';
+import { mountInventoryUI } from './inventory-ui.js';
+import { getLanguage, setLanguage, t, markStaticTranslations, translateStatic } from './i18n.js';
 import { cameraZoomValue, digitalCrop, digitalLevel, watchPinch, zoomBase, zoomLabel } from './pinch-zoom.js';
 import { ADVICE_LIMITS, centreSample, createAdvisor, measureFrame, pictureChange } from './frame-quality.js';
 
@@ -77,6 +83,8 @@ const state = {
   seen: new Map(), visibleCodes: new Set(), audio: null, audioKeepAlive: null, autoPaused: false,
   selectedHistory: new Set(), pendingDeleteBatch: null,
   storageWarned: false,
+  storageBlocked: false, lastCommitted: null, capabilities: { edition: 'free', ocr: false, purchases: false },
+  entitlement: normalizeEntitlement(null), ocrAbort: null, purchaseBusy: false,
   cameraController: null, cameraApplying: false, scanAbort: null, imageAbort: null,
   zoom: freshZoom(),
   // Light and sharpness advice under the preview. The automatic lamp: lit by itself (torchAuto,
@@ -98,6 +106,8 @@ let workspace;
 let manualScanner;
 // Native Android host, or null in a browser (see platform.js).
 let host = null;
+let persistence = null;
+let inventoryUI = null;
 let pendingSharedFiles = [];
 let decoderQueue = Promise.resolve();
 const decoder = createDecoderClient({ source: decoderSource });
@@ -162,7 +172,7 @@ function icon(name) {
 
 function toast(text, duration = 2800) {
   clearTimeout(state.toastTimer);
-  ui.toast.textContent = text;
+  ui.toast.textContent = t(text);
   ui.toast.hidden = false;
   ui.toast.classList.add('visible');
   state.toastTimer = setTimeout(() => {
@@ -172,6 +182,7 @@ function toast(text, duration = 2800) {
 }
 
 function status(text, kind = 'idle') {
+  text = t(text);
   // Automatic scanning repeats the same status: unchanged text costs no layout.
   if (ui.scanStatus.textContent !== text) ui.scanStatus.textContent = text;
   if (ui.scanStatus.dataset.state !== kind) ui.scanStatus.dataset.state = kind;
@@ -225,6 +236,7 @@ function setControls() {
   ui.autoPause.classList.toggle('is-paused', state.autoPaused);
   ui.autoPause.setAttribute('aria-label', state.autoPaused ? 'Reprendre la lecture automatique' : 'Mettre la lecture automatique en pause');
   ui.manualScan.disabled = !state.running || !manual || reading || state.cameraApplying || ui.video.readyState < 2;
+  if (state.storageBlocked || state.ocrAbort) ui.manualScan.disabled = true;
   ui.manualScan.setAttribute('aria-busy', String(reading));
   ui.manualScanLabel.textContent = reading ? 'Analyse…' : 'Scanner';
   ui.manualTimeout.disabled = reading;
@@ -235,6 +247,7 @@ function setControls() {
           : reading ? 'Recherche d’un code dans le cadre…'
             : state.manualNotice || 'Un appui lit un seul code dans le cadre.';
   renderTorchButton();
+  for (const id of ['manualScanLabel', 'autoPauseLabel', 'cameraToggleLabel', 'scannerHint']) ui[id].textContent = t(ui[id].textContent);
   ui.viewport.toggleAttribute('data-zoomable', state.running);
   syncCameraZoom();
   for (const button of document.querySelectorAll('[data-action]')) {
@@ -285,7 +298,7 @@ function prepareHost() {
       ui.scanShortcut.insertBefore(new Option('Boutons de volume', 'volume'), ui.scanShortcut.options[1] || null);
     }
     if (help) help.textContent = 'Dans l’app, les boutons Volume lancent la lecture quand la caméra est active en mode manuel ; ailleurs, ils règlent le volume.';
-  } else {
+  } else if (host.platform === 'ios') {
     // Nothing to choose there: the setting and its buttons are not shown.
     ui.scanShortcut.value = 'none';
     ui.scanShortcut.closest('.form-field').hidden = true;
@@ -293,8 +306,8 @@ function prepareHost() {
     ui.shortcutStatus.hidden = true;
   }
   // Exporter becomes « Enregistrer » (a file on the phone); Partager sends it.
-  ui.shareCsv.hidden = false;
-  ui.shareJournal.hidden = false;
+  ui.shareCsv.hidden = host.platform === 'windows';
+  ui.shareJournal.hidden = host.platform === 'windows';
   ui.exportAll.querySelector('span').textContent = 'Tout enregistrer';
   ui.exportJournal.querySelector('span').textContent = 'Enregistrer CSV';
   host.onMessage(handleHostMessage);
@@ -307,6 +320,8 @@ function handleHostMessage(event) {
     if (keyEvent) document.body.dispatchEvent(keyEvent);
   } else if (event.type === 'lifecycle') {
     if (event.state === 'hidden') {
+      state.ocrAbort?.abort();
+      if (state.importing) stopAll();
       state.pressedKeys.clear();
       if (state.shortcutSession) stopShortcutSession('Association interrompue.');
       if (state.running || state.starting) {
@@ -321,6 +336,9 @@ function handleHostMessage(event) {
       flushSharedFiles();
     }
     if (event.rejected) message(`${event.rejected} fichier${event.rejected > 1 ? 's partagés ignorés' : ' partagé ignoré'} : image trop volumineuse ou illisible.`, 'warning');
+  } else if (event.type === 'entitlement') {
+    state.entitlement = normalizeEntitlement(event);
+    inventoryUI?.render();
   } else if (event.type === 'save-result') {
     // Cancelled in Android's « Enregistrer sous » : nothing to say.
     if (event.status === 'saved') {
@@ -381,24 +399,43 @@ function savePreferences() {
     manualTimeout: Number(ui.manualTimeout.value),
     scanShortcut: ui.scanShortcut.value,
     customShortcut: state.customShortcut,
+    language: getLanguage(),
   }));
 }
 
-/**
- * Lists and journal are saved a moment after a change, not at every read:
- * a continuous scan never waits for storage. Leaving the page saves at once.
- */
+/** A single synchronous envelope commits capture, counter and journal together.
+ * Announce success only after this returns true. Failure restores the last view. */
 function persistNow() {
   clearTimeout(state.persistTimer);
   state.persistTimer = 0;
-  if (!state.persistDirty || !ui.keepHistory.checked) return;
-  state.persistDirty = false;
-  if (storageSet(LISTS_KEY, JSON.stringify(state.store))) storageSet(JOURNAL_KEY, JSON.stringify(state.journal));
+  if (!state.persistDirty) return true;
+  try {
+    if (state.storageBlocked) throw new Error('Données en lecture seule : sauvegarde la copie de récupération avant de restaurer.');
+    if (ui.keepHistory.checked) persistence.commit({ store: state.store, journal: state.journal });
+    state.persistDirty = false;
+    state.lastCommitted = { store: state.store, journal: state.journal };
+    inventoryUI?.render();
+    return true;
+  } catch (error) {
+    if (state.lastCommitted) {
+      state.store = state.lastCommitted.store;
+      state.journal = state.lastCommitted.journal;
+    }
+    state.lastRead = null;
+    state.persistDirty = false;
+    state.seen.clear();
+    state.visibleCodes.clear();
+    renderScanResult();
+    renderActiveList();
+    refreshVisibleLists();
+    message(`Modification non enregistrée. ${error?.message || 'Stockage indisponible.'} Les données précédentes restent disponibles à l’export.`, 'error');
+    return false;
+  }
 }
 
 function persist() {
   state.persistDirty = true;
-  if (!state.persistTimer) state.persistTimer = setTimeout(persistNow, 400);
+  return persistNow();
 }
 
 /** « Mémoriser les listes » switched: save everything now, or erase the saved copy. */
@@ -410,7 +447,8 @@ function applyMemorySetting() {
     clearTimeout(state.persistTimer);
     state.persistTimer = 0;
     state.persistDirty = false;
-    const erased = [LISTS_KEY, JOURNAL_KEY, HISTORY_KEY].map((key) => storageSet(key, null)).every(Boolean);
+    let erased = false;
+    try { if (!state.storageBlocked) { persistence.clear(); erased = true; } } catch { /* Reported below. */ }
     if (!erased) {
       message('Les listes sont limitées à cette session, mais le navigateur n’a pas permis d’effacer une ancienne copie enregistrée. Utilise les réglages de données du navigateur pour la supprimer.', 'warning');
     }
@@ -420,24 +458,17 @@ function applyMemorySetting() {
 
 function loadLists() {
   const now = new Date().toISOString();
-  const saved = storageGet(LISTS_KEY);
-  let store = null;
-  try { store = normalizeStore(JSON.parse(saved || 'null'), now); } catch { store = null; }
-  if (!store) {
-    // Keep unreadable data aside instead of overwriting it.
-    if (saved) storageSet(LISTS_BACKUP_KEY, saved);
-    let legacy = null;
-    try { legacy = JSON.parse(storageGet(HISTORY_KEY) || 'null'); } catch { legacy = null; }
-    store = migrateHistory(Array.isArray(legacy) ? legacy : [], now);
-    if (storageSet(LISTS_KEY, JSON.stringify(store))) storageSet(HISTORY_KEY, null);
-  } else if (storageGet(HISTORY_KEY) !== null) storageSet(HISTORY_KEY, null);
-  state.store = store;
-  try { state.journal = normalizeJournal(JSON.parse(storageGet(JOURNAL_KEY) || '[]')); } catch { state.journal = []; }
+  const loaded = persistence.load(now);
+  state.store = loaded.store || createStore(now);
+  state.journal = loaded.journal || [];
+  state.storageBlocked = loaded.blocked;
+  if (loaded.blocked) message(`Données non modifiables. ${loaded.error?.message || 'Stockage inaccessible.'} Ouvre Fichiers pour exporter la copie de récupération ou restaurer une sauvegarde.`, 'error');
 }
 
 function loadPreferences() {
   try {
     const prefs = JSON.parse(storageGet(PREFS_KEY) || '{}');
+    setLanguage(prefs.language);
     document.documentElement.dataset.theme = prefs.theme === 'light' ? 'light' : 'dark';
     if (['all', 'DataMatrix', 'QRCode', 'linear'].includes(prefs.mode)) ui.formatSelect.value = prefs.mode;
     ui.autoCopy.checked = prefs.autoCopy === true;
@@ -462,12 +493,17 @@ function loadPreferences() {
     state.customShortcut = normalizeScanShortcut(prefs.customShortcut);
     ui.scanShortcut.value = restoredScanShortcut(prefs.scanShortcut, host?.platform ?? null);
     if (ui.scanShortcut.value === 'custom' && !state.customShortcut) ui.scanShortcut.value = 'none';
-    if (ui.keepHistory.checked) loadLists();
-    else for (const key of [HISTORY_KEY, LISTS_KEY, JOURNAL_KEY]) storageSet(key, null);
+    // A preference read must never delete stored inventory. The memory opt-out
+    // is acted on only when the user explicitly changes the setting.
   } catch {
-    state.store = null;
+    message('Les préférences sont illisibles ; les données d’inventaire sont chargées séparément.', 'warning');
   }
+  let savedInventory = false, storageInaccessible = false;
+  try { savedInventory = [STORAGE_KEYS.workspace, LISTS_KEY, HISTORY_KEY].some((key) => window.localStorage.getItem(key) !== null); }
+  catch { storageInaccessible = true; }
+  if (ui.keepHistory.checked || savedInventory || storageInaccessible) loadLists();
   state.store ??= createStore(new Date().toISOString());
+  state.lastCommitted = { store: state.store, journal: state.journal };
   updateThemeLabel();
   updateVolumeLabel();
   updateUiScale();
@@ -488,7 +524,8 @@ function displayTime(iso) {
 }
 
 function selectedCopyText(record) {
-  const fields = parseLabelFields(record.text);
+  const parsedFields = parseLabelFields(record.text) || {};
+  const fields = { serial: record.serial ?? parsedFields.serial, product: record.product ?? parsedFields.product };
   const mode = ui.copyMode?.value || 'raw';
   return fields && mode !== 'raw' ? fields[mode] || record.text : record.text;
 }
@@ -620,16 +657,17 @@ function showResult(record, listId = null) {
   ui.deleteResult.hidden = !list;
   ui.copyResult.disabled = false;
   ui.fieldCards.replaceChildren();
-  const fields = parseLabelFields(record.text);
+  const parsed = parseLabelFields(record.text) || {};
+  const fields = { serial: record.serial ?? parsed.serial, product: record.product ?? parsed.product };
   if (fields) {
     for (const [key, label] of [['serial', 'Numéro de série'], ['product', 'Référence produit']]) {
       if (!fields[key]) continue;
       const card = element('div', 'field-card');
-      const button = element('button', 'field-copy', 'Copier');
+      const button = element('button', 'field-copy', t('Copier'));
       button.type = 'button';
       button.setAttribute('aria-label', `Copier : ${label}`);
       button.addEventListener('click', () => copyText(fields[key]));
-      card.append(element('span', 'field-label', label), element('span', 'field-value', fields[key]), button);
+      card.append(element('span', 'field-label', t(label)), element('span', 'field-value', fields[key]), button);
       ui.fieldCards.append(card);
     }
   }
@@ -638,6 +676,7 @@ function showResult(record, listId = null) {
   if (url) ui.openLink.title = url;
   else ui.openLink.removeAttribute('title');
   workspace?.notifyResult(record, { announce: false });
+  inventoryUI?.setDetail(record, listId);
 }
 
 function revealResult(record, listId) {
@@ -820,7 +859,7 @@ function filteredHistory() {
   const { items } = viewedList();
   const needle = ui.searchHistory.value.trim().toLocaleLowerCase('fr');
   return !needle ? items : items.filter((record) =>
-    `${record.text} ${formatLabel(record.format)}`.toLocaleLowerCase('fr').includes(needle));
+    `${record.text} ${record.serial} ${record.product} ${record.state} ${record.location} ${record.equipmentType} ${record.note} ${formatLabel(record.format)}`.toLocaleLowerCase('fr').includes(needle));
 }
 
 function currentHistoryPage() {
@@ -875,7 +914,7 @@ function removeHistoryRecords(keys) {
   state.store = result.store;
   forgetSeen(removed);
   if (result.removed) {
-    persist();
+    if (!persist()) return;
     renderScanResult();
     renderActiveList();
   }
@@ -1030,9 +1069,11 @@ function renderHistory() {
   }
 }
 
-function acceptResult(result, source = 'image') {
+function acceptResult(result, source = 'image', context = captureContext(state)) {
   if (typeof result.text !== 'string') return false;
+  if (state.storageBlocked || !captureIsCurrent(state, context, source === 'image' ? 'image' : 'camera')) return false;
   const format = result.symbology || result.format || 'Inconnu';
+  if (!checkAddition(state.store, context.listId, { ...result, format }, state).allowed) { explainQuota(); return false; }
   const key = `${format}\0${result.text}`;
   const now = Date.now();
   if (source === 'camera') {
@@ -1044,7 +1085,7 @@ function acceptResult(result, source = 'image') {
     }
   }
   const timestamp = new Date(now).toISOString();
-  const step = addRead(state.store, { format, text: result.text }, timestamp);
+  const step = addRead(state.store, { ...result, format, text: result.text }, timestamp, { listId: context.listId, captureMethod: source });
   if (!step.added) {
     // A full list keeps its codes: the read is refused, never an old code dropped.
     if (step.reason === 'full') {
@@ -1054,14 +1095,15 @@ function acceptResult(result, source = 'image') {
     return false;
   }
   state.store = step.store;
-  const logged = appendJournal(state.journal, { format, text: result.text, list: step.list }, timestamp);
+  const logged = appendJournal(state.journal, { format, text: result.text, list: step.list, item: step.item }, timestamp);
   state.journal = logged.journal;
   state.lastRead = { listId: step.list.id, format, text: result.text, undo: step.undo, journalId: logged.entry.id };
+  if (!persist()) return false;
   if (step.list.id === viewedList().id) state.historyPage = 0;
   renderScanResult({ fresh: true, bumped: !step.isNew });
   renderActiveList();
   refreshVisibleLists();
-  persist();
+  if (step.warnings?.length) message('Certaines informations diffèrent ou cette série existe dans un autre contexte. Les fiches sont conservées ; vérifie-les et utilise Modifier la fiche pour corriger.', 'warning');
   workspace.notifyResult({ ...step.item, format: formatLabel(format) });
   signal(step.isNew ? 'new' : 'repeat');
   if (ui.autoCopy.checked) void copyText(selectedCopyText(step.item), true);
@@ -1073,14 +1115,18 @@ function undoLastRead() {
   const read = state.lastRead;
   if (!read?.undo) return;
   const result = undoRead(state.store, read.undo);
-  if (result.undone) state.store = result.store;
+  if (!result.undone) {
+    toast(result.reason === 'changed-since-read' ? 'La fiche a été modifiée depuis cette lecture. Annulation refusée pour conserver les corrections.' : 'Cette lecture ne peut plus être annulée.');
+    return;
+  }
+  state.store = result.store;
   state.journal = removeJournalEntry(state.journal, read.journalId);
   forgetSeen([read]);
   state.lastRead = null;
   renderScanResult();
   renderActiveList();
   refreshVisibleLists();
-  persist();
+  if (!persist()) return;
   toast(result.undone ? 'Lecture annulée' : 'Ce code n’est plus dans la liste');
   (ui.manualScan.hidden ? ui.startCamera.hidden ? ui.cameraToggle : ui.startCamera : ui.manualScan).focus({ preventScroll: true });
 }
@@ -1641,10 +1687,11 @@ async function captureManualFrame() {
       document.hidden || ui.video.readyState < 2 || !ui.video.videoWidth) return null;
   const source = videoCrop();
   const size = cameraFrameSize(source.width, source.height);
+  const context = captureContext(state);
   return {
     image: await captureVideoFrame(size, source),
     ...size, region: getScanRegion(size.width, size.height, 'center'),
-    cameraToken: state.cameraToken, revision: state.detectionRevision,
+    ...context,
     mode: ui.formatSelect.value, profile: ui.detectionProfile.value, tryHarder: ui.tryHarder.checked,
   };
 }
@@ -1970,6 +2017,7 @@ function releaseCamera(update = true) {
 }
 
 function stopAll() {
+  state.ocrAbort?.abort();
   state.pressedKeys.clear();
   state.imageToken += 1;
   state.imageAbort?.abort();
@@ -2085,6 +2133,7 @@ async function scanFrame(token, cycle) {
   const started = performance.now();
   try {
     if (ui.video.readyState >= 2 && ui.video.videoWidth > 0) {
+      const context = captureContext(state);
       const source = videoCrop();
       const size = cameraFrameSize(source.width, source.height);
       const image = await captureVideoFrame(size, source);
@@ -2103,7 +2152,7 @@ async function scanFrame(token, cycle) {
         ui.overlayCanvas.hidden = true;
         ui.scanMetrics.textContent = `${size.width} × ${size.height} · analyse ${Math.round(performance.now() - started)} ms`;
         let accepted = false;
-        for (const result of results) accepted = acceptResult(result, 'camera') || accepted;
+        for (const result of results) accepted = acceptResult(result, 'camera', context) || accepted;
         // Only a reading keeps the automatic lamp lit: a code left in view, already read, does not.
         if (accepted) {
           state.scanActivityAt = performance.now();
@@ -2141,7 +2190,7 @@ async function openBitmap(file) {
 }
 
 async function importFiles(input) {
-  if (!state.ready || state.importing) return;
+  if (!state.ready || state.importing || state.storageBlocked) return;
   const files = Array.from(input).filter((file) => file.type.startsWith('image/') || /\.(png|jpe?g|webp|bmp|gif|avif)$/i.test(file.name));
   if (!files.length) { message('Choisis une image PNG, JPEG, WebP ou BMP contenant un code.', 'warning'); return; }
   if (files.length > 50) { message('Sélectionne au maximum 50 images à la fois.', 'warning'); return; }
@@ -2150,57 +2199,65 @@ async function importFiles(input) {
   prepareSound();
   state.importing = true;
   const token = ++state.imageToken;
+  const context = captureContext(state);
+  const original = state.store;
   state.imageAbort?.abort();
   state.imageAbort = new AbortController();
-  setControls();
-  message();
-  let found = 0;
-  const failures = [];
+  setControls(); message();
+  const reads = [], failures = [];
+  let fatal = false;
   for (const [index, file] of files.entries()) {
-    if (token !== state.imageToken) break;
+    if (token !== state.imageToken || !captureIsCurrent(state, context, 'image')) return;
     let bitmap;
     try {
       status(`Lecture de l’image ${index + 1}/${files.length}…`, 'loading');
       if (file.size > MAX_IMAGE_BYTES) throw new Error('Image trop volumineuse (maximum 30 Mo).');
       bitmap = await openBitmap(file);
-      if (token !== state.imageToken) break;
+      if (token !== state.imageToken) return;
       if (!bitmap.width || !bitmap.height || bitmap.width * bitmap.height > 60000000) throw new Error('Image trop grande (maximum 60 mégapixels).');
       const scale = Math.min(1, 4096 / Math.max(bitmap.width, bitmap.height));
       const canvas = ui.previewCanvas;
-      canvas.width = Math.round(bitmap.width * scale);
-      canvas.height = Math.round(bitmap.height * scale);
-      const context = canvas.getContext('2d', { willReadFrequently: true });
-      context.fillStyle = '#fff';
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      canvas.hidden = false;
-      ui.video.hidden = true;
-      ui.emptyState.hidden = true;
-      ui.overlayCanvas.hidden = true;
-      const scanStarted = performance.now();
-      const results = await decodeImage(context.getImageData(0, 0, canvas.width, canvas.height), {
-        mode: ui.formatSelect.value, tryHarder: ui.tryHarder.checked,
-        profile: ui.detectionProfile.value, region: 'full', budgetMs: 1500,
-        signal: state.imageAbort?.signal,
+      canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale);
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      canvas.hidden = false; ui.video.hidden = true; ui.emptyState.hidden = true; ui.overlayCanvas.hidden = true;
+      const started = performance.now();
+      const results = await decodeImage(ctx.getImageData(0, 0, canvas.width, canvas.height), {
+        mode: ui.formatSelect.value, tryHarder: ui.tryHarder.checked, profile: ui.detectionProfile.value,
+        region: 'full', budgetMs: 1500, signal: state.imageAbort.signal,
       });
-      if (token !== state.imageToken) break;
-      found += results.length;
+      if (token !== state.imageToken) return;
       drawBoxes(results, canvas.width, canvas.height);
-      ui.scanMetrics.textContent = `${canvas.width} × ${canvas.height} · analyse ${Math.round(performance.now() - scanStarted)} ms`;
-      results.forEach((result) => acceptResult(result));
+      ui.scanMetrics.textContent = `${canvas.width} × ${canvas.height} · analyse ${Math.round(performance.now() - started)} ms`;
+      reads.push(...results.map((result) => ({ text: result.text, format: result.symbology || result.format || 'Inconnu' })));
       if (!results.length) failures.push(`${file.name || 'Image collée'} : aucun code reconnu.`);
     } catch (error) {
-      failures.push(`${file.name || 'Image collée'} : ${error?.message?.startsWith('Image trop') ? error.message : 'image illisible ou format non pris en charge ; essaie un JPEG ou PNG.'}`);
+      fatal = true; failures.push(`${file.name || 'Image collée'} : ${error?.message || 'Image illisible.'}`);
     } finally { bitmap?.close?.(); }
   }
-  if (token !== state.imageToken) return;
-  state.importing = false;
-  state.imageAbort = null;
-  setControls();
-  status(found ? `${found} code${found > 1 ? 's' : ''} lu${found > 1 ? 's' : ''}` : 'Aucun code reconnu', found ? 'success' : 'warning');
-  if (failures.length) {
-    message(`${failures.slice(0, 3).join(' ')}${failures.length > 3 ? ` Et ${failures.length - 3} autre(s) image(s).` : ''} Vérifie le format sélectionné, la netteté et les reflets.`, 'warning');
+  if (token !== state.imageToken || !captureIsCurrent(state, context, 'image')) return;
+  state.importing = false; state.imageAbort = null; setControls();
+  if (fatal || state.store !== original) {
+    message(`${failures.join(' ')} Aucun code du lot ajouté. Recommence après correction.`, 'warning');
+    status('Import non enregistré', 'warning'); return;
   }
+  if (!reads.length) { message(failures.join(' '), 'warning'); status('Aucun code reconnu', 'warning'); return; }
+  const existing = new Set(activeList(state.store).items.map(codeKey));
+  const newKeys = new Set(reads.filter((read) => !existing.has(codeKey(read))).map(codeKey));
+  if (discoveryApplies(state.capabilities, state.entitlement) && (newKeys.size && (state.store.lists.length > 1 || inventorySize(state.store).codes + newKeys.size > DISCOVERY.codes))) {
+    explainQuota(); status('Import non enregistré', 'warning'); return;
+  }
+  const batch = addReadBatch(state.store, state.journal, reads, new Date().toISOString(), { listId: context.listId, captureMethod: 'image' });
+  if (!batch.added) { message('Le lot ne tient pas dans la liste ou contient une donnée invalide. Aucun code ajouté.', 'warning'); return; }
+  state.store = batch.store; state.journal = batch.journal;
+  if (!persist()) return;
+  const last = batch.steps.at(-1);
+  state.lastRead = { listId: last.listId, format: last.item.format, text: last.item.text, undo: last.undo, journalId: last.journalId };
+  renderScanResult({ fresh: true }); renderActiveList(); refreshVisibleLists();
+  signal(batch.steps.some((step) => step.isNew) ? 'new' : 'repeat');
+  status(`${batch.steps.length} ${getLanguage() === 'en' ? 'readings saved' : 'lectures enregistrées'}`, 'success');
+  if (failures.length) message(failures.join(' '), 'warning');
+  if (batch.warnings?.length) message('Certaines séries ou métadonnées diffèrent. Les fiches existantes sont conservées ; vérifie les informations.', 'warning');
   flushSharedFiles();
 }
 
@@ -2214,7 +2271,8 @@ function today() {
 
 /** CSV of one list, or of its selected codes. */
 function listCsv(list, { selection = false } = {}) {
-  const items = selection ? partitionHistorySelection(list.items, state.selectedHistory).removed : list.items;
+  const items = selection ? partitionHistorySelection(list.items, state.selectedHistory).removed
+    : list.id === viewedList().id && ui.searchHistory.value.trim() ? filteredHistory() : list.items;
   if (!items.length) return null;
   return {
     name: `ScanCam-${fileSlug(list.name)}-${today()}${selection ? '-selection' : ''}.csv`,
@@ -2226,6 +2284,7 @@ function listCsv(list, { selection = false } = {}) {
 /** In the app: « Enregistrer sous » or the share sheet. In a browser: a download. */
 function deliverCsv(csv, { share = false } = {}) {
   if (!csv) return;
+  if (host?.supportsRequests) { void deliverFile(csv.name, 'text/csv', new TextEncoder().encode(csv.text), share); return; }
   if (share) { host?.shareFile({ name: csv.name, mime: 'text/csv', text: csv.text }); return; }
   if (host?.saveFile({ name: csv.name, mime: 'text/csv', text: csv.text })) return;
   const url = URL.createObjectURL(new Blob([csv.text], { type: 'text/csv;charset=utf-8' }));
@@ -2236,7 +2295,213 @@ function deliverCsv(csv, { share = false } = {}) {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast(csv.done);
+  toast(getLanguage() === 'en' ? 'Download handed to the browser.' : 'Téléchargement remis au navigateur.');
+}
+
+/** A successful native reply confirms write/handoff; browsers acknowledge only
+ * the download handoff, since a page cannot observe the final filesystem write. */
+async function deliverFile(name, mime, bytes, share = false) {
+  try {
+    if (host?.supportsRequests) {
+      const max = Math.min(MAX_NATIVE_FILE_BYTES, state.capabilities.limits?.maxFileBytes || MAX_NATIVE_FILE_BYTES);
+      if (bytes.byteLength > max) throw new Error('Fichier trop volumineux pour cet hôte (16 Mo maximum). Exporte les listes séparément.');
+      const response = await host.request(share ? 'share-file' : 'save-file', { name, mime, base64: bytesToBase64(bytes) }, { timeoutMs: 120000 });
+      if (response.status === 'cancelled') return false;
+      if (response.status !== 'ok') throw new Error(response.status === 'unavailable' ? 'Ce format de fichier n’est pas disponible dans cet hôte.' : 'L’écriture ou le partage n’a pas été confirmé.');
+      toast(`${getLanguage() === 'en' ? 'File handed to the system' : 'Fichier remis au système'} : ${name}`);
+      return true;
+    }
+    if (host) throw new Error('Mets à jour l’application native pour enregistrer Excel ou JSON. Le CSV reste disponible.');
+    const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+    const link = document.createElement('a'); link.href = url; link.download = name; document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    toast(getLanguage() === 'en' ? 'Download handed to the browser.' : 'Téléchargement remis au navigateur.');
+    return true;
+  } catch (error) { message(error.message, 'error'); return false; }
+}
+
+function exportRows(scope) {
+  if (scope === 'all') return state.store.lists.flatMap((list) => list.items.map((item) => ({ ...item, list: list.name })));
+  if (scope === 'journal') return state.journal.map((entry) => ({ ...entry.snapshot, ...entry, count: entry.snapshot?.count ?? 1 }));
+  const list = viewedList();
+  const items = scope === 'selection' ? partitionHistorySelection(list.items, state.selectedHistory).removed
+    : scope === 'filtered' ? filteredHistory() : list.items;
+  return items.map((item) => ({ ...item, list: list.name }));
+}
+
+async function exportInventory(kind, scope) {
+  const rows = exportRows(scope);
+  if (!rows.length) { message(getLanguage() === 'en' ? 'No data in this export scope.' : 'Aucune donnée dans ce périmètre d’export.', 'warning'); return; }
+  try {
+    const bytes = kind === 'xlsx' ? toXlsx(rows, { list: true, count: true }) : new TextEncoder().encode(toCsv(rows, { list: true, count: true }));
+    const mime = kind === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv';
+    await deliverFile(`ScanCam-${scope}-${today()}.${kind}`, mime, bytes);
+  } catch (error) { message(error.message, 'error'); }
+}
+
+function explainQuota() {
+  if (state.running && ui.scanMode.value === 'auto' && !state.autoPaused) toggleAutoPause();
+  messageWithAction(getLanguage() === 'en' ? 'Discovery holds one list and 30 distinct codes. Delete a code to free space, or unlock the app. Your data remains readable and exportable.'
+    : 'La découverte conserve une liste de 30 codes distincts. Supprime un code pour libérer une place, ou débloque l’application. Tes données restent consultables et exportables.',
+  'warning', t('Édition et achat'), () => inventoryUI?.showCommerce());
+}
+
+function invalidateCaptures() {
+  state.detectionRevision += 1;
+  manualScanner?.cancel();
+  state.imageToken += 1;
+  state.imageAbort?.abort(); state.imageAbort = null; state.importing = false;
+  state.ocrAbort?.abort();
+  state.seen.clear(); state.visibleCodes.clear();
+}
+
+async function refreshCapabilities() {
+  if (!host?.supportsRequests) {
+    state.capabilities = { edition: 'free', ocr: false, purchases: false };
+  } else {
+    state.capabilities = { edition: 'store', ocr: false, purchases: false };
+    const response = await host.request('capabilities', {}, { timeoutMs: 5000 });
+    if (response.status === 'ok' && ['store', 'free'].includes(response.edition) && response.platform === host.platform) {
+      state.capabilities = { ...response, ocr: response.ocr === true, purchases: response.purchases === true };
+      if (response.edition === 'store') {
+        const entitlement = await host.request('entitlement', {}, { timeoutMs: 10000 });
+        if (entitlement.status === 'ok') state.entitlement = normalizeEntitlement(entitlement);
+      }
+    } else message(getLanguage() === 'en' ? 'Native services are unavailable. Discovery and data export remain available.' : 'Les services natifs ne répondent pas. La découverte et l’accès aux données restent disponibles.', 'warning');
+  }
+  inventoryUI?.render();
+}
+
+async function purchaseAction(action) {
+  if (!host?.supportsRequests || state.purchaseBusy) return;
+  state.purchaseBusy = true; inventoryUI?.render();
+  try {
+    const response = await host.request(action, {}, { timeoutMs: 120000 });
+    if (response.status === 'ok') state.entitlement = normalizeEntitlement(response);
+    else if (response.status !== 'cancelled') message(getLanguage() === 'en' ? 'The Store could not confirm the operation. Retry Restore purchases when connected.' : 'Le magasin n’a pas confirmé l’opération. Réessaie Restaurer les achats avec une connexion.', 'warning');
+    // A cancelled or failed request does not revoke a previously confirmed right.
+  } finally { state.purchaseBusy = false; inventoryUI?.render(); }
+}
+
+/** OCR shares the current video and central guide; no second camera is opened. */
+async function readPrintedText(file, context) {
+  if (!state.capabilities.ocr || !host?.supportsRequests || !captureIsCurrent(state, context)) return null;
+  state.ocrAbort?.abort(); const abort = new AbortController(); state.ocrAbort = abort;
+  inventoryUI?.render();
+  let bitmap;
+  try {
+    let source, crop;
+    if (file) {
+      if (file.size > MAX_IMAGE_BYTES) throw new Error('Image trop volumineuse (30 Mo maximum).');
+      bitmap = await openBitmap(file); source = bitmap;
+      if (!bitmap.width || !bitmap.height || bitmap.width * bitmap.height > 60000000) throw new Error('Image trop grande.');
+      crop = { x: 0, y: 0, width: bitmap.width, height: bitmap.height };
+    } else {
+      if (!state.running || ui.video.readyState < 2 || !ui.video.videoWidth) throw new Error(getLanguage() === 'en' ? 'Start the camera before reading text.' : 'Active la caméra avant de lire le texte.');
+      source = ui.video; const visible = videoCrop();
+      const center = getScanRegion(Math.round(visible.width), Math.round(visible.height), 'center');
+      crop = { x: visible.x + center.x, y: visible.y + center.y, width: center.width, height: center.height };
+    }
+    const scale = Math.min(1, 2000 / Math.max(crop.width, crop.height));
+    const canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.round(crop.width * scale)); canvas.height = Math.max(1, Math.round(crop.height * scale));
+    canvas.getContext('2d').drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9)); canvas.width = canvas.height = 1;
+    if (!blob || blob.size > 4 * 1024 * 1024) throw new Error('Image OCR trop volumineuse (4 Mo maximum).');
+    if (abort.signal.aborted || !captureIsCurrent(state, context)) return null;
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const response = await host.request('ocr', { mime: 'image/jpeg', base64: bytesToBase64(bytes) }, { signal: abort.signal, timeoutMs: 20000 });
+    bytes.fill(0);
+    if (abort.signal.aborted || !captureIsCurrent(state, context) || response.status === 'cancelled') return null;
+    if (response.status !== 'ok') throw new Error(getLanguage() === 'en' ? 'Text recognition did not complete. You can enter the identifier manually.' : 'La reconnaissance n’a pas abouti. Tu peux saisir l’identifiant manuellement.');
+    const text = typeof response.text === 'string' ? response.text : '';
+    if (text.length > 100000) throw new Error('Texte OCR trop long.');
+    const candidates = [...new Set((Array.isArray(response.lines) ? response.lines.map((line) => line.text) : text.split(/\r?\n/)).filter((line) => typeof line === 'string' && line.length > 0 && line.length <= 160))].slice(0, 100);
+    if (!text) throw new Error(getLanguage() === 'en' ? 'No text recognised. Try better lighting or enter it manually.' : 'Aucun texte reconnu. Améliore l’éclairage ou utilise la saisie manuelle.');
+    return { text, candidates };
+  } finally {
+    bitmap?.close?.();
+    if (state.ocrAbort === abort) state.ocrAbort = null;
+    inventoryUI?.render(); setControls();
+  }
+}
+
+function mountInventory() {
+  inventoryUI = mountInventoryUI({
+    openDialog, closeDialog, notify: message,
+    getState: () => state, getActiveList: () => activeList(state.store),
+    defaultExportScope: () => state.selectedHistory.size ? 'selection' : ui.searchHistory.value.trim() ? 'filtered' : 'current',
+    onLanguage(language) { setLanguage(language); savePreferences(); translateStatic(); inventoryUI.render(); setControls(); },
+    beginTextCapture() {
+      if (state.storageBlocked) return null;
+      manualScanner.cancel();
+      if (state.running && ui.scanMode.value === 'auto' && !state.autoPaused) toggleAutoPause();
+      return captureContext(state);
+    },
+    cancelOcr() { state.ocrAbort?.abort(); }, onOcr: readPrintedText,
+    onCapture(data, context) {
+      if (!data.text || !context || !captureIsCurrent(state, context)) { message(getLanguage() === 'en' ? 'This capture was cancelled. Open text entry again.' : 'Cette capture a été interrompue. Rouvre la saisie.', 'warning'); return false; }
+      return acceptResult({ ...data, format: 'Text', corrections: { serial: data.serial, product: data.product } }, data.ocrText ? 'ocr' : 'manual', context);
+    },
+    onEdit({ item, listId }, patch) {
+      if (state.storageBlocked) return false;
+      const result = editItem(state.store, listId, item.id, patch, new Date().toISOString());
+      if (!result.updated) { message(result.reason || 'Modification impossible.', 'warning'); return false; }
+      state.store = result.store;
+      if (!persist()) return false;
+      renderScanResult(); renderActiveList(); refreshVisibleLists(); toast(getLanguage() === 'en' ? 'Equipment saved.' : 'Fiche enregistrée.');
+      if (result.warnings?.length) message('Cette série figure dans plusieurs contextes. Vérifie les fiches ; leurs données restent séparées.', 'warning');
+      return true;
+    },
+    onContext(listId, context) {
+      if (state.storageBlocked) return false;
+      invalidateCaptures();
+      state.store = setListContext(state.store, listId, context, new Date().toISOString());
+      return persist();
+    },
+    onExport: exportInventory,
+    async onBackup() {
+      try {
+        if (state.storageBlocked) throw new Error('Une sauvegarde complète ne peut pas être garantie : utilise Copie de récupération pour conserver les données originales.');
+        const text = createBackup({ store: state.store, journal: state.journal, preferences: JSON.parse(storageGet(PREFS_KEY) || '{}') });
+        await deliverFile(`ScanCam-sauvegarde-${today()}.json`, 'application/json', new TextEncoder().encode(text));
+      } catch (error) { message(error.message, 'error'); }
+    },
+    async onRecovery() {
+      try { await deliverFile(`ScanCam-recuperation-${today()}.json`, 'application/json', new TextEncoder().encode(persistence.exportRaw())); }
+      catch (error) { message(error.message, 'error'); }
+    },
+    async onPrepareRestore(file) {
+      if (file.size > 32 * 1024 * 1024) throw new Error('Sauvegarde trop volumineuse (32 Mo maximum).');
+      return parseBackup(await file.text(), new Date().toISOString());
+    },
+    restoreSummary(backup, mode) {
+      const preview = previewRestore({ store: state.store, journal: state.journal }, backup, { mode });
+      return getLanguage() === 'en' ? `${preview.incomingLists} lists, ${preview.incomingCodes} codes, ${preview.incomingJournal} log entries. ${mode === 'replace' ? `${preview.replacedCodes} current codes will be replaced; an original recovery copy is saved first.` : 'Lists will be added with their metadata.'}`
+        : `${preview.incomingLists} listes, ${preview.incomingCodes} codes, ${preview.incomingJournal} lectures. ${mode === 'replace' ? `${preview.replacedCodes} codes actuels seront remplacés ; une copie de récupération est conservée avant le remplacement.` : 'Les listes seront ajoutées avec leurs métadonnées.'}`;
+    },
+    onRestore(backup, mode) {
+      try {
+        const restored = restoreBackup({ store: state.store, journal: state.journal }, backup, { mode });
+        // Recovery copies the original storage before the user's confirmed replacement.
+        persistence.recover(restored, new Date().toISOString(), { previous: { store: state.store, journal: state.journal } });
+        invalidateCaptures(); state.store = restored.store; state.journal = restored.journal; state.storageBlocked = false;
+        ui.keepHistory.checked = true; state.lastCommitted = { store: state.store, journal: state.journal };
+        state.lastRead = null; state.viewListId = state.store.activeId; state.selectedHistory.clear();
+        if (mode === 'replace' && restored.preferences) {
+          if (storageSet(PREFS_KEY, JSON.stringify({ ...restored.preferences, keepHistory: true }))) {
+            loadPreferences(); workspace.applyMotion(ui.motionPreference.value); workspace.applyDensity(ui.densityPreference.value);
+            translateStatic(); inventoryUI.languageSelect.value = getLanguage();
+          } else message('Les données sont restaurées, mais les préférences n’ont pas pu être mémorisées.', 'warning');
+        }
+        renderScanResult(); renderActiveList(); refreshVisibleLists(); inventoryUI.render(); setControls();
+        toast(getLanguage() === 'en' ? 'Backup restored.' : 'Sauvegarde restaurée.');
+        if (discoveryApplies(state.capabilities, state.entitlement) && (inventorySize(state.store).codes > 30 || state.store.lists.length > 1)) explainQuota();
+        return true;
+      } catch (error) { message(error.message, 'error'); return false; }
+    },
+    onPurchase: purchaseAction,
+  });
+  inventoryUI.languageSelect.value = getLanguage();
 }
 
 function exportHistory() {
@@ -2274,18 +2539,23 @@ async function importCsvFile(file) {
   try { read = readCodesCsv(text, now, { fileName: file.name }); }
   catch (error) { message(error?.message || 'Fichier CSV non reconnu.', 'warning'); return; }
   if (!read.drafts.length) { message('Aucun code à importer dans ce fichier.', 'warning'); return; }
-  const added = addLists(state.store, read.drafts, now);
-  state.store = added.store;
-  persist();
-  renderActiveList();
-  refreshVisibleLists();
+  if (read.skipped) { message(`${read.skipped} ligne(s) invalide(s) ou contradictoire(s). Aucun import effectué ; corrige le fichier pour importer l’ensemble.`, 'warning'); return; }
+  const before = state.store;
+  // Discovery can import into its empty starter list after explicit preview.
+  const replacingEmpty = discoveryApplies(state.capabilities, state.entitlement) && before.lists.length === 1 && before.lists[0].items.length === 0 && read.drafts.length === 1;
+  const base = replacingEmpty ? { ...before, lists: [], activeId: null } : before;
+  const added = addLists(base, read.drafts, now);
+  if (!added.created.length || added.skipped) { message('Import impossible dans les capacités disponibles. Aucun code ajouté.', 'warning'); return; }
+  if (!checkProposedStore(before, added.store, state).allowed) { explainQuota(); return; }
   const codes = added.created.reduce((sum, list) => sum + list.items.length, 0);
-  const lost = read.skipped + added.skipped;
-  if (added.created.length) {
-    toast(`${plural(codes, 'code importé', 'codes importés')} dans ${added.created.length > 1 ? `${added.created.length} listes` : `« ${added.created[0].name} »`}`);
-  }
-  if (!added.created.length) message(`Nombre maximal de listes atteint (${LIMITS.lists}) : supprime une liste avant d’importer.`, 'warning');
-  else if (lost) message(`${plural(lost, 'ligne ignorée', 'lignes ignorées')} : contenu invalide, liste pleine ou nombre de listes atteint.`, 'warning');
+  confirmThen({ title: getLanguage() === 'en' ? 'Import preview' : 'Aperçu de l’import',
+    text: getLanguage() === 'en' ? `${codes} codes in ${added.created.length} list(s). Confirm to import the whole file.` : `${codes} codes dans ${added.created.length} liste(s). Confirme pour importer le fichier entier.`,
+    accept: t('Importer'), run: () => {
+      if (state.store !== before) { message('Les listes ont changé depuis l’aperçu. Recommence l’import.', 'warning'); return; }
+      invalidateCaptures(); state.store = added.store;
+      if (!persist()) return;
+      renderActiveList(); refreshVisibleLists(); toast(`${codes} ${getLanguage() === 'en' ? 'codes imported.' : 'codes importés.'}`);
+    } });
 }
 
 function openList(id) {
@@ -2300,8 +2570,9 @@ function openList(id) {
 function activateList(id) {
   const list = findList(state.store, id);
   if (!list) return;
+  invalidateCaptures();
   state.store = setActive(state.store, id);
-  persist();
+  if (!persist()) return;
   renderActiveList();
   refreshVisibleLists();
   toast(`Les lectures vont dans « ${list.name} »`);
@@ -2438,15 +2709,17 @@ function pickList(id) {
   if (picker.mode === 'transfer') {
     const move = !ui.listPickerCopy.checked;
     const result = transferItems(state.store, picker.fromId, id, state.selectedHistory, { move });
+    if (!checkProposedStore(state.store, result.store, state).allowed) { explainQuota(); return; }
     state.store = result.store;
     if (move && result.transferred) state.selectedHistory.clear();
     closeDialog();
-    persist();
+    if (!persist()) return;
     renderScanResult();
     renderActiveList();
     refreshVisibleLists();
     if (result.transferred) toast(`${plural(result.transferred, 'code')} ${move ? (result.transferred > 1 ? 'déplacés' : 'déplacé') : (result.transferred > 1 ? 'copiés' : 'copié')} vers « ${target.name} »`);
-    if (result.skipped) message(`« ${target.name} » est pleine : ${plural(result.skipped, 'code est resté', 'codes sont restés')} dans la liste d’origine.`, 'warning');
+    if (result.skipped) message(`« ${target.name} » : ${plural(result.skipped, 'code est resté', 'codes sont restés')} dans la liste d’origine (capacité ou informations différentes).`, 'warning');
+    if (result.warnings?.length) message('Des fiches ont des informations différentes. Elles sont conservées dans leurs listes d’origine pour éviter une fusion destructive.', 'warning');
     return;
   }
   closeDialog();
@@ -2461,7 +2734,7 @@ function submitPicker(event) {
     const id = picker.renameId;
     state.store = renameList(state.store, id, ui.listPickerName.value);
     picker.renameId = null;
-    persist();
+    if (!persist()) return;
     renderActiveList();
     renderScanResult();
     refreshVisibleLists();
@@ -2471,12 +2744,14 @@ function submitPicker(event) {
     ui.listPickerOptions.querySelector(`[data-rename-list="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
     return;
   }
+  if (discoveryApplies(state.capabilities, state.entitlement)) { explainQuota(); return; }
+  invalidateCaptures();
   const created = createList(state.store, ui.listPickerName.value, new Date().toISOString(), { activate: picker?.mode !== 'transfer' });
   if (!created.list) { message(`Nombre maximal de listes atteint (${LIMITS.lists}).`, 'warning'); return; }
   state.store = created.store;
   if (picker?.mode === 'transfer') { pickList(created.list.id); return; }
   closeDialog();
-  persist();
+  if (!persist()) return;
   renderActiveList();
   refreshVisibleLists();
   toast(`« ${created.list.name} » créée : les lectures y vont désormais`);
@@ -2484,6 +2759,7 @@ function submitPicker(event) {
 
 function openNameDialog(action, listId = null) {
   const list = listId ? findList(state.store, listId) : null;
+  if (action === 'create' && discoveryApplies(state.capabilities, state.entitlement)) { explainQuota(); return; }
   if (action === 'create' && state.store.lists.length >= LIMITS.lists) {
     message(`Nombre maximal de listes atteint (${LIMITS.lists}) : supprime une liste pour en créer une autre.`, 'warning');
     return;
@@ -2504,16 +2780,18 @@ function submitName(event) {
     state.store = renameList(state.store, action.listId, ui.nameInput.value);
     closeDialog();
   } else {
+    if (discoveryApplies(state.capabilities, state.entitlement)) { explainQuota(); return; }
+    invalidateCaptures();
     const created = createList(state.store, ui.nameInput.value, now);
     if (!created.list) { closeDialog(); message(`Nombre maximal de listes atteint (${LIMITS.lists}).`, 'warning'); return; }
     state.store = created.store;
     closeDialog();
-    toast(`« ${created.list.name} » créée : les lectures y vont désormais`);
   }
-  persist();
+  if (!persist()) return;
   renderActiveList();
   renderScanResult();
   refreshVisibleLists();
+  toast(action?.action === 'rename' ? (getLanguage() === 'en' ? 'List renamed.' : 'Liste renommée.') : (getLanguage() === 'en' ? 'List created.' : 'Liste créée.'));
 }
 
 function confirmThen({ title, text, accept, run }) {
@@ -2558,7 +2836,7 @@ function runListAction(name) {
         forgetSeen(list.items);
         state.store = clearList(state.store, id).store;
         state.selectedHistory.clear();
-        persist();
+        if (!persist()) return;
         renderScanResult();
         renderActiveList();
         refreshVisibleLists();
@@ -2576,7 +2854,7 @@ function runListAction(name) {
         if (!result.deleted) return;
         forgetSeen(list.items);
         state.store = result.store;
-        persist();
+        if (!persist()) return;
         renderScanResult();
         renderActiveList();
         if (workspace.screen === 'lists' && workspace.listsPage === id) workspace.navigateLists('home', { replace: true });
@@ -2598,7 +2876,7 @@ function deleteCurrentResult() {
     run: () => {
       state.store = removeItems(state.store, list.id, new Set([historyKey(record)])).store;
       forgetSeen([record]);
-      persist();
+      if (!persist()) return;
       renderScanResult();
       renderActiveList();
       refreshVisibleLists();
@@ -2757,13 +3035,13 @@ function bindEvents() {
     run: () => {
       state.journal = [];
       if (state.lastRead) state.lastRead = { ...state.lastRead, journalId: null };
-      persist();
+      if (!persist()) return;
       refreshVisibleLists();
       toast('Journal effacé');
     },
   }));
   // Dialogs.
-  for (const dialog of [ui.resultDialog, ui.listPicker, ui.nameDialog, ui.confirmDialog, ui.listActions]) {
+  for (const dialog of [ui.resultDialog, ui.listPicker, ui.nameDialog, ui.confirmDialog, ui.listActions, ...(inventoryUI?.dialogs || [])]) {
     dialog.addEventListener('close', () => dialogClosed(dialog));
     // A tap on the dimmed backdrop closes the dialog.
     dialog.addEventListener('click', (event) => { if (event.target === dialog) closeDialog(); });
@@ -2890,6 +3168,7 @@ function bindEvents() {
     }, { capture: true, passive: true });
   }
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { state.ocrAbort?.abort(); if (state.importing) stopAll(); }
     if (document.hidden) { persistNow(); keepAudioAwake(false); }
     if (document.hidden && state.shortcutSession) stopShortcutSession('Association interrompue.');
     if (document.hidden && (state.running || state.starting)) {
@@ -2910,6 +3189,11 @@ async function boot() {
   const decoderReady = decoder.init();
   decoderReady.catch(() => {});
   host = connectHost(window);
+  if (host?.supportsRequests) state.capabilities = { edition: 'store', ocr: false, purchases: false };
+  let localStorageAccess;
+  try { localStorageAccess = window.localStorage; }
+  catch { localStorageAccess = { getItem() { throw new Error('Stockage local inaccessible.'); } }; }
+  persistence = createPersistence(localStorageAccess);
   if (host) prepareHost();
   manualScanner = createManualScanner({
     capture: captureManualFrame,
@@ -2926,8 +3210,10 @@ async function boot() {
     },
     accept: (result, frame) => {
       if (!state.running || frame.cameraToken !== state.cameraToken || frame.revision !== state.detectionRevision ||
-          ui.scanMode.value === 'auto' || !isScannerSurface() || document.hidden) return;
-      if (acceptResult(result, 'manual')) confirmCameraScan();
+          ui.scanMode.value === 'auto' || !isScannerSurface() || document.hidden) return false;
+      const accepted = acceptResult(result, 'manual', frame);
+      if (accepted) confirmCameraScan();
+      return accepted;
     },
     onState: manualStateChanged,
   });
@@ -2968,9 +3254,13 @@ async function boot() {
   });
   workspace.applyMotion(ui.motionPreference.value);
   workspace.applyDensity(ui.densityPreference.value);
+  mountInventory();
+  markStaticTranslations();
+  translateStatic();
   bindEvents();
   // The app sends its state and any shared images once the page answers.
   host?.hello({ app: 'ScanCam', version: __SCANCAM_VERSION__ });
+  await refreshCapabilities();
   updateShortcutControls();
   // A reload never reopens a dialog: drop the entry it may have left behind.
   if (window.history.state?.scancamDialog) {

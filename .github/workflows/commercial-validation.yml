@@ -1,0 +1,132 @@
+name: Candidat commercial - validation sans publication
+
+on:
+  push:
+    branches: [work/scancam-commercial-2-99]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: commercial-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Vérification indépendante du classeur Excel
+        run: |
+          python3 -m pip install openpyxl==3.1.5
+          python3 tests/verify-xlsx.py
+      - run: python3 scripts/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ScanCam-web-sources-${{ github.sha }}
+          path: |
+            dist/ScanCam.html
+            artifacts/*.zip
+            artifacts/SHA256SUMS.txt
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci && npm run build
+      - name: JDK et SDK Android
+        run: |
+          echo "JAVA_HOME=${JAVA_HOME_21_X64:-${JAVA_HOME_17_X64:?JDK manquant}}" >> "$GITHUB_ENV"
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" > /tmp/sdkmanager.log || { tail -n 40 /tmp/sdkmanager.log; exit 1; }
+      - name: Tests, lint et candidats sans la clé de production
+        working-directory: android
+        run: ./gradlew --no-daemon -PscancamUnsigned=true -PscancamStoreEdition=true testDebugUnitTest lintDebug assembleDebug assembleRelease bundleRelease
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ScanCam-android-candidats-${{ github.sha }}
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/release/*unsigned.apk
+            android/app/build/outputs/bundle/release/*.aab
+            android/app/build/reports/tests/
+            android/app/build/reports/lint-results-debug.*
+          if-no-files-found: warn
+
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci && npm run build
+      - name: Projet et simulateur
+        run: |
+          mkdir -p ios/ScanCam/Web
+          cp dist/ScanCam.html ios/ScanCam/Web/index.html
+          brew list xcodegen > /dev/null 2>&1 || brew install xcodegen
+          (cd ios && xcodegen generate)
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; ds=json.load(sys.stdin)["devices"]; print(next(d["udid"] for r in sorted(ds,reverse=True) if "iOS" in r for d in ds[r] if d.get("isAvailable") and d["name"].startswith("iPhone")))')
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid" || true
+      - name: Tests Swift et build iPhone non signé
+        run: |
+          set -o pipefail
+          xcodebuild test -project ios/ScanCam.xcodeproj -scheme ScanCam -destination "id=$SIM_UDID" -derivedDataPath build/sim SCANCAM_STORE_EDITION=YES CODE_SIGNING_ALLOWED=NO > /tmp/scancam-ios-test.log 2>&1 || { tail -n 100 /tmp/scancam-ios-test.log; exit 1; }
+          xcodebuild build -project ios/ScanCam.xcodeproj -scheme ScanCam -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/device SCANCAM_STORE_EDITION=YES CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > /tmp/scancam-ios-build.log 2>&1 || { tail -n 100 /tmp/scancam-ios-build.log; exit 1; }
+      - name: Archives candidates (aucune release)
+        run: |
+          mkdir -p out Payload
+          cp -R build/device/Build/Products/Release-iphoneos/ScanCam.app Payload/
+          ditto -c -k --norsrc --noextattr --noacl --keepParent Payload out/ScanCam-1.8.0-ios-unsigned.ipa
+          ditto -c -k --norsrc --noextattr --noacl --keepParent ios out/ScanCam-1.8.0-ios-project.zip
+          (cd out && shasum -a 256 *.zip *.ipa > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ScanCam-ios-candidats-${{ github.sha }}
+          path: |
+            out/
+            build/sim/Logs/Test/*.xcresult
+          if-no-files-found: warn
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: npm ci
+      - run: npm run build
+      - name: Tests du protocole et application Windows
+        shell: pwsh
+        run: |
+          ./windows/build.ps1
+          ./windows/build.ps1 -Store
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ScanCam-windows-candidat-${{ github.sha }}
+          path: windows/output/

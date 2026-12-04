@@ -292,3 +292,17 @@ test('duration is bounded and a missing decode candidate never commits a result'
   await flush();
   assert.equal(time.pending(), 0);
 });
+
+test('a rejected commit never reports a successful manual reading', async () => {
+  const states = [];
+  const reader = createManualScanner({
+    capture: () => frame,
+    decode: async () => [code('QUOTA-OR-STORAGE-REJECTED')],
+    accept: () => false,
+    onState: ({ status }) => states.push(status),
+  });
+  const result = await reader.trigger();
+  assert.equal(result.status, 'cancelled');
+  assert.equal(result.reason, 'not-committed');
+  assert.deepEqual(states, ['scanning', 'cancelled']);
+});

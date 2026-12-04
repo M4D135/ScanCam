@@ -88,7 +88,7 @@ export function createManualScanner({
     job.abort.abort();
     job.release(STOPPED);
     if (outcome.status === 'success') {
-      try { accept(outcome.result, outcome.frame); }
+      try { if (accept(outcome.result, outcome.frame) === false) outcome = { status: 'cancelled', reason: 'not-committed' }; }
       catch (error) { outcome = { status: 'error', error }; }
     }
     if (current === job) current = null;

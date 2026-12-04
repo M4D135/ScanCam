@@ -11,6 +11,19 @@
  */
 export const HOST_OBJECT = 'ScanCamHost';
 export const PROTOCOL_VERSION = 1;
+export const REQUEST_VERSION = 2;
+export const MAX_NATIVE_FILE_BYTES = 16 * 1024 * 1024;
+const REQUEST_ACTIONS = new Set(['capabilities', 'ocr', 'save-file', 'share-file', 'purchase', 'restore', 'entitlement']);
+const REQUEST_ID = /^[A-Za-z0-9._:-]{1,64}$/;
+const RESPONSE_STATES = new Set(['ok', 'cancelled', 'unavailable', 'failed']);
+
+/** Base64 only transports bytes; text is explicitly UTF-8 encoded by the caller. */
+export function bytesToBase64(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength > MAX_NATIVE_FILE_BYTES) throw new Error('Fichier trop volumineux pour le pont natif (16 Mo).');
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 32768) binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
+  return btoa(binary);
+}
 /** Keys the app forwards from Android buttons that a web page never receives. */
 export const HARDWARE_KEYS = Object.freeze(['AudioVolumeUp', 'AudioVolumeDown', 'Camera']);
 export const MAX_SHARED_FILES = 50;
@@ -40,6 +53,38 @@ export function connectHost(win = globalThis) {
   const listeners = new Set();
   let lastState = '';
   let shared = null;
+  const pending = new Map();
+  let sequence = 0;
+  const supportsRequests = Number(port.protocolVersion) >= REQUEST_VERSION;
+
+  function postV2(message) {
+    try { port.postMessage(JSON.stringify({ ...message, v: REQUEST_VERSION })); return true; }
+    catch { return false; }
+  }
+
+  function request(action, payload = {}, { signal, timeoutMs = 30000 } = {}) {
+    if (!supportsRequests || !REQUEST_ACTIONS.has(action)) return Promise.resolve({ status: 'unavailable', error: 'unsupported' });
+    if (signal?.aborted) return Promise.resolve({ status: 'cancelled' });
+    if (pending.size >= 8) return Promise.resolve({ status: 'failed', error: 'busy' });
+    const id = `sc-${Date.now().toString(36)}-${(++sequence).toString(36)}`;
+    return new Promise((resolve) => {
+      let timer;
+      const finish = (response) => {
+        if (!pending.delete(id)) return;
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', abort);
+        resolve(response);
+      };
+      const abort = () => { postV2({ type: 'cancel', id }); finish({ status: 'cancelled', id }); };
+      pending.set(id, finish);
+      signal?.addEventListener('abort', abort, { once: true });
+      timer = setTimeout(() => {
+        postV2({ type: 'cancel', id });
+        finish({ status: 'failed', id, error: 'timeout' });
+      }, Math.max(50, Math.min(120000, Number(timeoutMs) || 30000)));
+      if (!postV2({ ...payload, type: 'request', id, action })) finish({ status: 'failed', id, error: 'disconnected' });
+    });
+  }
 
   function post(type, payload = {}) {
     try {
@@ -75,6 +120,15 @@ export function connectHost(win = globalThis) {
     let message;
     try { message = JSON.parse(data); } catch { return; }
     if (!message || typeof message !== 'object' || Array.isArray(message) || typeof message.type !== 'string') return;
+    if (message.v !== undefined && message.v !== 1 && message.v !== 2) return;
+    if (message.type === 'response') {
+      if (message.v !== 2 || !REQUEST_ID.test(message.id || '') || !RESPONSE_STATES.has(message.status)) return;
+      pending.get(message.id)?.(message);
+      return;
+    }
+    // Rights are accepted only from the v2 native channel, never a v1 event or
+    // a page preference. Late responses with a forgotten request ID are ignored.
+    if (message.type === 'entitlement' && (message.v !== 2 || !supportsRequests)) return;
     if (message.type === 'shared-begin') {
       shared = { files: [], rejected: 0, header: null };
     } else if (message.type === 'shared-file') {
@@ -102,7 +156,17 @@ export function connectHost(win = globalThis) {
   else port.onmessage = receive;
 
   return Object.freeze({
-    platform: port.platform === 'ios' ? 'ios' : 'android',
+    platform: ['ios', 'windows'].includes(port.platform) ? port.platform : 'android',
+    supportsRequests,
+    request,
+    dispose() {
+      for (const [id, finish] of pending) {
+        postV2({ type: 'cancel', id });
+        finish({ id, status: 'cancelled' });
+      }
+      listeners.clear();
+      shared = null;
+    },
     onMessage(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
