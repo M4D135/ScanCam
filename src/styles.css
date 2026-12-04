@@ -170,9 +170,14 @@ option { color: var(--text); background: var(--surface-raised); }
 .scan-confirmation { position: absolute; z-index: 7; top: 50%; left: 50%; display: grid; place-items: center; width: 56px; height: 56px; color: #b4f4d9; background: rgba(15, 65, 48, .96); border: 1px solid rgba(126, 224, 180, .55); border-radius: 50%; box-shadow: 0 5px 20px rgba(0, 0, 0, .18); transform: translate(-50%, -50%); pointer-events: none; }
 .scan-confirmation svg { width: 29px; height: 29px; stroke-width: 2.4; }
 [data-theme="light"] .scan-confirmation { color: #16785f; background: rgba(235, 255, 246, .98); border-color: rgba(38, 145, 105, .4); }
-.viewport-notice { position: absolute; bottom: .85rem; left: .85rem; right: .85rem; z-index: 6; display: flex; align-items: flex-start; justify-content: space-between; gap: .6rem; pointer-events: none; }
+.viewport-notice { position: absolute; top: .85rem; left: .85rem; right: .85rem; z-index: 6; display: flex; align-items: flex-start; justify-content: space-between; gap: .6rem; pointer-events: none; }
 .scan-status { display: inline-flex; align-items: center; gap: .45rem; min-height: 1.85rem; max-width: 72%; padding: .35rem .65rem; color: #dce8ff; background: rgba(12, 22, 40, .92); border: 1px solid rgba(160, 183, 222, .2); border-radius: .5rem; font-size: .69rem; line-height: 1.4; overflow-wrap: anywhere; }
 .scan-status[data-state="idle"] { display: none; }
+/* Shown only while zoomed in; a tap returns to the whole picture. */
+.zoom-badge { pointer-events: auto; flex: 0 0 auto; margin-left: auto; min-width: 3.4rem; min-height: 2.2rem; padding: .3rem .65rem; color: #eef4ff; background: rgba(12, 22, 40, .92); border: 1px solid rgba(160, 183, 222, .3); border-radius: .5rem; font-size: .78rem; font-weight: 650; font-variant-numeric: tabular-nums; cursor: pointer; }
+.zoom-badge:hover { background: rgba(28, 44, 72, .95); }
+/* Two fingers on the camera picture zoom it instead of the page. */
+.viewport[data-zoomable] { touch-action: none; }
 /* The camera picture stays clear: these states are only announced to screen readers. */
 .scan-status:is([data-state="scanning"], [data-state="aiming"], [data-state="success"]) { position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .scan-status[data-state="success"] { color: #a2edd6; border-color: rgba(87, 204, 166, .45); }
@@ -461,7 +466,7 @@ input[type="range"]::-moz-range-thumb { width: 1rem; height: 1rem; background: #
 .settings-list > .setting-row:last-child { padding-bottom: 0; }
 .appearance-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .9rem; margin-top: 1.25rem; }
 .appearance-controls select { font-size: .79rem; height: 2.9rem; }
-.motion-field { grid-column: 1 / -1; }
+:is(.motion-field, .result-position-field) { grid-column: 1 / -1; }
 .motion-field .control-help { margin-top: .55rem; font-size: .66rem; }
 kbd { display: inline-block; padding: .04rem .3rem; color: var(--muted); background: var(--surface-raised); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: .25rem; font-family: var(--font); font-size: .62rem; line-height: 1.5; }
 .help-panel { padding: var(--panel-pad); margin-bottom: var(--gap); background: linear-gradient(135deg, var(--accent-soft), transparent 60%), var(--surface); }
@@ -567,7 +572,7 @@ kbd { display: inline-block; padding: .04rem .3rem; color: var(--muted); backgro
   .settings-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
   .appearance-card { grid-column: 1 / -1; }
   .appearance-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .motion-field { grid-column: auto; }
+  :is(.motion-field, .result-position-field) { grid-column: auto; }
   .camera-preview-slot .viewport { min-height: 18rem; }
   .camera-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .history-heading { align-items: flex-start; flex-wrap: wrap; }
@@ -582,7 +587,7 @@ kbd { display: inline-block; padding: .04rem .3rem; color: var(--muted); backgro
   .session-strip { border-left: 0; }
   .settings-side { display: flex; }
   .appearance-controls { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .motion-field { grid-column: 1 / -1; }
+  :is(.motion-field, .result-position-field) { grid-column: 1 / -1; }
   .history-toolbar { flex-direction: column; align-items: stretch; gap: .7rem; }
   .search-control { max-width: none; }
   .history-actions { justify-content: flex-end; }
@@ -675,8 +680,10 @@ kbd { display: inline-block; padding: .04rem .3rem; color: var(--muted); backgro
   .select-control::after { right: .8rem; }
   .viewport, :root[data-density="compact"] .viewport { height: clamp(200px, calc(100svh - 430px), 460px); min-height: 200px; flex: 0 0 auto; border-radius: 16px; }
   .scanner-preview-slot .viewport, :root[data-density="compact"] .scanner-preview-slot .viewport { height: 100%; min-height: 0; flex: 1 1 auto; }
-  .viewport-notice { inset: auto 12px 12px; gap: 8px; }
+  .viewport-notice { inset: 12px 12px auto; gap: 8px; }
+  :root[data-result-position="top"] .viewport-notice { inset: auto 12px 12px; }
   .scan-status { min-height: 26px; padding: 4px 8px; font-size: .67rem; max-width: 72%; }
+  .zoom-badge { min-width: 56px; min-height: 40px; padding: 4px 10px; font-size: 14px; border-radius: 12px; }
   .viewport-corner { width: 18px; height: 18px; }
   .corner-tl, .corner-tr { top: 16px; }
   .empty-state { padding: 24px 16px; }
@@ -813,7 +820,7 @@ kbd { display: inline-block; padding: .04rem .3rem; color: var(--muted); backgro
   .volume-footer .button { min-height: 44px; font-size: .75rem; }
   .copy-mode-field .control-help, .motion-field .control-help { font-size: .7rem; }
   .appearance-controls { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .motion-field { grid-column: 1 / -1; }
+  :is(.motion-field, .result-position-field) { grid-column: 1 / -1; }
   .help-panel { padding: 1.1rem; }
   .help-grid { gap: 1.15rem; }
   .help-item h3 { font-size: .86rem; }
@@ -906,7 +913,7 @@ kbd { display: inline-block; padding: .04rem .3rem; color: var(--muted); backgro
   .settings-page { padding: 10px; }
   .settings-page .reading-controls, .settings-page .trigger-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .settings-page .appearance-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .settings-page .motion-field { grid-column: auto; }
+  .settings-page :is(.motion-field, .result-position-field) { grid-column: auto; }
   .settings-page .trigger-controls .control-help { font-size: 11px; }
   .settings-page .shortcut-actions { margin-top: 8px; }
   .settings-page .shortcut-actions .button { flex: 0 0 auto; }
@@ -980,7 +987,9 @@ kbd { display: inline-block; padding: .04rem .3rem; color: var(--muted); backgro
 .list-pill-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list-pill-count { flex: 0 0 auto; padding: 0 .32rem; color: var(--accent); background: var(--accent-soft); border-radius: .35rem; font-variant-numeric: tabular-nums; }
 
-.scan-result { position: absolute; z-index: 5; top: .85rem; left: .85rem; right: .85rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main undo"; align-items: center; gap: .5rem; margin: 0; padding: .35rem .35rem .35rem .8rem; color: #eef4ff; background: rgba(10, 18, 32, .9); border: 1px solid rgba(160, 183, 222, .24); border-radius: .95rem; box-shadow: 0 10px 28px rgba(0, 0, 0, .3); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.scan-result { position: absolute; z-index: 5; bottom: .85rem; left: .85rem; right: .85rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main undo"; align-items: center; gap: .5rem; margin: 0; padding: .35rem .35rem .35rem .8rem; color: #eef4ff; background: rgba(10, 18, 32, .9); border: 1px solid rgba(160, 183, 222, .24); border-radius: .95rem; box-shadow: 0 10px 28px rgba(0, 0, 0, .3); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+:root[data-result-position="top"] .scan-result { top: .85rem; bottom: auto; }
+:root[data-result-position="top"] .viewport-notice { top: auto; bottom: .85rem; }
 .scan-result-main { grid-area: main; display: flex; flex-direction: column; gap: .2rem; min-width: 0; padding: .15rem 0; color: #eef4ff; background: transparent; border: 0; border-radius: .6rem; text-align: left; cursor: pointer; }
 .scan-result-meta { display: flex; align-items: center; gap: .45rem; min-width: 0; color: #a9b7cc; font-size: .68rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .scan-result-meta .badge { flex: 0 0 auto; color: var(--success); background: var(--success-soft); border-color: rgba(80, 189, 151, .18); }
@@ -1102,7 +1111,8 @@ dialog.sheet[open] { animation: sheet-in .24s var(--ease); }
   :root[data-screen="scanner"] .page-heading { flex: 0 0 auto; }
   :root[data-screen="scanner"][data-scale="200"] :is(.mobile-brand-name, .list-pill svg) { display: none; }
   :root[data-screen="scanner"]:is([data-scale="125"], [data-scale="150"], [data-scale="200"]) #pageTitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .scan-result { top: 10px; left: 10px; right: 10px; padding: 5px 5px 5px 12px; border-radius: 14px; }
+  .scan-result { bottom: 10px; left: 10px; right: 10px; padding: 5px 5px 5px 12px; border-radius: 14px; }
+  :root[data-result-position="top"] .scan-result { top: 10px; bottom: auto; }
   .scan-result-text { -webkit-line-clamp: 1; font-size: 13px; line-height: 18px; max-height: 18px; }
   .scan-result-meta { font-size: 11px; }
   .scan-result-undo { min-height: 44px; padding: 4px 10px; font-size: 12px; }
@@ -1156,8 +1166,9 @@ dialog.sheet[open] { animation: sheet-in .24s var(--ease); }
   .scanner-card > .scanner-hint { grid-column: 2; grid-row: 2; }
   .scanner-card > .scanner-actions { grid-column: 2; grid-row: 3; }
   .viewport-notice { inset: 8px 8px auto; }
-  /* Short preview: the result goes to its bottom edge, the code stays visible in the middle. */
-  .scan-result { top: auto; bottom: 8px; }
+  :root[data-result-position="top"] .viewport-notice { inset: auto 8px 8px; }
+  .scan-result { bottom: 8px; }
+  :root[data-result-position="top"] .scan-result { top: 8px; }
   .lists-home .lists-heading .button { height: 40px; min-height: 40px; }
   .lists-grid { grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); margin: 8px 0; }
   .list-card-open { gap: 2px; padding: 6px 4px 6px 12px; }

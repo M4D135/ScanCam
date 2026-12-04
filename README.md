@@ -2,7 +2,9 @@
 
 **Lecteur gratuit de Data Matrix, QR codes et codes-barres, toutes marques, avec webcam ou fichier image.**
 
-ScanCam 1.6.0 fonctionne dans un fichier HTML autonome et en **applications Android et iPhone**. Le moteur de lecture est inclus : aucune installation, aucun abonnement, aucun compte et aucun serveur local ne sont nécessaires pour utiliser le fichier téléchargé. Le traitement des images reste sur l’appareil.
+ScanCam 1.7.0 fonctionne dans un fichier HTML autonome et en **applications Android et iPhone**. Le moteur de lecture est inclus : aucune installation, aucun abonnement, aucun compte et aucun serveur local ne sont nécessaires pour utiliser le fichier téléchargé. Le traitement des images reste sur l’appareil.
+
+La version **1.7.0** ajoute le **zoom au pincement** pour viser : deux doigts sur l’aperçu utilisent le zoom de la caméra quand le navigateur l’expose, sinon agrandissent l’image jusqu’à ×4 en n’analysant que la partie visible ; une pastille **×2,0** ramène à la vue entière. Le dernier code lu s’affiche désormais **en bas de l’aperçu**, ou en haut au choix dans **Réglages → Interface**. Voir [Zoomer pour viser](#zoomer-pour-viser).
 
 La version **1.6.0** remplace l’historique par des **listes** et garde le résultat sur l’écran de lecture. Le dernier code lu s’affiche en haut de l’aperçu, avec **Annuler** ; un appui dessus ouvre ses détails. Le scan se fait au pouce et sans regarder : un seul gros bouton en bas, toujours au même endroit, et une vibration et un son différents pour un nouveau code, un code déjà lu et un échec. Chaque lecture va dans la **liste active**, choisie depuis la pastille de l’aperçu : la liste par défaut (« Liste 1 »), que l’on peut renommer, ou une nouvelle liste créée au lieu de purger l’ancienne. Un code déjà présent dans la liste n’y est pas dupliqué : son compteur augmente et il remonte en tête. L’écran **Listes** crée, renomme, vide, supprime, exporte et importe des listes, et déplace ou copie des codes de l’une à l’autre. Le **journal** garde les 1 000 dernières lectures, toutes listes confondues, même effacées d’une liste. La navigation passe à trois écrans : **Scanner**, **Listes** et **Réglages**. L’historique d’une version précédente devient « Liste 1 » à la première ouverture. L’APK Android 1.6.0 suit : import d’une liste par le sélecteur de documents d’Android et trois vibrations distinctes. Une **app iPhone** arrive avec cette version, voir [`docs/IOS.md`](docs/IOS.md).
 
@@ -137,6 +139,10 @@ Dans **Réglages → Déclenchement**, choisir **Bouton à l’écran uniquement
 
 Le bouton **Lampe** dans Scanner agit sur l’éclairage de la caméra active. Il est disponible uniquement lorsque le navigateur expose une commande utilisable, et son état reflète les valeurs confirmées par le matériel. Un refus ou une commande ignorée est signalé. Le bouton est désactivé pendant une lecture manuelle ou l’application d’un réglage ; attendre la fin de cette opération pour le basculer. Arrêter ou remplacer la caméra libère sa piste vidéo et son éclairage. La présence d’un flash sur le téléphone ne suffit pas à garantir que le navigateur permette de le piloter.
 
+### Zoomer pour viser
+
+Écarter deux doigts sur l’aperçu de la caméra zoome, les rapprocher dézoome ; sur PC, le pincement du pavé tactile fait de même. ScanCam utilise le zoom de la caméra quand le navigateur l’expose : la lecture profite alors de tous les pixels du capteur, et le réglage **Zoom de la caméra** de **Réglages → Commandes** suit le geste. Sinon, ou si la caméra ignore la demande, l’image est agrandie à l’écran jusqu’à ×4 et seule la partie visible est analysée : un code hors de l’écran n’est pas lu, un petit code au centre reçoit plus de pixels d’analyse. Le cadre de visée suit la zone réellement analysée. Une pastille **×2,0** indique le zoom ; la toucher revient à la vue entière. Arrêter ou changer de caméra remet le zoom à ×1.
+
 ### Régler la caméra et améliorer la lecture
 
 Dans **Réglages → Caméra**, la définition préférée est **Full HD**. Le menu propose aussi une sélection automatique, **HD** et **Ultra HD**, ainsi que 15 ou 30 images/s. Ce sont des préférences : la définition et la cadence réellement obtenues sont affichées sous l’aperçu de cette section. Changer ces menus pendant la lecture relance proprement la caméra.
@@ -163,7 +169,7 @@ Dans **Réglages → Caméra**, **Dernière analyse** indique la définition ana
 
 Dans **Réglages → Son**, le **Volume du bip** varie de 0 à 100 %, avec un bouton **Tester le son**. Le niveau réellement audible dépend aussi du volume du navigateur, du système et des haut-parleurs. À 0 %, aucun bip n’est joué. Pendant que la caméra est active, une note très grave et très faible, inaudible, garde la sortie audio du téléphone allumée : sans elle, un iPhone coupait le premier bip, puis le premier bip après un silence. Le bouton de test fonctionne même si les bips automatiques sont désactivés, afin de préparer le niveau avant de les activer.
 
-Le thème sombre/clair se change avec le bouton de thème. La taille d’interface (100 à 200 %), la densité **Confortable/Compacte** et les animations se règlent dans **Réglages → Interface**. Les animations proposent **Suivre l’appareil** (préférence système), **Expressives** et **Réduites**. Ces choix, le volume et les préférences de lecture sont mémorisés dans ce navigateur. La densité compacte resserre la présentation sur PC ; la navigation mobile conserve des commandes adaptées au toucher.
+Le thème sombre/clair se change avec le bouton de thème. La taille d’interface (100 à 200 %), la densité **Confortable/Compacte**, la place du dernier code lu (**En bas** ou **En haut** de l’aperçu) et les animations se règlent dans **Réglages → Interface**. Les animations proposent **Suivre l’appareil** (préférence système), **Expressives** et **Réduites**. Ces choix, le volume et les préférences de lecture sont mémorisés dans ce navigateur. La densité compacte resserre la présentation sur PC ; la navigation mobile conserve des commandes adaptées au toucher.
 
 ### Avec une image
 

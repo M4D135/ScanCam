@@ -14,6 +14,7 @@ import {
 import { createManualScanner } from './manual-scan.js';
 import { normalizeScanShortcut, shortcutFromEvent, presetScanShortcut, matchesScanShortcut, restoredScanShortcut } from './scan-shortcuts.js';
 import { connectHost, hardwareKeyEvent, HARDWARE_KEYS } from './platform.js';
+import { cameraZoomValue, digitalCrop, digitalLevel, watchPinch, zoomLabel } from './pinch-zoom.js';
 
 const $ = (id) => document.getElementById(id);
 // Keep the original storage namespace so the rename retains existing user data.
@@ -27,7 +28,7 @@ const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
 const MAX_CSV_BYTES = 5 * 1024 * 1024;
 const ui = Object.fromEntries([
   'cameraSelect', 'formatSelect', 'startCamera', 'stopCamera', 'imageInput',
-  'importImage', 'video', 'previewCanvas', 'overlayCanvas', 'viewport',
+  'importImage', 'video', 'previewCanvas', 'overlayCanvas', 'viewport', 'zoomReset',
   'emptyState', 'scanStatus', 'engineStatus', 'resultText', 'detectedFormat',
   'resultTime', 'fieldCards', 'copyResult', 'openLink', 'autoCopy', 'copyMode',
   'beepEnabled', 'keepHistory', 'tryHarder', 'historyBody', 'emptyHistory',
@@ -37,7 +38,7 @@ const ui = Object.fromEntries([
   'resetCameraSettings', 'cameraResolution', 'cameraFrameRate', 'cameraDetails',
   'detectionProfile', 'scanRegion', 'scanGuide', 'scanMetrics',
   'beepVolume', 'beepVolumeValue', 'testSound', 'uiScale',
-  'motionPreference', 'densityPreference', 'resultContent',
+  'motionPreference', 'densityPreference', 'resultPosition', 'resultContent',
   'recentReads', 'emptyRecent',
   'closeHelp', 'stopCameraLabel',
   'historySelection', 'selectAllHistory', 'selectAllHistoryLabel', 'selectionSummary',
@@ -76,6 +77,7 @@ const state = {
   selectedHistory: new Set(), pendingDeleteBatch: null,
   storageWarned: false,
   cameraController: null, cameraApplying: false, scanAbort: null, imageAbort: null,
+  zoom: freshZoom(),
   detectionRevision: 0, scanCycle: 0, scanValidated: false, manualNotice: '', customShortcut: null,
   shortcutSession: null, shortcutTimer: 0, shortcutSelection: 'space', pressedKeys: new Set(),
   historyPage: 0, historyPageSize: 1, historyFitFrame: 0, cameraControlPage: 0,
@@ -212,6 +214,8 @@ function setControls() {
           : reading ? 'Recherche d’un code dans le cadre…'
             : state.manualNotice || 'Un appui lit un seul code dans le cadre.';
   renderTorchButton();
+  ui.viewport.toggleAttribute('data-zoomable', state.running);
+  syncCameraZoom();
   for (const button of document.querySelectorAll('[data-action]')) {
     const control = { 'start-camera': ui.startCamera, 'stop-camera': ui.stopCamera, 'import-image': ui.importImage }[button.dataset.action];
     if (control) button.disabled = control.disabled;
@@ -358,6 +362,7 @@ function savePreferences() {
     uiScale: ui.uiScale.value,
     motion: ui.motionPreference.value,
     density: ui.densityPreference.value,
+    resultPosition: ui.resultPosition.value,
     scanMode: ui.scanMode.value,
     manualTimeout: Number(ui.manualTimeout.value),
     scanShortcut: ui.scanShortcut.value,
@@ -436,6 +441,7 @@ function loadPreferences() {
     if (['100', '125', '150', '200'].includes(String(prefs.uiScale))) ui.uiScale.value = String(prefs.uiScale);
     if (['auto', 'full', 'reduced'].includes(prefs.motion)) ui.motionPreference.value = prefs.motion;
     if (['comfortable', 'compact'].includes(prefs.density)) ui.densityPreference.value = prefs.density;
+    ui.resultPosition.value = prefs.resultPosition === 'top' ? 'top' : 'bottom';
     ui.scanMode.value = prefs.scanMode === 'auto' ? 'auto' : 'manual';
     if ([1500, 3000, 5000].includes(Number(prefs.manualTimeout))) ui.manualTimeout.value = String(prefs.manualTimeout);
     state.customShortcut = normalizeScanShortcut(prefs.customShortcut);
@@ -450,6 +456,7 @@ function loadPreferences() {
   updateThemeLabel();
   updateVolumeLabel();
   updateUiScale();
+  updateResultPosition();
 }
 
 function updateThemeLabel() {
@@ -583,6 +590,11 @@ function updateUiScale() {
   document.documentElement.style.setProperty('--ui-scale', String(Number(ui.uiScale.value) / 100));
   document.documentElement.dataset.scale = ui.uiScale.value;
   requestAnimationFrame(updateScanGuide);
+}
+
+/** Last-read card on the camera picture: at its bottom edge unless chosen at the top. */
+function updateResultPosition() {
+  document.documentElement.dataset.resultPosition = ui.resultPosition.value === 'top' ? 'top' : 'bottom';
 }
 
 /** Fill the details dialog with one code of a list (or a code read but not kept). */
@@ -1106,11 +1118,13 @@ function updateScanGuide() {
   if (ui.scanGuide.hidden) return;
   // The camera may expose more pixels than the analysis budget (e.g. 8K).
   // Compute the same crop on the bounded analysis frame, then map it to video.
-  const frame = cameraFrameSize(width, height);
+  // When the picture is enlarged on screen, only its visible part is analysed.
+  const source = videoCrop();
+  const frame = cameraFrameSize(source.width, source.height);
   const crop = getScanRegion(frame.width, frame.height, 'center');
-  const region = { x: crop.x * width / frame.width, y: crop.y * height / frame.height,
-    width: crop.width * width / frame.width, height: crop.height * height / frame.height };
-  const scale = Math.min(ui.viewport.clientWidth / width, ui.viewport.clientHeight / height);
+  const region = { x: source.x + crop.x * source.width / frame.width, y: source.y + crop.y * source.height / frame.height,
+    width: crop.width * source.width / frame.width, height: crop.height * source.height / frame.height };
+  const scale = Math.min(ui.viewport.clientWidth / width, ui.viewport.clientHeight / height) * state.zoom.level;
   const left = (ui.viewport.clientWidth - width * scale) / 2;
   const top = (ui.viewport.clientHeight - height * scale) / 2;
   const box = {
@@ -1119,6 +1133,128 @@ function updateScanGuide() {
   };
   // Called after every analysis: rewriting an unchanged guide would repaint it.
   for (const [key, value] of Object.entries(box)) if (ui.scanGuide.style[key] !== value) ui.scanGuide.style[key] = value;
+}
+
+function freshZoom() {
+  // level: on-screen enlargement (×1 when the camera zooms by itself);
+  // shown: zoom displayed on the badge; cameraOff: the camera refused it.
+  return { level: 1, shown: 1, cameraOff: false, pending: null, applying: false, gesture: null };
+}
+
+/** The camera's own zoom when the browser exposes a usable one. */
+function cameraZoomControl(description = state.cameraController?.describe()) {
+  if (state.zoom.cameraOff || !description?.active) return null;
+  const control = description.controls.find((entry) => entry.key === 'zoom');
+  return control && !control.disabled && control.min > 0 ? control : null;
+}
+
+/** Part of the video frame shown in the preview, and analysed. */
+function videoCrop() {
+  return digitalCrop(ui.video.videoWidth, ui.video.videoHeight,
+    ui.viewport.clientWidth, ui.viewport.clientHeight, state.zoom.level);
+}
+
+function renderZoomBadge() {
+  const zoomed = state.running && !ui.video.hidden && state.zoom.shown > 1.001;
+  ui.zoomReset.hidden = !zoomed;
+  if (!zoomed) return;
+  const label = zoomLabel(state.zoom.shown);
+  if (ui.zoomReset.textContent !== label) ui.zoomReset.textContent = label;
+  ui.zoomReset.setAttribute('aria-label', `Zoom ${label} : revenir à la vue entière`);
+}
+
+/** Follow a zoom changed elsewhere (Réglages → Commandes) when no gesture is under way. */
+function syncCameraZoom(description) {
+  if (!state.zoom.gesture && state.zoom.pending === null && state.zoom.level === 1) {
+    const control = cameraZoomControl(description);
+    state.zoom.shown = control && Number.isFinite(control.value) ? control.value / control.min : 1;
+  }
+  renderZoomBadge();
+}
+
+function setScreenZoom(level) {
+  state.zoom.level = digitalLevel(level);
+  state.zoom.shown = state.zoom.level;
+  ui.video.style.transform = state.zoom.level > 1 ? `scale(${state.zoom.level})` : '';
+  updateScanGuide();
+  renderZoomBadge();
+}
+
+function clearZoom() {
+  state.zoom = freshZoom();
+  ui.video.style.transform = '';
+  renderZoomBadge();
+}
+
+/** Apply the latest requested camera zoom; requests made meanwhile collapse into one. */
+async function requestCameraZoom(value) {
+  const zoom = state.zoom;
+  zoom.pending = value;
+  if (zoom.applying) return;
+  zoom.applying = true;
+  const token = state.cameraToken;
+  try {
+    while (zoom.pending !== null && token === state.cameraToken && state.cameraController) {
+      const next = zoom.pending;
+      zoom.pending = null;
+      try {
+        await state.cameraController.set('zoom', next);
+      } catch (error) {
+        if (token !== state.cameraToken || error?.name === 'AbortError') return;
+        // Refused or ignored: the next pinch enlarges the picture on screen instead.
+        zoom.cameraOff = true;
+        zoom.pending = null;
+        zoom.gesture = null;
+        return;
+      }
+    }
+  } finally {
+    zoom.applying = false;
+    if (token === state.cameraToken && state.zoom === zoom && !zoom.gesture) renderCameraSettings();
+  }
+}
+
+function beginZoom() {
+  if (!state.running || ui.video.hidden || !ui.video.videoWidth) return false;
+  const control = state.zoom.level === 1 ? cameraZoomControl() : null;
+  state.zoom.gesture = control
+    ? { control, start: Number.isFinite(control.value) ? control.value : control.min }
+    : { control: null, start: state.zoom.level };
+  return true;
+}
+
+function changeZoom(ratio) {
+  const gesture = state.zoom.gesture;
+  if (!gesture || !state.running) return;
+  if (!gesture.control) {
+    setScreenZoom(gesture.start * ratio);
+    return;
+  }
+  const value = cameraZoomValue(gesture.control, gesture.start * ratio);
+  state.zoom.shown = value / gesture.control.min;
+  renderZoomBadge();
+  requestCameraZoom(value);
+}
+
+function endZoom() {
+  const camera = Boolean(state.zoom.gesture?.control);
+  state.zoom.gesture = null;
+  if (camera && !state.zoom.applying) renderCameraSettings();
+}
+
+function resetZoom() {
+  // The badge hides itself: keep the keyboard focus on the main scanner button.
+  const focused = document.activeElement === ui.zoomReset;
+  if (state.zoom.level > 1) setScreenZoom(1);
+  const control = cameraZoomControl();
+  if (control && Number.isFinite(control.value) && control.value > control.min) {
+    state.zoom.shown = 1;
+    renderZoomBadge();
+    requestCameraZoom(control.min);
+  }
+  if (focused && ui.zoomReset.hidden && isScannerSurface()) {
+    ui.startCamera.closest('.scanner-actions')?.querySelector('button:not([hidden]):not(:disabled)')?.focus({ preventScroll: true });
+  }
 }
 
 function cameraFrameSize(width, height) {
@@ -1198,26 +1334,30 @@ function changeScanMode(value) {
  * snapshots the video (ImageBitmap); scaling and reading the pixels happen in
  * the worker. Otherwise the pixels are read here, as before.
  */
-async function captureVideoFrame(size) {
+async function captureVideoFrame(size, source = videoCrop()) {
+  const whole = source.x === 0 && source.y === 0 && source.width === ui.video.videoWidth && source.height === ui.video.videoHeight;
   if (decoder.supportsBitmaps && typeof createImageBitmap === 'function') {
     try {
-      return { bitmap: await createImageBitmap(ui.video), width: size.width, height: size.height };
+      const bitmap = whole ? await createImageBitmap(ui.video)
+        : await createImageBitmap(ui.video, source.x, source.y, source.width, source.height);
+      return { bitmap, width: size.width, height: size.height };
     } catch {
       // A browser that cannot snapshot this video falls back to the canvas.
     }
   }
   if (frameCanvas.width !== size.width) frameCanvas.width = size.width;
   if (frameCanvas.height !== size.height) frameCanvas.height = size.height;
-  frameContext.drawImage(ui.video, 0, 0, size.width, size.height);
+  frameContext.drawImage(ui.video, source.x, source.y, source.width, source.height, 0, 0, size.width, size.height);
   return frameContext.getImageData(0, 0, size.width, size.height);
 }
 
 async function captureManualFrame() {
   if (!state.running || ui.scanMode.value === 'auto' || !isScannerSurface() ||
       document.hidden || ui.video.readyState < 2 || !ui.video.videoWidth) return null;
-  const size = cameraFrameSize(ui.video.videoWidth, ui.video.videoHeight);
+  const source = videoCrop();
+  const size = cameraFrameSize(source.width, source.height);
   return {
-    image: await captureVideoFrame(size),
+    image: await captureVideoFrame(size, source),
     ...size, region: getScanRegion(size.width, size.height, 'center'),
     cameraToken: state.cameraToken, revision: state.detectionRevision,
     mode: ui.formatSelect.value, profile: ui.detectionProfile.value, tryHarder: ui.tryHarder.checked,
@@ -1379,6 +1519,7 @@ function cameraValueText(value, control) {
 
 function renderCameraSettings(description = state.cameraController?.describe()) {
   renderTorchButton(description);
+  syncCameraZoom(description);
   ui.cameraSettingsControls.replaceChildren();
   ui.resetCameraSettings.disabled = !description?.active || !description?.adjustable || state.cameraApplying;
   const controls = description?.active ? description.controls : [];
@@ -1489,6 +1630,7 @@ function releaseCamera(update = true) {
   state.cameraController = null;
   state.cameraApplying = false;
   state.cameraControlPage = 0;
+  clearZoom();
   state.visibleCodes.clear();
   if (state.stream) for (const track of state.stream.getTracks()) track.stop();
   state.stream = null;
@@ -1617,8 +1759,9 @@ async function scanFrame(token, cycle) {
   const started = performance.now();
   try {
     if (ui.video.readyState >= 2 && ui.video.videoWidth > 0) {
-      const size = cameraFrameSize(ui.video.videoWidth, ui.video.videoHeight);
-      const image = await captureVideoFrame(size);
+      const source = videoCrop();
+      const size = cameraFrameSize(source.width, source.height);
+      const image = await captureVideoFrame(size, source);
       if (!current()) {
         image.bitmap?.close?.();
         return;
@@ -2209,7 +2352,10 @@ function bindEvents() {
   ui.uiScale.addEventListener('change', () => { updateUiScale(); savePreferences(); });
   ui.motionPreference.addEventListener('change', () => { workspace.applyMotion(ui.motionPreference.value); savePreferences(); });
   ui.densityPreference.addEventListener('change', () => { workspace.applyDensity(ui.densityPreference.value); savePreferences(); });
+  ui.resultPosition.addEventListener('change', () => { updateResultPosition(); savePreferences(); });
   ui.video.addEventListener('resize', updateScanGuide);
+  watchPinch(ui.viewport, { start: beginZoom, change: changeZoom, end: endZoom });
+  ui.zoomReset.addEventListener('click', resetZoom);
   if (typeof ResizeObserver === 'function') new ResizeObserver(updateScanGuide).observe(ui.viewport);
   else window.addEventListener('resize', updateScanGuide);
   const historyWrap = ui.historyBody.closest('.history-table-wrap');

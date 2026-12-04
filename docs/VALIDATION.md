@@ -1,6 +1,20 @@
-# Validation de ScanCam 1.6.0
+# Validation de ScanCam 1.7.0
+
+État de qualification du **4 décembre 2026**. La version 1.7.0 ajoute le zoom au pincement sur l’aperçu et place le dernier code lu en bas de l’aperçu, ou en haut au choix ; voir la première section. Les sections suivantes reprennent les qualifications précédentes.
 
 État de qualification du **3 décembre 2026**. La version 1.6.0 remplace l’historique par des listes et un journal, et affiche le résultat sous l’aperçu au lieu d’un écran séparé. Cette qualification porte sur le **lecteur web** ; l’APK 1.6.0 sera compilé et qualifié après la revue de la maquette. Les qualifications antérieures ci-dessous restent attachées à leur version et à leur date.
+
+## Qualification 1.7.0 (lecteur web) — 4 décembre 2026
+
+Contrôlés dans **Chrome sans écran (macOS)**, gestes tactiles réels envoyés par le protocole DevTools, et une **vidéo de caméra synthétique 1280 × 720** contenant un QR code au centre et un Data Matrix près du coin. Aucun essai sur téléphone physique n’est revendiqué.
+
+| Périmètre | Résultat | Portée |
+| --- | --- | --- |
+| Tests automatisés | **125 réussis, 1 ignoré, aucun échec** | 126 tests, dont 8 pour `src/pinch-zoom.js` : zone analysée selon l’agrandissement et les bandes noires, bornes ×1 à ×4, pas et bornes du zoom de la caméra, libellé français, pincement à deux doigts, souris ignorée, pincement du pavé tactile (ctrl + molette) et molette seule ignorée. |
+| Dernier code lu | **Contrôlé sur 8 tailles** | Carte en bas de l’aperçu par défaut, en haut au choix (**Réglages → Interface**), choix conservé au rechargement ; message de la caméra sur le bord opposé, sans chevauchement, de 320 × 568 au PC, en paysage et aux tailles 150 et 200 %. Page Interface sans défilement jusqu’à 320 × 640. |
+| Zoom à l’écran | **Contrôlé** | Pincement ×3 (pastille « ×3,0 », cadre recalculé), plafond ×4, retour à ×1 sous ×1. En Auto à ×3, analyse de 427 × 617 px : seul le QR central est lu ; après un appui sur la pastille, le Data Matrix du coin est lu à son tour. Lecture manuelle à ×2,5 réussie. Pincement du pavé tactile ×1,6 ; molette seule sans effet. Zoom remis à ×1 à l’arrêt de la caméra. Paysage 844 × 390 contrôlé. |
+| Applications | **Compilées par la CI** | APK Android et IPA iPhone compilés sur le code de la fonction de zoom (CI Android et iOS réussies) ; non essayés sur téléphone. |
+| Zoom de la caméra | **Simulé** | Capacité `zoom` (1 à 8, pas 0,1) ajoutée à la piste : le geste règle la caméra sans agrandir l’image, 12 mouvements donnent 7 demandes, valeur finale 2, réglage de **Commandes** à 2 ; la pastille ramène à 1. Caméra qui ignore la demande : le pincement suivant agrandit l’image à l’écran. |
 
 ## Qualification 1.6.0 (lecteur web) — 3 décembre 2026
 
