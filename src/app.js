@@ -1744,14 +1744,17 @@ async function startCamera() {
     stream = await navigator.mediaDevices.getUserMedia({ video: constraints, audio: false });
     if (token !== state.cameraToken) { stream.getTracks().forEach((track) => track.stop()); return; }
     state.stream = stream;
+    // Show the video before it starts: WebKit sizes a video that starts
+    // playing while hidden from a stale box, and keeps it small afterwards.
+    ui.video.hidden = false;
     ui.video.srcObject = stream;
     await ui.video.play();
     if (token !== state.cameraToken) { stream.getTracks().forEach((track) => track.stop()); return; }
     state.starting = false;
     state.running = true;
     state.seen.clear();
-    ui.video.hidden = false;
     ui.emptyState.hidden = true;
+    relayoutVideo();
     status('Préparation de la caméra…', 'loading');
     const track = stream.getVideoTracks()[0];
     const controller = createCameraController(track);
@@ -2390,7 +2393,11 @@ function bindEvents() {
   ui.video.addEventListener('resize', updateScanGuide);
   watchPinch(ui.viewport, { start: beginZoom, change: changeZoom, end: endZoom });
   for (const type of ['loadedmetadata', 'resize', 'playing']) ui.video.addEventListener(type, relayoutVideo);
-  if ('ResizeObserver' in window) new ResizeObserver(relayoutVideo).observe(ui.viewport);
+  if ('ResizeObserver' in window) {
+    const observer = new ResizeObserver(relayoutVideo);
+    observer.observe(ui.viewport);
+    observer.observe(ui.video);
+  }
   followKeyboard();
   ui.zoomReset.addEventListener('click', resetZoom);
   if (typeof ResizeObserver === 'function') new ResizeObserver(updateScanGuide).observe(ui.viewport);
