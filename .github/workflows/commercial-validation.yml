@@ -105,8 +105,17 @@ jobs:
   ios:
     runs-on: macos-15
     timeout-minutes: 40
+    env:
+      # The runner still defaults to Xcode 16.4 / SDK 18.5. App Store Connect
+      # requires Xcode 26 and iOS/iPadOS SDK 26 or newer since 2026-04-28.
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
+      - name: Xcode et SDK compatibles avec les exigences Apple
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphoneos --show-sdk-version | python3 -c 'import sys; version = sys.stdin.read().strip(); assert int(version.split(".")[0]) >= 26, "SDK iOS 26 ou ultérieur requis"'
       - uses: actions/setup-node@v7
         with:
           node-version: 24
