@@ -135,7 +135,7 @@ test('CSV preserves Unicode, delimiters, quotes, multiline data and ISO timestam
     { timestamp, format: 'DataMatrix', text: syntheticPair },
   ]);
   assert.equal(csv.charCodeAt(0), 0xFEFF, 'Excel UTF-8 BOM is present');
-  assert.deepEqual(parseCsv(csv), [
+  assert.deepEqual(parseCsv(csv).map((row) => row.slice(0, 5)), [
     ['Date', 'Format', 'Contenu', 'Numéro de série', 'Référence produit'],
     [timestamp, 'QR code', text, '', ''],
     [timestamp, 'Data Matrix', syntheticPair, 'AB01234567', 'ZZ123AA#ABF'],
@@ -160,7 +160,8 @@ test('CSV neutralizes formulas even behind spaces or invisible characters', () =
   })))).slice(1);
   assert.equal(exported.length, payloads.length);
   exported.forEach((row, i) => {
-    assert.equal(row.length, 5);
+    assert.equal(row.length, 17);
+    assert.equal(row.at(-1), 'scancam-csv-v2');
     assert.equal(row[2], `'${payloads[i]}`);
   });
 });
@@ -172,15 +173,15 @@ test('CSV also protects metadata columns and leaves ordinary text untouched', ()
     { timestamp, format: 'QRCode', text: "'already literal" },
   ];
   const exported = parseCsv(toCsv(entries)).slice(1);
-  assert.deepEqual(exported[0], ["'=NOW()", "'+1", 'user@example.test', '', '']);
+  assert.deepEqual(exported[0].slice(0, 5), ["'=NOW()", "'+1", 'user@example.test', '', '']);
   assert.equal(exported[1][2], 'A-42+7');
-  assert.equal(exported[2][2], "'already literal");
+  assert.equal(exported[2][2], "''already literal");
 });
 
 test('empty CSV is still valid and unrecognised content is exported intact', () => {
   assert.equal(parseCsv(toCsv([])).length, 1);
   const text = `${syntheticPair},unexpected`;
   const [, row] = parseCsv(toCsv([{ timestamp, format: 'DataMatrix', text }]));
-  assert.deepEqual(row, [timestamp, 'Data Matrix', text, '', '']);
+  assert.deepEqual(row.slice(0, 5), [timestamp, 'Data Matrix', text, '', '']);
   assert.throws(() => toCsv('not an array'), TypeError);
 });

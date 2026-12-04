@@ -122,9 +122,11 @@ export function formatFromLabel(label) {
  */
 const FORMULA_START = /^[\s\p{Cc}\p{Cf}]*[=+\-@]/u;
 
-function csvCell(value) {
+export const CSV_ENCODING = 'scancam-csv-v2';
+
+export function csvCell(value) {
   const original = value == null ? '' : String(value);
-  const neutralized = FORMULA_START.test(original)
+  const neutralized = FORMULA_START.test(original) || original.startsWith("'")
     ? `'${original}`
     : original;
   return `"${neutralized.replaceAll('"', '""')}"`;
@@ -135,8 +137,14 @@ function csvCell(value) {
  * A value that itself began with an apostrophe before a formula sign cannot
  * be told apart from a protected one; it loses that apostrophe.
  */
-export function restoreCsvCell(value) {
+export function restoreCsvCell(value, { encoding } = {}) {
   const text = value == null ? '' : String(value);
+  if (encoding === CSV_ENCODING) {
+    return text.startsWith("'") && (text[1] === "'" || FORMULA_START.test(text.slice(1))) ? text.slice(1) : text;
+  }
+  // Compatibility with old ScanCam exports. Those lacked a marker and cannot
+  // distinguish an original apostrophe from a protection prefix. JSON backup
+  // and current marked exports preserve the exact value.
   return text.startsWith("'") && FORMULA_START.test(text.slice(1)) ? text.slice(1) : text;
 }
 
@@ -145,24 +153,26 @@ export function restoreCsvCell(value) {
  * Timestamps remain the supplied ISO strings; no locale/timezone conversion.
  * Options add the list name (first column) and the number of reads (last).
  */
-export function toCsv(rows = [], { list = false, count = false } = {}) {
+export function toCsv(rows = [], { list = false, count = false, inventory = true } = {}) {
   if (!Array.isArray(rows)) throw new TypeError('Le journal doit être un tableau.');
   const header = [
     ...(list ? ['Liste'] : []), 'Date', 'Format', 'Contenu', 'Numéro de série', 'Référence produit',
     ...(count ? ['Lectures'] : []),
+    ...(inventory ? ['Identifiant', 'Première lecture', 'Modification', 'Méthode de capture', 'État', 'Emplacement', 'Type de matériel', 'Note', 'Texte OCR', 'Série extraite', 'Référence extraite'] : []),
+    'Encodage ScanCam',
   ].join(';');
   const lines = rows.map((row) => {
-    const entry = row && typeof row === 'object' ? row : {};
+    const entry = row && typeof row === 'object' ? { ...row.snapshot, ...row } : {};
     const text = entry.text == null ? '' : String(entry.text);
     const fields = parseLabelFields(text);
     return [
-      ...(list ? [entry.list ?? ''] : []),
-      entry.timestamp,
-      formatLabel(entry.format),
-      text,
-      fields?.serial ?? '',
-      fields?.product ?? '',
+      ...(list ? [entry.list ?? ''] : []), entry.timestamp, formatLabel(entry.format), text,
+      entry.serial ?? fields?.serial ?? '', entry.product ?? fields?.product ?? '',
       ...(count ? [Number.isSafeInteger(entry.count) && entry.count > 0 ? entry.count : 1] : []),
+      ...(inventory ? [entry.itemId ?? entry.id ?? '', entry.firstAt ?? entry.timestamp, entry.modifiedAt ?? entry.timestamp,
+        entry.captureMethod ?? '', entry.state ?? '', entry.location ?? '', entry.equipmentType ?? '', entry.note ?? '',
+        entry.ocrText ?? '', entry.extracted?.serial ?? fields?.serial ?? '', entry.extracted?.product ?? fields?.product ?? ''] : []),
+      CSV_ENCODING,
     ].map(csvCell).join(';');
   });
   return `\uFEFF${[header, ...lines].join('\r\n')}\r\n`;
@@ -195,6 +205,7 @@ export function parseCsv(source) {
       if (char === '\r' && content[i + 1] === '\n') i += 1;
     } else field += char;
   }
+  if (quoted) throw new Error('CSV invalide : guillemet non refermé.');
   if (field !== '' || row.length) { row.push(field); rows.push(row); }
   return rows;
 }
