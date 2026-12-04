@@ -334,3 +334,44 @@ test('destroying or ending a track cancels queued changes and suppresses stale c
     assert.equal(track.readyState, stop === 'destroy' ? 'live' : 'ended', 'the owner remains responsible for stopping its track');
   }
 });
+
+test('a tap focuses on a point where the browser allows it, and keeps the other settings', async () => {
+  const track = new FakeTrack({ caps: { ...capabilities, focusMode: ['manual', 'single-shot', 'continuous'] } });
+  const supported = { focusMode: true, zoom: true, torch: true, pointsOfInterest: true };
+  const controller = createCameraController(track, { supportedConstraints: supported });
+  assert.equal(controller.describe().pointFocus, true);
+  await controller.set('zoom', 2);
+  await controller.focusAt(0.25, 1.4);
+  const last = track.calls.at(-1);
+  const entry = last.advanced.find((block) => block.pointsOfInterest);
+  assert.deepEqual(entry, { pointsOfInterest: [{ x: 0.25, y: 1 }], focusMode: 'single-shot' });
+  // The zoom chosen before stays imposed.
+  assert.ok(last.advanced.some((block) => block.zoom === 2));
+  assert.equal(last.deviceId.exact, 'mock-device-private');
+  // Back to continuous focus on the centre: one point only, never stacked.
+  await controller.focusAt(0.5, 0.5, { mode: 'continuous' });
+  const points = track.calls.at(-1).advanced.filter((block) => block.pointsOfInterest);
+  assert.deepEqual(points, [{ pointsOfInterest: [{ x: 0.5, y: 0.5 }], focusMode: 'continuous' }]);
+  // A zoom change afterwards keeps the point.
+  await controller.set('zoom', 3);
+  assert.ok(track.calls.at(-1).advanced.some((block) => block.pointsOfInterest));
+});
+
+test('no point focus without browser support or an automatic focus mode; a refusal is reported', async () => {
+  const plain = createCameraController(new FakeTrack(), { supportedConstraints: { focusMode: true, zoom: true } });
+  assert.equal(plain.describe().pointFocus, false);
+  await assert.rejects(plain.focusAt(0.5, 0.5), { name: 'NotSupportedError' });
+  const manualOnly = createCameraController(new FakeTrack({ caps: { ...capabilities, focusMode: ['manual'] } }),
+    { supportedConstraints: { focusMode: true, pointsOfInterest: true } });
+  assert.equal(manualOnly.describe().pointFocus, false);
+  // iPhone (WebKit): no pointsOfInterest in the supported constraints.
+  assert.equal(describeCamera(new FakeTrack(), { supportedConstraints: { focusMode: true, zoom: true, torch: true } }).pointFocus, false);
+  const refusing = new FakeTrack({ apply: async () => { throw Object.assign(new Error('no'), { name: 'OverconstrainedError' }); } });
+  const controller = createCameraController(refusing, { supportedConstraints: { focusMode: true, pointsOfInterest: true } });
+  assert.equal(controller.describe().pointFocus, true);
+  await assert.rejects(controller.focusAt(0.1, 0.9), { name: 'OverconstrainedError' });
+  // The queue stays usable after a refusal.
+  refusing.apply = null;
+  await controller.focusAt(0.1, 0.9);
+  assert.deepEqual(refusing.calls.at(-1).advanced.at(-1).pointsOfInterest, [{ x: 0.1, y: 0.9 }]);
+});

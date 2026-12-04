@@ -143,9 +143,17 @@ Dans **Réglages → Déclenchement**, choisir **Bouton à l’écran uniquement
 
 Le bouton **Lampe** dans Scanner agit sur l’éclairage de la caméra active. Il est disponible uniquement lorsque le navigateur expose une commande utilisable, et son état reflète les valeurs confirmées par le matériel. Un refus ou une commande ignorée est signalé. Le bouton est désactivé pendant une lecture manuelle ou l’application d’un réglage ; attendre la fin de cette opération pour le basculer. Arrêter ou remplacer la caméra libère sa piste vidéo et son éclairage. La présence d’un flash sur le téléphone ne suffit pas à garantir que le navigateur permette de le piloter.
 
+Quand l’image reste sombre plus d’une seconde, une pastille en bas de l’aperçu propose **Allumer la lampe** ; sans lampe pilotable, elle conseille d’approcher une lampe. Avec l’option **Lampe automatique** de **Réglages → Lecture**, la lampe s’allume seule la première fois que l’image reste trop sombre ; l’éteindre à la main la laisse éteinte jusqu’à l’arrêt de la caméra.
+
 ### Zoomer pour viser
 
-Écarter deux doigts sur l’aperçu de la caméra zoome, les rapprocher dézoome ; sur PC, le pincement du pavé tactile fait de même. ScanCam utilise le zoom de la caméra quand le navigateur l’expose : la lecture profite alors de tous les pixels du capteur, et le réglage **Zoom de la caméra** de **Réglages → Commandes** suit le geste. Sinon, ou si la caméra ignore la demande, l’image est agrandie à l’écran jusqu’à ×4 et seule la partie visible est analysée : un code hors de l’écran n’est pas lu, un petit code au centre reçoit plus de pixels d’analyse. Le cadre de visée suit la zone réellement analysée. Une pastille **×2,0** indique le zoom ; la toucher revient à la vue entière. Arrêter ou changer de caméra remet le zoom à ×1.
+Écarter deux doigts sur l’aperçu de la caméra zoome, les rapprocher dézoome ; sur PC, le pincement du pavé tactile fait de même. ScanCam utilise le zoom de la caméra quand le navigateur l’expose : la lecture profite alors de tous les pixels du capteur, et le réglage **Zoom de la caméra** de **Réglages → Commandes** suit le geste. Sinon, ou si la caméra ignore la demande, l’image est agrandie à l’écran jusqu’à ×4 et seule la partie visible est analysée : un code hors de l’écran n’est pas lu, un petit code au centre reçoit plus de pixels d’analyse. Le cadre de visée suit la zone réellement analysée. Une pastille (**×2,0** par exemple) indique le zoom ; la toucher revient à ×1. Sur iPhone, ×1 est l’objectif principal, comme dans l’appareil photo : le pincement ne descend pas en dessous, et l’ultra grand-angle (×0,5) reste accessible par **Zoom de la caméra** dans **Réglages → Commandes**. Arrêter ou changer de caméra remet le zoom à ×1.
+
+### Image floue ou sombre
+
+ScanCam mesure deux fois par seconde la lumière et la netteté au centre de l’image, sur l’appareil. Une image sombre fait apparaître la pastille décrite dans [Allumer la lampe](#allumer-la-lampe). Si le centre reste flou environ deux secondes et demie, la pastille affiche **Image floue** : sur Android, avec un bouton **Mise au point** ; sur iPhone, ou si l’image reste floue juste après une mise au point, elle conseille de reculer un peu, car chaque objectif a une distance minimale de mise au point. Pour un petit code, mieux vaut reculer et zoomer en pinçant qu’approcher le téléphone. Une surface unie, sans détail, ne déclenche pas d’avis.
+
+Sur Android, toucher l’aperçu fait la mise au point à cet endroit : un carré jaune le montre, puis la caméra revient à la mise au point continue au centre après 4 secondes. Safari sur iPhone ne laisse pas choisir le point de mise au point : l’iPhone la règle seul.
 
 ### Régler la caméra et améliorer la lecture
 
@@ -258,6 +266,7 @@ Le fichier téléchargé ne démarre aucun serveur et n’ouvre aucun port local
 | --- | --- |
 | L’image caméra s’affiche mais rien n’est lu | **Manuel** est le mode initial : viser le code entier dans le cadre puis appuyer sur **Scanner**. Choisir **Auto** pour déclencher la lecture continue. |
 | Aucun code reconnu | Dans **Réglages → Lecture**, choisir **Tous les formats** ou **Data Matrix**, montrer tout le code, vérifier la netteté et les reflets. Essayer aussi une photo nette pour distinguer un problème d’image d’un problème de caméra. |
+| Image floue ou sombre | Suivre la pastille en bas de l’aperçu : **Allumer la lampe**, **Mise au point** sur Android, ou reculer un peu. Pour un petit code, reculer et zoomer en pinçant plutôt qu’approcher le téléphone. |
 | Data Matrix très pâle | Dans **Réglages → Lecture**, utiliser **Équilibré** ou **Précision** avec **Lecture renforcée** activée. La correction locale est automatique ; conserver le code entier et ses marges, puis ajuster l’angle si un reflet masque des modules. |
 | Demande caméra refusée | Vérifier l’autorisation caméra du site ou du fichier dans le navigateur et les autorisations du navigateur dans les réglages de l’appareil. Une règle d’entreprise peut empêcher cet accès. |
 | Webcam occupée | Fermer Caméra Windows, Teams ou l’application qui utilise déjà la webcam, puis réessayer. |

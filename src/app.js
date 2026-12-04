@@ -14,7 +14,8 @@ import {
 import { createManualScanner } from './manual-scan.js';
 import { normalizeScanShortcut, shortcutFromEvent, presetScanShortcut, matchesScanShortcut, restoredScanShortcut } from './scan-shortcuts.js';
 import { connectHost, hardwareKeyEvent, HARDWARE_KEYS } from './platform.js';
-import { cameraZoomValue, digitalCrop, digitalLevel, watchPinch, zoomLabel } from './pinch-zoom.js';
+import { cameraZoomValue, digitalCrop, digitalLevel, watchPinch, zoomBase, zoomLabel } from './pinch-zoom.js';
+import { centreSample, createAdvisor, measureFrame } from './frame-quality.js';
 
 const $ = (id) => document.getElementById(id);
 // Keep the original storage namespace so the rename retains existing user data.
@@ -40,7 +41,7 @@ const ui = Object.fromEntries([
   'beepVolume', 'beepVolumeValue', 'testSound', 'uiScale',
   'motionPreference', 'densityPreference', 'resultContent',
   'recentReads', 'emptyRecent',
-  'closeHelp', 'cameraToggleLabel',
+  'closeHelp', 'cameraToggleLabel', 'focusRing', 'scanAdvice', 'scanAdviceText', 'scanAdviceAction', 'autoTorch',
   'historySelection', 'selectAllHistory', 'selectAllHistoryLabel', 'selectionSummary',
   'clearSelection', 'moveSelection', 'deleteSelection', 'deleteSelectionConfirm',
   'deleteSelectionTitle', 'deleteSelectionHint', 'cancelDeleteSelection', 'confirmDeleteSelection', 'historyTimezone',
@@ -78,12 +79,17 @@ const state = {
   storageWarned: false,
   cameraController: null, cameraApplying: false, scanAbort: null, imageAbort: null,
   zoom: freshZoom(),
+  // Light and sharpness advice under the preview; the lamp lit once by itself per camera session.
+  advice: '', qualityTimer: 0, torchAuto: false, torchUserOff: false, focusTimer: 0, focusRingTimer: 0, focusedAt: 0,
   detectionRevision: 0, scanCycle: 0, scanValidated: false, manualNotice: '', customShortcut: null,
   shortcutSession: null, shortcutTimer: 0, shortcutSelection: 'space', pressedKeys: new Set(),
   historyPage: 0, historyPageSize: 1, historyFitFrame: 0, cameraControlPage: 0,
 };
 const frameCanvas = document.createElement('canvas');
 const frameContext = frameCanvas.getContext('2d', { willReadFrequently: true });
+const qualityCanvas = document.createElement('canvas');
+const qualityContext = qualityCanvas.getContext('2d', { willReadFrequently: true });
+const advisor = createAdvisor();
 let clipboardQueue = Promise.resolve();
 let workspace;
 let manualScanner;
@@ -359,6 +365,7 @@ function savePreferences() {
     beep: ui.beepEnabled.checked,
     keepHistory: ui.keepHistory.checked,
     tryHarder: ui.tryHarder.checked,
+    autoTorch: ui.autoTorch.checked,
     volume: normalizeVolume(ui.beepVolume.value),
     resolution: ui.cameraResolution.value,
     frameRate: ui.cameraFrameRate.value,
@@ -431,6 +438,7 @@ function loadPreferences() {
     document.documentElement.dataset.theme = prefs.theme === 'light' ? 'light' : 'dark';
     if (['all', 'DataMatrix', 'QRCode', 'linear'].includes(prefs.mode)) ui.formatSelect.value = prefs.mode;
     ui.autoCopy.checked = prefs.autoCopy === true;
+    ui.autoTorch.checked = prefs.autoTorch === true;
     if (ui.copyMode && ['raw', 'serial', 'product'].includes(prefs.copyMode)) ui.copyMode.value = prefs.copyMode;
     ui.beepEnabled.checked = prefs.beep !== false;
     // An installed app keeps its history by default: Android may close it in
@@ -1075,6 +1083,8 @@ function undoLastRead() {
 
 function confirmCameraScan() {
   state.scanValidated = true;
+  advisor.reset();
+  renderAdvice(null);
   ui.overlayCanvas.hidden = true;
   workspace.confirmScan();
   updateScanGuide();
@@ -1178,19 +1188,19 @@ function videoCrop() {
 }
 
 function renderZoomBadge() {
-  const zoomed = state.running && !ui.video.hidden && state.zoom.shown > 1.001;
+  const zoomed = state.running && !ui.video.hidden && Math.abs(state.zoom.shown - 1) > 0.001;
   ui.zoomReset.hidden = !zoomed;
   if (!zoomed) return;
   const label = zoomLabel(state.zoom.shown);
   if (ui.zoomReset.textContent !== label) ui.zoomReset.textContent = label;
-  ui.zoomReset.setAttribute('aria-label', `Zoom ${label} : revenir à la vue entière`);
+  ui.zoomReset.setAttribute('aria-label', `Zoom ${label} : revenir à ×1`);
 }
 
 /** Follow a zoom changed elsewhere (Réglages → Commandes) when no gesture is under way. */
 function syncCameraZoom(description) {
   if (!state.zoom.gesture && state.zoom.pending === null && state.zoom.level === 1) {
     const control = cameraZoomControl(description);
-    state.zoom.shown = control && Number.isFinite(control.value) ? control.value / control.min : 1;
+    state.zoom.shown = control && Number.isFinite(control.value) ? control.value / zoomBase(control) : 1;
   }
   renderZoomBadge();
 }
@@ -1258,7 +1268,7 @@ function beginZoom() {
   if (!state.running || ui.video.hidden || !ui.video.videoWidth) return false;
   const control = state.zoom.level === 1 ? cameraZoomControl() : null;
   state.zoom.gesture = control
-    ? { control, start: Number.isFinite(control.value) ? control.value : control.min }
+    ? { control, start: Number.isFinite(control.value) ? control.value : zoomBase(control) }
     : { control: null, start: state.zoom.level };
   return true;
 }
@@ -1270,8 +1280,10 @@ function changeZoom(ratio) {
     setScreenZoom(gesture.start * ratio);
     return;
   }
-  const value = cameraZoomValue(gesture.control, gesture.start * ratio);
-  state.zoom.shown = value / gesture.control.min;
+  // A pinch stops at ×1: the ultra wide lens (×0,5) stays a choice made in Réglages.
+  const base = zoomBase(gesture.control);
+  const value = cameraZoomValue(gesture.control, Math.max(Math.min(base, gesture.start), gesture.start * ratio));
+  state.zoom.shown = value / base;
   renderZoomBadge();
   requestCameraZoom(value);
 }
@@ -1287,14 +1299,159 @@ function resetZoom() {
   const focused = document.activeElement === ui.zoomReset;
   if (state.zoom.level > 1) setScreenZoom(1);
   const control = cameraZoomControl();
-  if (control && Number.isFinite(control.value) && control.value > control.min) {
+  const base = control ? zoomBase(control) : 1;
+  if (control && Number.isFinite(control.value) && Math.abs(control.value - base) > 0.001) {
     state.zoom.shown = 1;
     renderZoomBadge();
-    requestCameraZoom(control.min);
+    requestCameraZoom(base);
   }
   if (focused && ui.zoomReset.hidden && isScannerSurface()) {
     ui.startCamera.closest('.scanner-actions')?.querySelector('button:not([hidden]):not(:disabled)')?.focus({ preventScroll: true });
   }
+}
+
+/** Twice a second, judge the light and the sharpness at the centre of the picture. */
+function scheduleQualityCheck() {
+  clearTimeout(state.qualityTimer);
+  state.qualityTimer = setTimeout(checkQuality, 500);
+}
+
+function checkQuality() {
+  state.qualityTimer = 0;
+  if (!state.running) return;
+  if (document.hidden || !isScannerSurface() || ui.video.hidden || ui.video.readyState < 2 || !ui.video.videoWidth) {
+    advisor.reset();
+    renderAdvice(null);
+  } else {
+    try {
+      const area = centreSample(videoCrop());
+      if (qualityCanvas.width !== area.width) qualityCanvas.width = area.width;
+      if (qualityCanvas.height !== area.height) qualityCanvas.height = area.height;
+      qualityContext.drawImage(ui.video, area.x, area.y, area.width, area.height, 0, 0, area.width, area.height);
+      renderAdvice(advisor.update(measureFrame(qualityContext.getImageData(0, 0, area.width, area.height)), performance.now()));
+    } catch {
+      renderAdvice(null);
+    }
+  }
+  scheduleQualityCheck();
+}
+
+const ADVICE_TEXT = Object.freeze({
+  lamp: 'Peu de lumière', dark: 'Peu de lumière : approche une lampe',
+  refocus: 'Image floue', blur: 'Image floue : recule un peu',
+});
+// Still blurry this soon after a focus: the code is too close, refocusing again won't help.
+const REFOCUS_MEMORY_MS = 20000;
+
+/** One short advice at the bottom of the preview: light first, then sharpness. */
+function renderAdvice(advice) {
+  let kind = '';
+  const paused = ui.scanMode.value === 'auto' && state.autoPaused;
+  if (advice && state.running && !state.scanValidated && !paused) {
+    const description = state.cameraController?.describe();
+    const torch = description?.controls.find((entry) => entry.key === 'torch');
+    const lamp = torch && !torch.disabled ? torch : null;
+    if (advice.dark && lamp?.value !== true) kind = lamp ? 'lamp' : 'dark';
+    else if (advice.blurry) {
+      const refocused = state.focusedAt && performance.now() - state.focusedAt < REFOCUS_MEMORY_MS;
+      kind = description?.pointFocus && !refocused ? 'refocus' : 'blur';
+    }
+  }
+  // « Lampe automatique »: once per camera session, and never against the user's own choice.
+  if (kind === 'lamp' && ui.autoTorch.checked && !state.torchAuto && !state.torchUserOff && !state.cameraApplying) {
+    state.torchAuto = true;
+    void applyCameraSetting('torch', true);
+    kind = '';
+  }
+  if (state.advice === kind) return;
+  state.advice = kind;
+  ui.scanAdvice.hidden = !kind;
+  if (!kind) return;
+  const action = kind === 'lamp' ? 'Allumer la lampe' : kind === 'refocus' ? 'Mise au point' : '';
+  ui.scanAdviceText.textContent = ADVICE_TEXT[kind];
+  ui.scanAdviceAction.textContent = action;
+  ui.scanAdviceAction.hidden = !action;
+  ui.scanAdvice.classList.toggle('has-action', Boolean(action));
+}
+
+function followAdvice() {
+  if (state.advice === 'lamp') void applyCameraSetting('torch', true);
+  else if (state.advice === 'refocus') {
+    const box = ui.video.getBoundingClientRect();
+    focusPicture({ x: 0.5, y: 0.5 }, box.left + box.width / 2, box.top + box.height / 2);
+  }
+  advisor.reset();
+  renderAdvice(null);
+}
+
+/** Point of the camera picture under a screen position (0–1 from its top left), or null outside it. */
+function pictureAt(clientX, clientY) {
+  const box = ui.video.getBoundingClientRect();
+  const { videoWidth: width, videoHeight: height } = ui.video;
+  const scale = Math.min(box.width / width, box.height / height);
+  if (!(scale > 0)) return null;
+  const left = box.left + (box.width - width * scale) / 2;
+  const top = box.top + (box.height - height * scale) / 2;
+  const x = (clientX - left) / (width * scale);
+  const y = (clientY - top) / (height * scale);
+  return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
+}
+
+function showFocusRing(clientX, clientY) {
+  const ring = ui.focusRing;
+  const box = ui.viewport.getBoundingClientRect();
+  ring.style.left = `${Math.round(clientX - box.left)}px`;
+  ring.style.top = `${Math.round(clientY - box.top)}px`;
+  ring.hidden = false;
+  ring.classList.remove('is-active');
+  void ring.offsetWidth; // Restart the animation on a new tap.
+  ring.classList.add('is-active');
+  clearTimeout(state.focusRingTimer);
+  state.focusRingTimer = setTimeout(() => {
+    ring.hidden = true;
+    ring.classList.remove('is-active');
+  }, 1200);
+}
+
+/** Focus there now, then go back to continuous focus at the centre, as a camera app does. */
+function focusPicture(point, clientX, clientY) {
+  const controller = state.cameraController;
+  if (!state.running || !controller?.describe().pointFocus) return;
+  showFocusRing(clientX, clientY);
+  state.focusedAt = performance.now();
+  advisor.reset();
+  renderAdvice(null);
+  const token = state.cameraToken;
+  controller.focusAt(point.x, point.y).catch(() => { /* A refused point leaves the focus as it was. */ });
+  clearTimeout(state.focusTimer);
+  state.focusTimer = setTimeout(() => {
+    if (token === state.cameraToken && state.cameraController === controller) {
+      controller.focusAt(0.5, 0.5, { mode: 'continuous' }).catch(() => {});
+    }
+  }, 4000);
+}
+
+/** A short single touch (or click) on the picture focuses there, where the camera allows it. */
+function watchTapFocus() {
+  let tap = null;
+  ui.viewport.addEventListener('pointerdown', (event) => {
+    // A second finger turns the gesture into a pinch.
+    const second = tap && event.timeStamp - tap.time < 1000;
+    tap = null;
+    if (second || (event.pointerType === 'mouse' && event.button !== 0) || event.target.closest?.('button')) return;
+    tap = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp };
+  });
+  ui.viewport.addEventListener('pointermove', (event) => {
+    if (tap?.id === event.pointerId && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 12) tap = null;
+  });
+  ui.viewport.addEventListener('pointerup', (event) => {
+    const done = tap?.id === event.pointerId && event.timeStamp - tap.time < 500;
+    tap = null;
+    if (!done || !state.running || ui.video.hidden || !ui.video.videoWidth) return;
+    const point = pictureAt(event.clientX, event.clientY);
+    if (point) focusPicture(point, event.clientX, event.clientY);
+  });
+  ui.viewport.addEventListener('pointercancel', () => { tap = null; });
 }
 
 function cameraFrameSize(width, height) {
@@ -1670,6 +1827,14 @@ function releaseCamera(update = true) {
   state.cameraController = null;
   state.cameraApplying = false;
   state.cameraControlPage = 0;
+  clearTimeout(state.qualityTimer);
+  clearTimeout(state.focusTimer);
+  state.qualityTimer = 0;
+  state.torchAuto = false;
+  state.torchUserOff = false;
+  state.focusedAt = 0;
+  advisor.reset();
+  renderAdvice(null);
   clearZoom();
   state.visibleCodes.clear();
   if (state.stream) for (const track of state.stream.getTracks()) track.stop();
@@ -1783,6 +1948,7 @@ async function startCamera() {
       state.cameraApplying = false;
       renderCameraSettings();
       beginCameraReading();
+      scheduleQualityCheck();
     }
   } catch (error) {
     if (stream) stream.getTracks().forEach((track) => track.stop());
@@ -2367,8 +2533,12 @@ function bindEvents() {
   ui.manualTimeout.addEventListener('change', savePreferences);
   ui.torchToggle.addEventListener('click', () => {
     const control = state.cameraController?.describe().controls.find((entry) => entry.key === 'torch');
-    if (control && !control.disabled && !ui.torchToggle.disabled) void applyCameraSetting('torch', !control.value);
+    if (!control || control.disabled || ui.torchToggle.disabled) return;
+    // Put out by hand: the automatic lamp leaves it off for this session.
+    if (control.value === true) state.torchUserOff = true;
+    void applyCameraSetting('torch', !control.value);
   });
+  ui.scanAdviceAction.addEventListener('click', followAdvice);
   ui.scanShortcut.addEventListener('change', () => {
     if (ui.scanShortcut.value === 'custom' && !state.customShortcut) {
       ui.scanShortcut.value = state.shortcutSelection;
@@ -2401,6 +2571,7 @@ function bindEvents() {
   ui.densityPreference.addEventListener('change', () => { workspace.applyDensity(ui.densityPreference.value); savePreferences(); });
   ui.video.addEventListener('resize', updateScanGuide);
   watchPinch(ui.viewport, { start: beginZoom, change: changeZoom, end: endZoom });
+  watchTapFocus();
   for (const type of ['loadedmetadata', 'resize', 'playing']) ui.video.addEventListener(type, relayoutVideo);
   // Watch the preview, not the video: the nudge resizes the video, and would call itself forever.
   if ('ResizeObserver' in window) new ResizeObserver(relayoutVideo).observe(ui.viewport);
@@ -2533,7 +2704,7 @@ function bindEvents() {
   });
   ui.helpToggle.addEventListener('click', () => toggleHelp());
   ui.closeHelp?.addEventListener('click', () => toggleHelp(false));
-  for (const control of [ui.formatSelect, ui.autoCopy, ui.copyMode, ui.beepEnabled, ui.keepHistory, ui.tryHarder].filter(Boolean)) {
+  for (const control of [ui.formatSelect, ui.autoCopy, ui.copyMode, ui.beepEnabled, ui.keepHistory, ui.tryHarder, ui.autoTorch].filter(Boolean)) {
     control.addEventListener('change', () => {
       savePreferences();
       if (control === ui.keepHistory) applyMemorySetting();

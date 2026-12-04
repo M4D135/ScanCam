@@ -113,6 +113,9 @@ function describe(track, supportedConstraints, forceInactive = false) {
   }
   const canApply = active && typeof track.applyConstraints === 'function';
   const controls = [];
+  // Focus (and exposure) on a point of the picture: Chrome on Android, with an automatic focus mode.
+  const pointModes = modesFor(capabilities.focusMode).filter((mode) => mode === 'single-shot' || mode === 'continuous');
+  const pointFocus = canApply && supportedConstraints?.pointsOfInterest === true && pointModes.length > 0;
 
   for (const definition of DEFINITIONS) {
     const { key, label, type } = definition;
@@ -156,7 +159,7 @@ function describe(track, supportedConstraints, forceInactive = false) {
     ? `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(settings.frameRate)} i/s` : '';
   const summary = !active ? 'Caméra arrêtée' : [dimensions, cadence].filter(Boolean).join(' · ') || 'Caméra active';
   return {
-    active, controls, settings, summary,
+    active, controls, settings, summary, pointFocus,
     adjustable: controls.some(({ disabled }) => !disabled),
     reason: !active ? 'Active la webcam pour accéder à ses réglages.'
       : !canApply ? 'Les réglages matériels ne sont pas disponibles dans ce navigateur.'
@@ -387,11 +390,37 @@ export function createCameraController(track, {
     }, { type: 'reset' });
   }
 
+  /**
+   * Focus, and meter the exposure, on a point of the picture (0–1 from its top
+   * left corner): a single focus when the camera offers one, continuous focus
+   * otherwise or when asked. Any manual focus distance gives way.
+   */
+  function focusAt(x, y, { mode } = {}) {
+    return enqueue(async () => {
+      if (!snapshot().pointFocus) throw controlError('Cette caméra ne permet pas de choisir où faire la mise au point.');
+      const modes = modesFor(readTrack(track, 'getCapabilities').focusMode);
+      const focusMode = mode && modes.includes(mode) ? mode : modes.includes('single-shot') ? 'single-shot' : 'continuous';
+      const unit = (value) => Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0.5));
+      const next = copy(acceptedConstraints);
+      removeKeys(next, new Set(['pointsOfInterest', 'focusMode', 'focusDistance']));
+      next.advanced = [...(next.advanced || []), { pointsOfInterest: [{ x: unit(x), y: unit(y) }], focusMode }];
+      try {
+        await track.applyConstraints(copy(next));
+      } catch (cause) {
+        assertActive();
+        throw controlError('Mise au point : la caméra a refusé ce point.', cause?.name || 'OperationError', cause);
+      }
+      assertActive();
+      acceptedConstraints = next;
+      return snapshot();
+    }, { type: 'focus' });
+  }
+
   function destroy() {
     destroyed = true;
     track?.removeEventListener?.('ended', destroy);
   }
   track?.addEventListener?.('ended', destroy, { once: true });
 
-  return Object.freeze({ set, reset, destroy, describe: snapshot });
+  return Object.freeze({ set, reset, focusAt, destroy, describe: snapshot });
 }

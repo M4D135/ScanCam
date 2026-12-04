@@ -115,11 +115,22 @@ confirmées ; une commande refusée ou ignorée est signalée. Attendre la fin
 d'une recherche manuelle ou d'un réglage en cours pour le basculer.
 Arrêter ou remplacer la caméra libère sa piste vidéo et son éclairage.
 Un flash physique ne garantit pas que le navigateur puisse le commander.
+Quand l'image reste sombre, une pastille en bas de l'aperçu propose
+Allumer la lampe. Avec l'option Lampe automatique (Réglages > Lecture), la
+lampe s'allume seule ; l'éteindre à la main la laisse éteinte.
 
 Écarter deux doigts sur l'aperçu zoome (pincement du pavé tactile sur PC).
 Le zoom de la caméra est utilisé quand le navigateur l'expose ; sinon l'image
 est agrandie à l'écran jusqu'à ×4 et seule la partie visible est analysée.
-La pastille ×2,0 indique le zoom ; la toucher revient à la vue entière.
+La pastille ×2,0 indique le zoom ; la toucher revient à ×1. Sur iPhone, ×1
+est l'objectif principal ; l'ultra grand-angle (×0,5) se choisit dans
+Réglages > Commandes.
+
+Si l'image reste floue, la pastille le signale. Sur Android, toucher l'aperçu
+fait la mise au point à cet endroit (un carré jaune le montre) ; le bouton
+Mise au point la refait au centre. Sur iPhone, ou si l'image reste floue,
+reculer un peu : chaque objectif a une distance minimale de mise au point.
+Pour un petit code, reculer et zoomer plutôt qu'approcher le téléphone.
 
 Réglages > Caméra permet de choisir la source vidéo, la résolution et la
 cadence. Full HD est proposé au départ. Les informations de capture indiquent
@@ -133,7 +144,8 @@ les valeurs de départ de cette session caméra.
 LECTURE, SON ET AFFICHAGE
 
 Dans Réglages > Lecture, choisir le format, le profil de lecture,
-la zone de recherche du mode Auto et l'option Lecture renforcée.
+la zone de recherche du mode Auto, l'option Lecture renforcée et la Lampe
+automatique.
 Essayer Précision pour une petite étiquette. Les profils Équilibré et Précision
 renforcent aussi le contraste local des étiquettes pâles ; conserver Lecture
 renforcée activée pour ces codes. Une image floue ou masquée par un reflet
