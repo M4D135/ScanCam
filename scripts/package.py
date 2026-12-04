@@ -99,7 +99,8 @@ Un appui maintenu ne produit pas plusieurs lectures.
 Les boutons Volume du téléphone restent souvent réservés au système.
 Leur fonctionnement dans une page web n'est pas garanti : effectuer le test
 sur l'appareil concerné. L'application Android, elle, les utilise pour
-déclencher la lecture.
+déclencher la lecture. Dans l'application iPhone, ce réglage n'est pas
+affiché : le bouton Scanner est le seul déclencheur.
 
 LAMPE ET CAMÉRA
 
@@ -138,8 +139,9 @@ dans ce navigateur ; la densité compacte concerne surtout le PC.
 
 LISTES
 
-Chaque lecture est rangée dans la liste active, affichée par la pastille en
-haut de l'aperçu. Toucher la pastille pour choisir une autre liste ou en créer
+Chaque lecture est rangée dans la liste active, affichée en haut de l'écran
+Scanner sur mobile et dans la colonne de droite sur PC. La toucher (Changer
+sur PC) pour choisir une autre liste, la renommer avec le crayon ou en créer
 une, qui devient aussitôt active. Au premier lancement, la liste s'appelle
 « Liste 1 » ; l'historique d'une version précédente y est repris, avec ses
 dates et ses compteurs.
