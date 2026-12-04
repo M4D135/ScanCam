@@ -563,6 +563,9 @@ kbd { display: inline-block; padding: .04rem .3rem; color: var(--muted); backgro
   .settings-layout { grid-template-columns: minmax(0, 1.2fr) minmax(22rem, 1fr); }
   .help-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .scanner-actions .button { padding-left: .65rem; padding-right: .65rem; font-size: .76rem; }
+  /* Narrow window: « Image » keeps the top row on one line next to the camera button and the lamp. */
+  .scan-tools .image-button .wide-label { display: none; }
+  .scan-tools .image-button .narrow-label { display: inline; }
   .volume-footer { flex-wrap: wrap; }
   .volume-footer .button { margin-left: auto; }
   .camera-controls { grid-template-columns: minmax(0, 1fr); }

@@ -2402,11 +2402,8 @@ function bindEvents() {
   ui.video.addEventListener('resize', updateScanGuide);
   watchPinch(ui.viewport, { start: beginZoom, change: changeZoom, end: endZoom });
   for (const type of ['loadedmetadata', 'resize', 'playing']) ui.video.addEventListener(type, relayoutVideo);
-  if ('ResizeObserver' in window) {
-    const observer = new ResizeObserver(relayoutVideo);
-    observer.observe(ui.viewport);
-    observer.observe(ui.video);
-  }
+  // Watch the preview, not the video: the nudge resizes the video, and would call itself forever.
+  if ('ResizeObserver' in window) new ResizeObserver(relayoutVideo).observe(ui.viewport);
   followKeyboard();
   ui.zoomReset.addEventListener('click', resetZoom);
   if (typeof ResizeObserver === 'function') new ResizeObserver(updateScanGuide).observe(ui.viewport);
