@@ -258,7 +258,8 @@ test('a fulfilled but ignored hardware request is reported as failure rather tha
   const track = new FakeTrack({ apply: () => {} });
   const controller = createCameraController(track);
   await assert.rejects(controller.set('zoom', 2), /n’a pas confirmé/u);
-  assert.equal(track.getConstraints().advanced.at(-1).zoom, 2, 'requested value is not the actual value');
+  // The previous constraints are asked again: the ignored value does not stay on the track.
+  assert.ok(!(track.getConstraints().advanced || []).some((set) => set.zoom === 2));
   assert.equal(control(controller.describe(), 'zoom').value, 1);
   track.apply = (constraints, camera) => camera.applyHardware(constraints);
   await controller.set('brightness', 55);
@@ -343,15 +344,19 @@ test('a tap focuses on a point where the browser allows it, and keeps the other 
   await controller.set('zoom', 2);
   await controller.focusAt(0.25, 1.4);
   const last = track.calls.at(-1);
-  const entry = last.advanced.find((block) => block.pointsOfInterest);
-  assert.deepEqual(entry, { pointsOfInterest: [{ x: 0.25, y: 1 }], focusMode: 'single-shot' });
-  // The zoom chosen before stays imposed.
-  assert.ok(last.advanced.some((block) => block.zoom === 2));
+  assert.equal(last.advanced.length, 1);
+  const [entry] = last.advanced;
+  assert.deepEqual(entry.pointsOfInterest, [{ x: 0.25, y: 1 }]);
+  assert.equal(entry.focusMode, 'single-shot');
+  // The zoom chosen before stays imposed, in the same set.
+  assert.equal(entry.zoom, 2);
   assert.equal(last.deviceId.exact, 'mock-device-private');
   // Back to continuous focus on the centre: one point only, never stacked.
   await controller.focusAt(0.5, 0.5, { mode: 'continuous' });
-  const points = track.calls.at(-1).advanced.filter((block) => block.pointsOfInterest);
-  assert.deepEqual(points, [{ pointsOfInterest: [{ x: 0.5, y: 0.5 }], focusMode: 'continuous' }]);
+  const centre = track.calls.at(-1).advanced;
+  assert.equal(centre.length, 1);
+  assert.deepEqual(centre[0].pointsOfInterest, [{ x: 0.5, y: 0.5 }]);
+  assert.equal(centre[0].focusMode, 'continuous');
   // A zoom change afterwards keeps the point.
   await controller.set('zoom', 3);
   assert.ok(track.calls.at(-1).advanced.some((block) => block.pointsOfInterest));
@@ -374,4 +379,38 @@ test('no point focus without browser support or an automatic focus mode; a refus
   refusing.apply = null;
   await controller.focusAt(0.1, 0.9);
   assert.deepEqual(refusing.calls.at(-1).advanced.at(-1).pointsOfInterest, [{ x: 0.1, y: 0.9 }]);
+});
+
+test('every setting stays in one advanced set: WebKit (iPhone) applies only the first one', async () => {
+  const track = new FakeTrack({ apply: (constraints, camera) => {
+    camera.applyHardware({ ...constraints, advanced: (constraints.advanced || []).slice(0, 1) });
+  } });
+  const controller = createCameraController(track);
+  await controller.set('zoom', 2);
+  await controller.set('torch', true);
+  assert.deepEqual([track.settings.zoom, track.settings.torch], [2, true], 'the lamp after a zoom');
+  await controller.set('zoom', 3);
+  assert.deepEqual([track.settings.zoom, track.settings.torch], [3, true], 'a zoom with the lamp on');
+  assert.equal(track.constraints.advanced.length, 1);
+  await controller.set('torch', false);
+  await controller.set('zoom', 1);
+  assert.deepEqual([track.settings.zoom, track.settings.torch], [1, false]);
+  controller.destroy();
+});
+
+test('a setting the camera ignores does not take the others with it', async () => {
+  // The lamp is unavailable (a hot phone): a set asking for it is dropped whole,
+  // and the hardware goes back to its defaults for what is no longer asked.
+  const track = new FakeTrack({ apply: (constraints, camera) => {
+    for (const key of ['zoom', 'torch']) camera.settings[key] = defaults[key];
+    camera.applyHardware({ ...constraints, advanced: (constraints.advanced || []).filter((set) => set.torch !== true) });
+  } });
+  const controller = createCameraController(track);
+  await controller.set('zoom', 2);
+  await assert.rejects(controller.set('torch', true), /n’a pas confirmé/u);
+  assert.deepEqual([track.settings.zoom, track.settings.torch], [2, false], 'the zoom is asked again');
+  assert.equal(control(controller.describe(), 'zoom').value, 2);
+  await controller.set('zoom', 3);
+  assert.equal(track.settings.zoom, 3, 'the refused lamp is not asked again with the next edit');
+  controller.destroy();
 });

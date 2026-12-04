@@ -365,7 +365,7 @@ function savePreferences() {
     beep: ui.beepEnabled.checked,
     keepHistory: ui.keepHistory.checked,
     tryHarder: ui.tryHarder.checked,
-    autoTorch: ui.autoTorch.checked,
+    autoLamp: ui.autoTorch.checked,
     volume: normalizeVolume(ui.beepVolume.value),
     resolution: ui.cameraResolution.value,
     frameRate: ui.cameraFrameRate.value,
@@ -438,7 +438,8 @@ function loadPreferences() {
     document.documentElement.dataset.theme = prefs.theme === 'light' ? 'light' : 'dark';
     if (['all', 'DataMatrix', 'QRCode', 'linear'].includes(prefs.mode)) ui.formatSelect.value = prefs.mode;
     ui.autoCopy.checked = prefs.autoCopy === true;
-    ui.autoTorch.checked = prefs.autoTorch === true;
+    // On unless turned off (the 1.7.3 test builds saved « autoTorch: false »).
+    ui.autoTorch.checked = prefs.autoLamp !== false;
     if (ui.copyMode && ['raw', 'serial', 'product'].includes(prefs.copyMode)) ui.copyMode.value = prefs.copyMode;
     ui.beepEnabled.checked = prefs.beep !== false;
     // An installed app keeps its history by default: Android may close it in

@@ -266,7 +266,12 @@ function mergeValues(base, values, settings) {
   // Image Capture implementations commonly expose these properties through
   // advanced constraints. An optional set can be ignored, so getSettings() is
   // always checked below; a resolved promise alone never counts as success.
-  if (Object.keys(additions).length) result.advanced = [...(result.advanced || []), additions];
+  // Every setting goes in one set: WebKit (iPhone) applies only the first
+  // advanced set, so the lamp asked after a zoom (or a zoom with the lamp on)
+  // was ignored when each setting had a set of its own.
+  const merged = Object.assign({}, ...(result.advanced || []), additions);
+  delete result.advanced;
+  if (Object.keys(merged).length) result.advanced = [merged];
   return result;
 }
 
@@ -350,6 +355,10 @@ export function createCameraController(track, {
       }
       removeKeys(acceptedConstraints, new Set(Object.keys(expected).filter((key) => !Object.hasOwn(actual, key))));
       acceptedConstraints = mergeValues(acceptedConstraints, actual, current.settings);
+      // The set is all or nothing: an ignored request can take the settings it
+      // carried along with it (the zoom, with a lamp that would not light).
+      try { await track.applyConstraints(copy(acceptedConstraints)); } catch { /* The camera keeps its state. */ }
+      assertActive();
       throw controlError(`${label} : la caméra n’a pas confirmé ce réglage. Les valeurs affichées restent celles de la caméra.`, 'NotSupportedError');
     }
     acceptedConstraints = next;
@@ -403,7 +412,7 @@ export function createCameraController(track, {
       const unit = (value) => Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0.5));
       const next = copy(acceptedConstraints);
       removeKeys(next, new Set(['pointsOfInterest', 'focusMode', 'focusDistance']));
-      next.advanced = [...(next.advanced || []), { pointsOfInterest: [{ x: unit(x), y: unit(y) }], focusMode }];
+      next.advanced = [Object.assign({}, ...(next.advanced || []), { pointsOfInterest: [{ x: unit(x), y: unit(y) }], focusMode })];
       try {
         await track.applyConstraints(copy(next));
       } catch (cause) {

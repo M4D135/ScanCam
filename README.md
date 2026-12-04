@@ -143,7 +143,7 @@ Dans **Réglages → Déclenchement**, choisir **Bouton à l’écran uniquement
 
 Le bouton **Lampe** dans Scanner agit sur l’éclairage de la caméra active. Il est disponible uniquement lorsque le navigateur expose une commande utilisable, et son état reflète les valeurs confirmées par le matériel. Un refus ou une commande ignorée est signalé. Le bouton est désactivé pendant une lecture manuelle ou l’application d’un réglage ; attendre la fin de cette opération pour le basculer. Arrêter ou remplacer la caméra libère sa piste vidéo et son éclairage. La présence d’un flash sur le téléphone ne suffit pas à garantir que le navigateur permette de le piloter.
 
-Quand l’image reste sombre plus d’une seconde, une pastille en bas de l’aperçu propose **Allumer la lampe** ; sans lampe pilotable, elle conseille d’approcher une lampe. Avec l’option **Lampe automatique** de **Réglages → Lecture**, la lampe s’allume seule la première fois que l’image reste trop sombre ; l’éteindre à la main la laisse éteinte jusqu’à l’arrêt de la caméra.
+Quand l’image reste sombre plus d’une seconde, la lampe s’allume seule : c’est l’option **Lampe automatique** de **Réglages → Lecture**, activée par défaut. Éteinte à la main, la lampe reste éteinte jusqu’à l’arrêt de la caméra, et une pastille en bas de l’aperçu propose **Allumer la lampe**. Sans lampe pilotable, la pastille conseille d’approcher une lampe. L’intensité de la lampe n’est pas réglable : la caméra d’une page web, y compris dans l’application iPhone, ne permet que de l’allumer ou de l’éteindre.
 
 ### Zoomer pour viser
 
