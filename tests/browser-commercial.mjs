@@ -410,7 +410,20 @@ try {
     await check('320/390 portrait and 844 landscape retain reachable modal controls and horizontal bounds', async () => {
       for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
         await page.setViewportSize(viewport); await openText(page, { text: 'CLAVIER-FICTIF' }); await noOverflow(page, `${viewport.width}x${viewport.height}`);
-        for (let i = 0; i < 12; i += 1) { await page.keyboard.press('Tab'); assert.equal(await page.evaluate(() => document.querySelector('dialog[open]')?.contains(document.activeElement)), true, 'Keyboard focus must remain in the modal'); }
+        const visited = new Set(), trace = [];
+        for (const key of ['Tab', 'Shift+Tab']) {
+          for (let i = 0; i < 12; i += 1) {
+            await page.keyboard.press(key);
+            const focus = await page.evaluate(() => ({
+              id: document.activeElement?.id, tag: document.activeElement?.tagName,
+              documentHasFocus: document.hasFocus(), dialog: document.querySelector('dialog[open]')?.id,
+              inDialog: Boolean(document.querySelector('dialog[open]')?.contains(document.activeElement)),
+            }));
+            trace.push({ key, ...focus }); visited.add(focus.id);
+            assert.equal(focus.inDialog, true, `Keyboard focus must remain in the modal at ${viewport.width}x${viewport.height}: ${JSON.stringify(trace)}`);
+          }
+        }
+        for (const id of ['captureForm-text', 'captureForm-serial', 'captureForm-product', 'saveCapture']) assert.ok(visited.has(id), `Keyboard navigation must reach ${id}: ${JSON.stringify(trace)}`);
         await closeDialog(page);
       }
     });

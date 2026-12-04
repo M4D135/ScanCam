@@ -9,10 +9,11 @@ tag de livraison, rotation de clé ou réécriture de l'historique sans accord s
 ## Dernier état
 
 Branche `work/scancam-commercial-2-99` depuis `android` `632ba88`. État distant
-précédant ce lot : `4eaeab70da7fd456dfd330af28d6527a2b4c833d`. Cinq commits distants :
+précédant ce lot : `20b5ab116558ceeb09e9516ff58d0c7c75f44ce0`. Premiers commits distants :
 `dfc2def` (plan), `cd4dc2c` (données/fichiers), `60ba6e5` (mobiles), `825f758`
-(Windows), `4eaeab7` (interface, découverte et CI). Les anciens commits locaux
-sont conservés dans `work/scancam-commercial-local-checkpoint-1` ; leurs arbres
+(Windows), `4eaeab7` (interface, découverte et CI), `20b5ab1` (droits hors ligne,
+tests d'intégration et dossier magasins). Les anciens commits locaux
+sont conservés dans `work/scancam-commercial-local-checkpoint-1` et `-2` ; leurs arbres
 ont été vérifiés identiques à ceux des commits sauvegardés par le connecteur GitHub.
 
 Le CLI Git peut lire le dépôt mais ne dispose pas d'identifiants pour pousser.
@@ -36,8 +37,14 @@ marchand réel n'a été inventé.
 
 ## Prochaine action
 
-Lire la CI initiale puis sauvegarder ce lot et laisser s'exécuter la CI enrichie.
-Corriger les vrais échecs, inspecter `qa.json` et les captures, lire les rapports
+La CI `47446862939` a exécuté 28 contrôles navigateur avec succès et un échec de
+tabulation. Inventaire/restauration/races/quota/langues et exports ont passé.
+Ce nouveau lot ajoute le bouclage du focus et injecte le bon numéro de version
+visible, observé incorrect dans les captures. Les tests natifs de cette CI sont
+encore en cours ; Windows a réussi. Le groupe de concurrence est désormais par
+commit pour préserver leurs preuves lorsqu'un correctif d'interface est poussé.
+
+Sauvegarder ce correctif, lire la nouvelle CI, inspecter `qa.json` et les captures, lire les rapports
 natifs et le manifeste Android fusionné. Recompiler ensuite les archives Windows
 avec le HTML final, générer les packs web/DEV, vérifier leurs empreintes et absence
 de secrets. Mettre à jour matrice, plan, validation et ce journal avant livraison.

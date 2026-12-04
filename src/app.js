@@ -3068,6 +3068,16 @@ function bindEvents() {
   // Dialogs.
   for (const dialog of [ui.resultDialog, ui.listPicker, ui.nameDialog, ui.confirmDialog, ui.listActions, ...(inventoryUI?.dialogs || [])]) {
     dialog.addEventListener('close', () => dialogClosed(dialog));
+    dialog.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab' || !dialog.open) return;
+      const controls = [...dialog.querySelectorAll('button,input,textarea,select,a[href],summary,[tabindex]')]
+        .filter((element) => !element.disabled && element.tabIndex >= 0 && element.getClientRects().length > 0);
+      if (!controls.length) { event.preventDefault(); return; }
+      const current = document.activeElement, first = controls[0], last = controls.at(-1);
+      if (!dialog.contains(current) || (event.shiftKey ? current === first : current === last)) {
+        event.preventDefault(); (event.shiftKey ? last : first).focus();
+      }
+    });
     // A tap on the dimmed backdrop closes the dialog.
     dialog.addEventListener('click', (event) => { if (event.target === dialog) closeDialog(); });
   }

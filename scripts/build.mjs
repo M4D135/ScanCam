@@ -67,7 +67,8 @@ if (result.outputFiles[0].text.split("readBarcodesFromPixmap").length !== 2) {
 
 const escapeScript = (text) => text.replace(/<\/script/gi, "<\\/script");
 const script = escapeScript(result.outputFiles[0].text);
-let html = replaceOnce(template, "/*__STYLES__*/", styles);
+let html = replaceOnce(template, "__SCANCAM_VERSION__", pkg.version);
+html = replaceOnce(html, "/*__STYLES__*/", styles);
 html = replaceOnce(html, "/*__APP__*/", script);
 
 // The distributable contains the complete third-party terms, even when it is

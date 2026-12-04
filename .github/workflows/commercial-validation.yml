@@ -9,7 +9,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: commercial-validation-${{ github.ref }}
+  # Keep a nearly completed native qualification when a UI correction is pushed.
+  group: commercial-validation-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:

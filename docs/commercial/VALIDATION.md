@@ -34,6 +34,22 @@ sont des doubles : aucune preuve de paiement, de SDK OCR ou de caméra physique.
 Le rapport `artifacts/browser/qa.json` identifie le commit, le SHA-256 du HTML,
 les cas réussis/échoués et les images de l'interface avec données fictives.
 
+La seconde CI, [47446862939](https://github.com/M4D135/ScanCam/actions/runs/47446862939),
+sur `20b5ab116558ceeb09e9516ff58d0c7c75f44ce0`, a réellement exécuté le navigateur :
+**28 contrôles réussis, 1 échec**. Aucune erreur JavaScript non interceptée ni
+requête hors origine locale. Les cycles inventaire, restauration concurrente,
+quotas, droits simulés, échec de stockage, OCR tardif, rotation, langues et
+décodage du QR fictif ont réussi. L'échec est le bouclage de la tabulation dans
+les dialogues ; ce lot ajoute un bouclage explicite Tab/Maj+Tab, sans affaiblir
+le contrôle. Le nouveau parcours vérifie aussi l'accès à tous les champs utiles.
+La revue des captures a repéré le numéro visible 1.7.2 hérité du modèle HTML :
+le build injecte désormais la version de package.json. Prochaine CI requise.
+
+Le classeur réellement exporté par cette interface a été rouvert avec openpyxl :
+la série corrigée `00000999` reste une cellule texte et l'emplacement est conservé,
+sans formule. Les images du rapport sont des captures Chromium de l'application
+partagée, avec données fictives et services natifs simulés.
+
 Le test Vision iOS rend une étiquette fictive et appelle réellement le pont v2
 et le moteur système. Le test instrumenté Android passe par la WebView et le
 pont réels, sur un émulateur neuf et sans réseau avant la première lecture.
