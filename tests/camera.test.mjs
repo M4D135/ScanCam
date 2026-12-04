@@ -427,6 +427,35 @@ test('a lamp the phone put out sinks neither the next zoom nor a tap', async () 
   controller.destroy();
 });
 
+test('a lamp off for a moment during a zoom stays asked; one the phone put out does not come back by surprise', async () => {
+  // Chrome-like: each value applies on its own. First the lamp blinks off for 60 ms while zooming.
+  let hot = false;
+  let blink = false;
+  const track = new FakeTrack({ apply: (constraints, camera) => {
+    camera.applyHardware({ ...constraints, advanced: (constraints.advanced || []).map((set) => (hot ? { ...set, torch: false } : set)) });
+    if (blink) {
+      camera.settings.torch = false;
+      setTimeout(() => { camera.settings.torch = true; }, 60);
+    }
+  } });
+  const controller = createCameraController(track);
+  await controller.set('torch', true);
+  blink = true;
+  await controller.set('zoom', 2);
+  blink = false;
+  await controller.set('zoom', 3);
+  assert.deepEqual([track.settings.zoom, track.settings.torch], [3, true], 'a short blink is not taken for a lamp gone out');
+  assert.equal(track.calls.at(-1).advanced[0].torch, true);
+  // Then the phone puts the lamp out (heat) and ignores it while hot; the zoom still applies.
+  hot = true;
+  track.settings.torch = false;
+  await controller.set('zoom', 2);
+  hot = false;
+  await controller.set('zoom', 3);
+  assert.deepEqual([track.settings.zoom, track.settings.torch], [3, false], 'once cooled, a zoom does not light it again');
+  controller.destroy();
+});
+
 test('« Réglages de départ » after a tap gives back the starting focus, without the point', async () => {
   const track = new FakeTrack({ caps: pointCaps });
   const controller = createCameraController(track, { supportedConstraints: pointSupport });

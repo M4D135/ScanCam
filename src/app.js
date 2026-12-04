@@ -1388,8 +1388,12 @@ function renderAdvice(advice) {
 }
 
 function followAdvice() {
-  // With « Lampe automatique », the lamp lit from the advice also goes out once unused.
-  if (state.advice === 'lamp') void (ui.autoTorch.checked ? lightAutoLamp() : applyCameraSetting('torch', true));
+  // With « Lampe automatique », the lamp lit from the advice also goes out once unused, and the
+  // automatic lamp works again even if it had been put out by hand.
+  if (state.advice === 'lamp' && ui.autoTorch.checked) {
+    state.torchUserOff = false;
+    void lightAutoLamp();
+  } else if (state.advice === 'lamp') void applyCameraSetting('torch', true);
   else if (state.advice === 'refocus') {
     const box = ui.video.getBoundingClientRect();
     focusPicture({ x: 0.5, y: 0.5 }, box.left + box.width / 2, box.top + box.height / 2);
@@ -2098,10 +2102,13 @@ async function scanFrame(token, cycle) {
       if (revision === state.detectionRevision) {
         ui.overlayCanvas.hidden = true;
         ui.scanMetrics.textContent = `${size.width} × ${size.height} · analyse ${Math.round(performance.now() - started)} ms`;
-        if (results.length) state.scanActivityAt = performance.now();
         let accepted = false;
         for (const result of results) accepted = acceptResult(result, 'camera') || accepted;
-        if (accepted) confirmCameraScan();
+        // Only a reading keeps the automatic lamp lit: a code left in view, already read, does not.
+        if (accepted) {
+          state.scanActivityAt = performance.now();
+          confirmCameraScan();
+        }
         // In automatic mode a new empty view rearms the guide. A code still in
         // view must neither redraw its old outline nor repeat the confirmation.
         else if (!results.length) state.scanValidated = false;

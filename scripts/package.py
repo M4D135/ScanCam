@@ -125,7 +125,8 @@ lu ni appui sur Scanner. Elle se rallume à l'appui sur Scanner, à Reprendre,
 au code lu suivant, ou quand on vise autre chose (une fois tant que rien
 n'est lu) ; sinon la pastille en bas de l'aperçu propose de la rallumer.
 Allumée à la main, elle reste allumée. Éteinte à la main, elle reste éteinte
-jusqu'à l'arrêt de la caméra. La puissance de la lampe n'est pas réglable.
+jusqu'à l'arrêt de la caméra, ou jusqu'à Allumer la lampe dans la pastille,
+qui relance la lampe automatique. La puissance de la lampe n'est pas réglable.
 
 Écarter deux doigts sur l'aperçu zoome (pincement du pavé tactile sur PC).
 Le zoom de la caméra est utilisé quand le navigateur l'expose ; sinon l'image
