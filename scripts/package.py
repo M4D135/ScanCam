@@ -115,10 +115,17 @@ confirmées ; une commande refusée ou ignorée est signalée. Attendre la fin
 d'une recherche manuelle ou d'un réglage en cours pour le basculer.
 Arrêter ou remplacer la caméra libère sa piste vidéo et son éclairage.
 Un flash physique ne garantit pas que le navigateur puisse le commander.
+Le bouton Lampe est plus large que ses voisins : jaune ambré quand la lampe
+peut s'allumer, jaune plein quand elle est allumée (icône seule sur un petit
+téléphone).
 Quand l'image reste sombre, la lampe s'allume seule (option Lampe
-automatique, activée par défaut dans Réglages > Lecture). L'éteindre à la
-main la laisse éteinte ; une pastille en bas de l'aperçu propose alors de la
-rallumer.
+automatique, activée par défaut dans Réglages > Lecture). Elle s'éteint quand
+elle ne sert plus : à la Pause du mode Auto, ou après 15 secondes sans code
+lu ni appui sur Scanner. Elle se rallume à l'appui sur Scanner, à Reprendre,
+au code lu suivant, ou quand on vise autre chose (une fois tant que rien
+n'est lu) ; sinon la pastille en bas de l'aperçu propose de la rallumer.
+Allumée à la main, elle reste allumée. Éteinte à la main, elle reste éteinte
+jusqu'à l'arrêt de la caméra. La puissance de la lampe n'est pas réglable.
 
 Écarter deux doigts sur l'aperçu zoome (pincement du pavé tactile sur PC).
 Le zoom de la caméra est utilisé quand le navigateur l'expose ; sinon l'image

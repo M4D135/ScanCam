@@ -246,6 +246,34 @@ function removeKeys(constraints, keys) {
   }
 }
 
+/** Value of a setting carried in the advanced set, or undefined. */
+function carriedValue(constraints, key) {
+  for (const entry of constraints?.advanced || []) {
+    if (Object.hasOwn(entry, key) && (typeof entry[key] === 'number' || typeof entry[key] === 'boolean')) return entry[key];
+  }
+  return undefined;
+}
+
+/**
+ * Settings carried along from earlier requests (zoom, lamp, brightness…) that
+ * the camera no longer holds. Modes and the values that depend on them are left
+ * out: automatic modes change them on their own.
+ */
+function drift(constraints, settings, expected = {}) {
+  return DEFINITIONS.filter((definition) => {
+    const { key } = definition;
+    if (definition.mode || definition.type === 'select' || Object.hasOwn(expected, key)) return false;
+    const asked = carriedValue(constraints, key);
+    return asked !== undefined && valueKnown(definition, settings[key]) && !sameValue(settings[key], asked);
+  }).map(({ key }) => key);
+}
+
+/** The same constraints, with the actual value in place of each carried value that no longer holds. */
+function settle(constraints, settings, expected = {}) {
+  const keys = drift(constraints, settings, expected);
+  return keys.length ? mergeValues(constraints, Object.fromEntries(keys.map((key) => [key, settings[key]])), settings) : constraints;
+}
+
 function mergeValues(base, values, settings) {
   const result = copy(base);
   const replaced = new Set(Object.keys(values));
@@ -326,7 +354,37 @@ export function createCameraController(track, {
     return pending;
   }
 
-  async function apply(next, expected, label) {
+  /** Some hardware reports a change shortly after applyConstraints resolves: wait a little, bounded. */
+  async function observe(pending) {
+    let current = snapshot();
+    for (const delay of [40, 80, 120]) {
+      if (!pending(current.settings)) break;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      assertActive();
+      current = snapshot();
+    }
+    return current;
+  }
+
+  /**
+   * After a request the camera did not take: ask again for the accepted values.
+   * One that still does not hold (a lamp a hot phone can no longer light) is
+   * replaced by the actual value: WebKit drops a whole set over a single value
+   * it cannot apply, and that value would sink every later request.
+   */
+  async function restore() {
+    try { await track.applyConstraints(copy(acceptedConstraints)); } catch { /* The camera keeps its state. */ }
+    assertActive();
+    const after = await observe((settings) => drift(acceptedConstraints, settings).length > 0);
+    const settled = settle(acceptedConstraints, after.settings);
+    if (settled === acceptedConstraints) return;
+    acceptedConstraints = settled;
+    try { await track.applyConstraints(copy(acceptedConstraints)); } catch { /* Idem. */ }
+    assertActive();
+  }
+
+  /** `again`, when given, builds the request once more if a carried value that no longer holds sank it. */
+  async function apply(next, expected, label, again) {
     try {
       await track.applyConstraints(copy(next));
     } catch (cause) {
@@ -334,17 +392,10 @@ export function createCameraController(track, {
       throw controlError(`${label} : la caméra a refusé ce réglage.`, cause?.name || 'OperationError', cause);
     }
     assertActive();
-    let current = snapshot();
-    const missing = () => Object.entries(expected).filter(([key, value]) => !sameValue(current.settings[key], value));
-    // Some hardware reports focus/zoom changes shortly after applyConstraints
-    // resolves. Keep this bounded; never pretend a missing value was applied.
-    for (const delay of [40, 80, 120]) {
-      if (!missing().length) break;
-      await new Promise((resolve) => setTimeout(resolve, delay));
-      assertActive();
-      current = snapshot();
-    }
-    const unapplied = missing();
+    const missing = (settings) => Object.entries(expected).filter(([key, value]) => !sameValue(settings[key], value));
+    // Never pretend a missing value was applied.
+    const current = await observe((settings) => missing(settings).length > 0 || drift(next, settings, expected).length > 0);
+    const unapplied = missing(current.settings);
     if (unapplied.length) {
       // Do not carry an ignored request into later edits. Preserve any actual
       // value returned by the device instead of the requested slider value.
@@ -357,11 +408,14 @@ export function createCameraController(track, {
       acceptedConstraints = mergeValues(acceptedConstraints, actual, current.settings);
       // The set is all or nothing: an ignored request can take the settings it
       // carried along with it (the zoom, with a lamp that would not light).
-      try { await track.applyConstraints(copy(acceptedConstraints)); } catch { /* The camera keeps its state. */ }
-      assertActive();
+      const held = acceptedConstraints;
+      await restore();
+      // That lamp is now recorded as out: the zoom gets a second chance without it.
+      if (again && acceptedConstraints !== held) return apply(again(), expected, label);
       throw controlError(`${label} : la caméra n’a pas confirmé ce réglage. Les valeurs affichées restent celles de la caméra.`, 'NotSupportedError');
     }
-    acceptedConstraints = next;
+    // Applied. A carried value the camera dropped meanwhile is not asked for again.
+    acceptedConstraints = settle(next, current.settings, expected);
     return current;
   }
 
@@ -373,8 +427,8 @@ export function createCameraController(track, {
       if (control.disabled) throw controlError(control.help || 'Ce réglage n’est pas disponible dans le mode actuel.');
       const requested = normalize(control, value);
       changed.add(key);
-      const next = mergeValues(acceptedConstraints, { [key]: requested }, current.settings);
-      return apply(next, { [key]: requested }, control.label);
+      const build = () => mergeValues(acceptedConstraints, { [key]: requested }, snapshot().settings);
+      return apply(build(), { [key]: requested }, control.label, build);
     }, { type: 'set', key });
   }
 
@@ -410,18 +464,33 @@ export function createCameraController(track, {
       const modes = modesFor(readTrack(track, 'getCapabilities').focusMode);
       const focusMode = mode && modes.includes(mode) ? mode : modes.includes('single-shot') ? 'single-shot' : 'continuous';
       const unit = (value) => Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0.5));
-      const next = copy(acceptedConstraints);
-      removeKeys(next, new Set(['pointsOfInterest', 'focusMode', 'focusDistance']));
-      next.advanced = [Object.assign({}, ...(next.advanced || []), { pointsOfInterest: [{ x: unit(x), y: unit(y) }], focusMode })];
-      try {
-        await track.applyConstraints(copy(next));
-      } catch (cause) {
+      for (let attempt = 0; ; attempt += 1) {
+        const next = copy(acceptedConstraints);
+        removeKeys(next, new Set(['pointsOfInterest', 'focusMode', 'focusDistance']));
+        next.advanced = [Object.assign({}, ...(next.advanced || []), { pointsOfInterest: [{ x: unit(x), y: unit(y) }], focusMode })];
+        try {
+          await track.applyConstraints(copy(next));
+        } catch (cause) {
+          assertActive();
+          throw controlError('Mise au point : la caméra a refusé ce point.', cause?.name || 'OperationError', cause);
+        }
         assertActive();
-        throw controlError('Mise au point : la caméra a refusé ce point.', cause?.name || 'OperationError', cause);
+        // The point rides in the set of the zoom and the lamp: a camera that drops
+        // the set takes them along. Put them back rather than record the point.
+        const current = await observe((settings) => drift(next, settings).length > 0);
+        if (!drift(next, current.settings).length) {
+          acceptedConstraints = next;
+          // « Réglages de départ » then gives back the starting focus, without the point.
+          changed.add('focusMode');
+          return current;
+        }
+        const held = acceptedConstraints;
+        await restore();
+        // A lamp the phone put out sank the point: once recorded as out, try once more.
+        if (attempt || acceptedConstraints === held) {
+          throw controlError('Mise au point : la caméra n’a pas appliqué ce point.', 'NotSupportedError');
+        }
       }
-      assertActive();
-      acceptedConstraints = next;
-      return snapshot();
     }, { type: 'focus' });
   }
 

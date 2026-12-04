@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ADVICE_LIMITS, centreSample, createAdvisor, measureFrame } from '../src/frame-quality.js';
+import { ADVICE_LIMITS, centreSample, createAdvisor, measureFrame, pictureChange } from '../src/frame-quality.js';
 
 /** RGBA image from a luma function. */
 function image(width, height, luma) {
@@ -52,8 +52,33 @@ test('a plain surface is not judged, a dark noisy picture is not called blurred'
 
 test('mean luma follows the picture; empty or short data measures nothing', () => {
   assert.equal(Math.round(measureFrame(image(20, 20, () => 200)).luma), 200);
-  assert.deepEqual(measureFrame({ data: new Uint8ClampedArray(8), width: 20, height: 20 }), { luma: 0, texture: 0, sharpness: 0 });
-  assert.deepEqual(measureFrame({ data: null, width: 0, height: 0 }), { luma: 0, texture: 0, sharpness: 0 });
+  assert.deepEqual(measureFrame({ data: new Uint8ClampedArray(8), width: 20, height: 20 }), { luma: 0, texture: 0, sharpness: 0, grid: null });
+  assert.deepEqual(measureFrame({ data: null, width: 0, height: 0 }), { luma: 0, texture: 0, sharpness: 0, grid: null });
+});
+
+test('the grid holds the mean luma of 4 × 4 cells, row by row', () => {
+  assert.deepEqual(measureFrame(image(20, 20, () => 77)).grid, Array(16).fill(77));
+  // Odd sizes still split into whole cells: left half dark, right half light, bottom quarter brighter.
+  const grid = measureFrame(image(22, 18, (x, y) => (x < 11 ? 40 : 200) + (y >= 14 ? 20 : 0))).grid;
+  assert.deepEqual(grid.map(Math.round), [40, 40, 200, 200, 40, 40, 200, 200, 40, 40, 200, 200, 60, 60, 220, 220]);
+});
+
+test('a change of picture is told from noise, a shake or the exposure catching up', () => {
+  // A smooth scene with a code-like patch: the hardest case, little contrast to move.
+  const scene = (x, y) => 60 + 0.4 * x + 0.2 * y + (Math.hypot(x - 160, y - 160) < 90 ? (modules(x, y) - 125) * 0.3 : 0);
+  const grid = (luma) => measureFrame(image(320, 320, luma)).grid;
+  const still = grid(scene);
+  assert.equal(pictureChange(still, still), 0);
+  assert.ok(pictureChange(still, grid((x, y) => scene(x + 3, y + 2))) < ADVICE_LIMITS.moved / 4, 'a shake of a few pixels');
+  assert.ok(pictureChange(still, grid((x, y) => scene(x, y) * 0.6)) < 0.001, 'the exposure alone');
+  assert.ok(pictureChange(still, grid((x, y) => scene(x + 70, y + 35))) >= ADVICE_LIMITS.moved, 'aimed a fifth of the view away');
+  assert.ok(pictureChange(still, grid((x, y) => modules(y, x))) > 0.1, 'something else in view');
+  // In the dark: sensor noise stays far below, too black to tell gives null.
+  const dim = (dx, dy) => grid((x, y) => Math.max(0, Math.round(scene(x, y) / 4) + noise(x + dx, y + dy)));
+  assert.ok(pictureChange(dim(0, 0), dim(1, 3)) < ADVICE_LIMITS.moved / 4, 'noise in the dark');
+  assert.equal(pictureChange(grid(() => 3), grid(() => 5)), null);
+  assert.equal(pictureChange(null, still), null);
+  assert.equal(pictureChange(still, still.slice(0, 4)), null);
 });
 
 test('advice starts only after lasting, and ends past a margin', () => {
