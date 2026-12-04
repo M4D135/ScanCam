@@ -14,7 +14,7 @@ Dans **Scanner**, activez la caméra, visez le code entier et appuyez sur **Scan
 
 Une nouvelle édition Store permet **1 liste et 30 codes distincts stockés en même temps**. Relire le même code dans sa liste ne consomme pas une place. Supprimer une entrée en libère une. Un code est distingué par son format et son contenu, pas seulement par sa série.
 
-Dans **Réglages → Édition et achat**, le déblocage permanent utilise un achat unique du magasin. Le prix réel est celui renvoyé par le magasin ; 2,99 € est la cible France à configurer, pas un prix déjà publié. Aucun abonnement, publicité ou compte ScanCam. L’achat n’est pas transféré d’un magasin à un autre. Le fichier web et les anciennes installations gratuites reconnues gardent leur fonctionnement gratuit.
+Dans **Réglages → Copie et listes → Édition et achat**, le déblocage permanent utilise un achat unique du magasin. Le prix réel est celui renvoyé par le magasin ; 2,99 € est la cible France à configurer, pas un prix déjà publié. Aucun abonnement, publicité ou compte ScanCam. L’achat n’est pas transféré d’un magasin à un autre. Le fichier web et les anciennes installations gratuites reconnues gardent leur fonctionnement gratuit.
 
 ### Puis-je récupérer mes données sans acheter ?
 
@@ -62,7 +62,7 @@ Choose the active list in **Lists** and set defaults for upcoming records. Defau
 
 A fresh Store edition allows **1 list and 30 distinct codes stored at a time**. The same code read again in its list uses no extra slot; deleting an entry frees one. Identity depends on code format and content, not just its serial number.
 
-**Settings → Edition and purchase** offers a one-time permanent unlock through that store, at its displayed price. €2.99 is the working France target, not a confirmed live price. There are no subscriptions, advertisements or ScanCam accounts. Purchases are separate across stores. The web file and recognized existing free installations retain free use.
+**Settings → Copy and lists → Edition and purchase** offers a one-time permanent unlock through that store, at its displayed price. €2.99 is the working France target, not a confirmed live price. There are no subscriptions, advertisements or ScanCam accounts. Purchases are separate across stores. The web file and recognized existing free installations retain free use.
 
 Viewing, copying, exporting and restoring remain available without buying. Restored data above quota is preserved; new additions may be blocked, while corrections and deletions remain possible. Ordinary capacity is 100 lists, 2,000 codes per list and a 1,000-read journal. Larger restored data is not truncated.
 

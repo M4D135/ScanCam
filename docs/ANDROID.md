@@ -1,6 +1,6 @@
 # ScanCam pour Android
 
-**Version 1.8.0 candidate, non publiée.** L’application embarque le même `dist/ScanCam.html` que le web, avec inventaire, CSV/XLSX et sauvegarde JSON. Le candidat ajoute ML Kit embarqué, fichiers natifs et Play Billing. Le premier build Android de CI a échoué et sa correction est en cours ; aucun résultat de compilation réussi, essai physique ou achat validé n’est encore revendiqué. Voir [état des magasins](commercial/STORE-READINESS.md), [preuves](commercial/VALIDATION.md) et [services natifs](commercial/NATIVE.md).
+**Version 1.8.0 candidate, non publiée.** L’application embarque le même `dist/ScanCam.html` que le web, avec inventaire, CSV/XLSX et sauvegarde JSON. Le candidat ajoute ML Kit embarqué, fichiers natifs et Play Billing. La CI a réussi les 9 tests unitaires, le lint sans erreur, les builds APK/AAB et un test du vrai ML Kit à travers la WebView, hors ligne dès le premier lancement en émulateur. Le debug est signé avec l’identité de développement distincte ; APK/AAB de production restent non signés. Aucun essai physique ou achat validé n’est revendiqué. Voir [état des magasins](commercial/STORE-READINESS.md), [preuves](commercial/VALIDATION.md) et [services natifs](commercial/NATIVE.md).
 
 L’édition gratuite reste disponible en source. Une nouvelle édition Store utilise la découverte **1 liste / 30 codes distincts stockés simultanément**, puis un achat permanent par magasin, cible France **2,99 € à configurer**. Consultation, copie, exports et restauration restent accessibles ; les anciennes installations gratuites reconnues conservent leurs fonctions. Aucun abonnement, publicité ou compte ScanCam. Les capacités ordinaires sont 100 listes, 2 000 codes par liste et 1 000 lectures de journal ; les restaurations plus volumineuses sont préservées.
 
@@ -30,9 +30,10 @@ Android 8.0 ou supérieur et **Android System WebView** sont nécessaires. Sauve
 
 Les APK publiés avant la clé de ScanCam (« ScanCam test », puis « ScanCam » 1.5.1, paquet `fr.estrasse.scancam.debug`) sont une **autre application** : la nouvelle s’installe à côté et ne reprend pas leurs données.
 
-1. Installer `ScanCam-x.y.z.apk` et vérifier que la caméra fonctionne.
-2. Dans l’ancienne (celle qui contient l’historique) : **Historique → Enregistrer CSV**, si l’historique doit être gardé. À partir de ScanCam 1.6, ce fichier peut être réimporté dans **Listes → Importer** ; avant, il sert d’archive.
-3. Désinstaller l’ancienne.
+1. Vérifier l’identité et la signature des deux applications. Seul un paquet signé et compatible convient à l’installation ; les APK/AAB de production non signés de cette CI ne conviennent pas à cette migration. Une désinstallation ne rend pas un APK non signé installable.
+2. Conserver l’ancienne application et exporter ses données : toutes les listes et le journal en CSV pour les versions qui le permettent, ou la sauvegarde JSON complète à partir de 1.8.0. Relever aussi les réglages. Le CSV ancien ne constitue pas une sauvegarde complète des métadonnées.
+3. Installer la version signée et qualifiée à côté lorsque les identifiants sont distincts, puis importer les fichiers dans la nouvelle. Vérifier les listes, nombres de lignes, contenus, zéros initiaux, relectures et informations disponibles, ainsi que l’ouverture des fichiers sauvegardés.
+4. Garder l’ancienne application jusqu’à confirmation effective de la récupération et conservation d’une copie externe. Son retrait éventuel est une décision ultérieure ; il ne fait pas partie du simple essai du candidat. Pour une même identité ou une signature incompatible, suivre le [plan de remédiation](commercial/SIGNING-REMEDIATION.md) avant toute opération.
 
 « ScanCam debug » (`fr.estrasse.scancam.debug`) est une application de test séparée. La CI candidate peut la fournir comme artefact de validation ; ce n’est pas une version de production ou un achat Play qualifié.
 
@@ -95,6 +96,8 @@ La tâche `copyWebApp…` copie `dist/ScanCam.html` dans les ressources de l’A
 Le matériel de signature historique a été constaté dans le **dépôt public**, avec accès à la clé privée. L’ancienne affirmation de dépôt privé n’est plus valable. Aucun secret n’est reproduit ici. Aucune rotation, suppression ni réécriture d’historique n’a été effectuée. La continuité des mises à jour et la remédiation doivent être décidées avant distribution commerciale ; changer une signature sans ce travail peut empêcher une mise à jour compatible.
 
 Les builds Store et la propriété `scancamUnsigned=true` évitent la configuration de signature historique. Une clé externe autorisée peut être fournie ensuite ; voir [NATIVE.md](commercial/NATIVE.md). Le debug possède une identité distincte. Un AAB/release non signé n’est pas prêt à soumettre. Les contrôles d’émulateur des anciens workflows ne prouvent pas la qualification du candidat 1.8.0.
+
+Le [plan de remédiation](commercial/SIGNING-REMEDIATION.md) précise l’inventaire des certificats publics et installations, les cas clé d’envoi/clé d’application Play, la continuité des APK directs et anciens Android, les sauvegardes et les essais requis avant une action autorisée. L’inscription effective à Play App Signing reste inconnue.
 
 ## Mettre à jour
 

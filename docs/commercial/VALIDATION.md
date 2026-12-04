@@ -1,5 +1,77 @@
 # Qualification du candidat commercial
 
+## Code final et preuves de référence
+
+Branche : `work/scancam-commercial-2-99`. Code applicatif final testé :
+[`3f1793cf21f14fcb68a9ee04d3d2de01129dc55c`](https://github.com/M4D135/ScanCam/commit/3f1793cf21f14fcb68a9ee04d3d2de01129dc55c).
+Les mises à jour de dossier qui suivent ne changent pas ce code ni son HTML.
+
+- [Qualification commune 47447390992](https://github.com/M4D135/ScanCam/actions/runs/47447390992) : quatre jobs réussis.
+- [CI finale avec SDK Apple actuel 47448875342](https://github.com/M4D135/ScanCam/actions/runs/47448875342), commit `25a6a80acffd3589e7aba8d17e9a577ebfc7efb8` : **quatre jobs réussis**. Seul le workflow change, source applicative et HTML identiques. Les 31 contrôles navigateur et les validations Android/Windows ont aussi repassé.
+- Version commune : **1.8.0**, issue de `package.json`, affichée dans le lecteur.
+- HTML autonome : **1 763 723 octets**.
+- SHA-256 HTML : `9ab979986a14f73ea3448a56b2d73f81a59329a2cc07b62bfb002e9722b8cbc8`.
+
+| Preuve finale | Résultat et environnement | Limite |
+| --- | --- | --- |
+| JavaScript | **181 réussis, 1 ignoré, 0 échec**, 182 tests ; Node 24, Linux en CI | Le test ignoré dépend d'une photo locale facultative |
+| Parcours navigateur | **31 contrôles réussis, 0 échec** ; Playwright 1.62.1, Chromium **151.0.7922.34** | Vrai HTML exécuté ; droits, OCR et enregistrement natifs explicitement simulés |
+| Classeur de qualification | openpyxl **3.1.5** : **45 cellules texte exactes**, **15 compteurs numériques**, **aucune formule** | Réouverture indépendante du format, pas une exécution de Microsoft Excel |
+| Classeur exporté par l'interface | Série corrigée `00000999` de type texte, référence `O0I1`, emplacement et note conservés ; zéro formule | Remise au service de fichier natif simulée |
+| Android | **9 tests unitaires**, lint sans erreur (10 avertissements), APK/AAB, audit signature/manifestes et **1 test ML Kit hors ligne réussis** | Émulateur Android 14/API 34 google_apis x86_64 ; achats et appareils physiques non qualifiés |
+| iOS | CI 4 réussie : **10 tests, 0 échec**, dont Vision réel en **2,995 s** ; build appareil et archives non signés | **Xcode 26.2, SDK 26.2**, simulateur iPhone 17 Pro/iOS 26.2 ; aucun paiement ni installation physique |
+| Windows | **46 contrôles** du protocole ; builds x64 gratuit et Store réussis, localement et dans la CI finale | SDK .NET 10.0.404, runtime 10.0.15 ; pas de lancement interactif ni de MSIX sans identité réelle |
+
+Les parcours navigateur couvrent collecte, correction et relecture, exports,
+restauration et concurrence entre fichiers, quota/import atomique, droits simulés,
+échec de stockage sans signal de réussite, caméra synthétique/rotation, annulation
+OCR, anglais et retour au français, clavier et texte agrandi. Tab/Maj+Tab reste
+dans les dialogues à 320/390 px en portrait et 844 px en paysage ; la saisie à
+200 % réussit. Les valeurs de l'utilisateur ne sont pas traduites. Aucune erreur
+JavaScript non interceptée ni requête métier hors de l'origine locale de test.
+Cette observation réseau ne mesure pas les SDK natifs.
+
+Les **13 captures** représentent l'application dans Chromium avec données
+fictives et services natifs simulés. Les familles iPhone, Android et Windows
+indiquent une taille d'écran, pas le système qui aurait exécuté l'image. Les
+formulaires, fichiers, listes et scanner ont été relus visuellement ; le numéro
+1.8.0 est visible dans la capture desktop finale.
+
+Artefacts de la CI finale :
+
+- [Rapport navigateur, captures et exports](https://github.com/M4D135/ScanCam/actions/runs/47447390992/artifacts/15900841218).
+- [HTML et sources](https://github.com/M4D135/ScanCam/actions/runs/47447390992/artifacts/15900297100).
+- [Android final : candidats et rapports](https://github.com/M4D135/ScanCam/actions/runs/47448875342/artifacts/15902220697).
+- [iOS final : SDK 26.2, IPA, projet et rapports](https://github.com/M4D135/ScanCam/actions/runs/47448875342/artifacts/15902106400).
+- [Windows : sorties du runner Windows](https://github.com/M4D135/ScanCam/actions/runs/47447390992/artifacts/15900911201).
+
+Les ZIPs Windows locaux finaux contiennent chacun **419 fichiers**, un exécutable
+PE x64 et le HTML au hash de référence. CRC, configuration d'édition et licences
+vérifiés, aucun conteneur de clé. Leurs sommes sont dans [WINDOWS.md](WINDOWS.md).
+Les deux ZIPs restent sans OCR Windows, faute d'identité de paquet ; la variante
+Store permet d'examiner la découverte, avec paiement indisponible. Le runtime
+WebView2 Evergreen reste un prérequis du poste.
+
+Les artefacts Actions ont une durée de rétention ; les sources et recettes
+restent versionnées. Aucun tag, release, déploiement du site, signature commerciale
+ou dépôt en magasin n'a été effectué.
+
+Apple exige Xcode 26 et SDK iOS/iPadOS 26 ou ultérieur depuis le 28 avril 2026.
+Le runtime d'un simulateur 26.2 ne rend pas un build SDK 18.5 soumissible.
+La CI 4 sélectionne donc explicitement Xcode 26.2 et vérifie le SDK avant compilation.
+Les tests et le build réussissent. L'Info.plist de l'IPA confirme `iphoneos26.2`,
+Xcode `2620`, version `1.8.0`, build `10800` et identifiant `fr.estrasse.scancam`.
+Le HTML embarqué correspond au hash de référence et l'IPA reste non signée.
+[Exigence Apple](https://developer.apple.com/support/upcoming-requirements/requirement-20260428a/).
+
+Les trois binaires Android des CI 3 et 4 sont identiques octet pour octet ; leurs
+HTML et notices ont été contrôlés dans les archives. Le projet iOS livré reprend
+le ZIP de la CI 4 avec **seul `ios/LISEZ-MOI.txt` actualisé** pour préserver
+l'identité d'application et expliquer signature et SDK. Les autres fichiers,
+le projet Xcode, les sources et l'IPA sont inchangés. Sommes distinctes et preuve
+de comparaison dans [NATIVE.md](NATIVE.md). Cette correction documentaire ne
+requiert pas de nouvelle compilation.
+
 ## Baseline locale
 
 - Source : `632ba886adbf6c5f7fe80c98fcf8af3988b11955`, branche `android`.
@@ -11,7 +83,7 @@
 - SHA-256 HTML : `e7f58e181344706a7b9c7860c3b26daec801c3bb84bc1565a031368d8bbeab16`.
 - Le test ignoré dépend d'une photo locale facultative ; aucune preuve matérielle.
 
-## Candidat développé
+## Historique du développement et des corrections
 
 Premier état intégré sauvegardé : `4eaeab70da7fd456dfd330af28d6527a2b4c833d`,
 branche `work/scancam-commercial-2-99`. Les commits précédents séparent la baseline,
@@ -24,7 +96,7 @@ les données/fichiers, les enveloppes mobiles et l'hôte Windows.
 | Protocole Windows | .NET 10.0.404 / runtime 10.0.15 : 46 contrôles réussis | Tests portables, sans exécution WPF locale |
 | Windows x64 | Compilation croisée Linux et première CI Windows réussies, éditions gratuite et Store | Portable Store sans identité Microsoft : découverte, achats indisponibles |
 | CI initiale web | Exécution [47444896428](https://github.com/M4D135/ScanCam/actions/runs/47444896428), commit `4eaeab70` : réussite | Avant les derniers correctifs et les parcours Playwright |
-| CI initiale Android | Même exécution : échec Kotlin sur `offerToken` nullable de Billing 9.1 | Correctif explicite ajouté ; prochaine compilation requise |
+| CI initiale Android | Même exécution : échec Kotlin sur `offerToken` nullable de Billing 9.1 | Corrigé ; les deuxième et troisième CI Android ont réussi |
 | CI initiale iOS | Même exécution : tests Swift en simulateur, build appareil non signé et archives réussis | Avant le nouveau test Vision ; IPA non installable et non soumissible telle quelle |
 
 Le navigateur local n'est pas installé et le téléchargement Chromium est refusé
@@ -43,17 +115,24 @@ décodage du QR fictif ont réussi. L'échec est le bouclage de la tabulation da
 les dialogues ; ce lot ajoute un bouclage explicite Tab/Maj+Tab, sans affaiblir
 le contrôle. Le nouveau parcours vérifie aussi l'accès à tous les champs utiles.
 La revue des captures a repéré le numéro visible 1.7.2 hérité du modèle HTML :
-le build injecte désormais la version de package.json. Prochaine CI requise.
+le build injecte désormais la version de package.json. La CI finale a confirmé
+le correctif avec **31 contrôles réussis**, sans affaiblir le contrôle de focus.
 
 Le classeur réellement exporté par cette interface a été rouvert avec openpyxl :
 la série corrigée `00000999` reste une cellule texte et l'emplacement est conservé,
 sans formule. Les images du rapport sont des captures Chromium de l'application
 partagée, avec données fictives et services natifs simulés.
 
-Le test Vision iOS rend une étiquette fictive et appelle réellement le pont v2
-et le moteur système. Le test instrumenté Android passe par la WebView et le
-pont réels, sur un émulateur neuf et sans réseau avant la première lecture.
-Leurs résultats doivent être lus dans la CI ; leur présence ne vaut pas réussite.
+La seconde CI a réussi les deux chemins OCR natifs : **10 tests iOS, 0 échec**,
+dont `testVisionRecognizesASyntheticPrintedLabelThroughTheBridge` en **3,836 s** ;
+**1 test instrumenté Android** terminé avec succès. Vision rend une étiquette
+fictive et appelle le service du pont v2 puis le moteur système. Android ouvre
+l'activité et la WebView réelles, traverse le pont v2 et appelle ML Kit latin
+embarqué sur un émulateur neuf. Mode avion, Wi-Fi et données désactivés avant
+le premier lancement ; le test vérifie l'absence de réseau avec
+`requireOffline=true`. La CI Android finale reproduit cette réussite.
+Le code natif n'a pas changé entre les deuxième et troisième CI.
+Ces étiquettes synthétiques ne mesurent pas la précision OCR sur le terrain.
 
 ## Commandes de reproduction
 
@@ -85,4 +164,5 @@ Pour les SDK, les commandes mobiles et Windows sont dans `NATIVE.md`,
 - Enregistrement/partage natifs, ouverture du XLSX dans Excel, lecteurs d'écran,
   réseau réellement émis et déclarations de confidentialité des binaires finaux.
 
-Aucun essai physique, achat sandbox ou dépôt en magasin n'est revendiqué.
+**Statut : développé, construit et testé selon les preuves ci-dessus ; pas encore
+qualifié sur appareil, achats non validés, pas prêt à soumettre, non publié.**

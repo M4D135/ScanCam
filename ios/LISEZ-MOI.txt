@@ -1,26 +1,69 @@
-ScanCam pour iPhone — projet Xcode
-==================================
+ScanCam 1.8.0 pour iPhone et iPad — projet candidat
+=================================================
 
-Installer sur ton iPhone avec ton identifiant Apple (gratuit) :
+Ce projet provient du build de qualification du commit
+25a6a80acffd3589e7aba8d17e9a577ebfc7efb8. Le présent guide est actualisé
+après ce build ; les sources, le projet Xcode et le lecteur sont inchangés.
 
-1. Dézipper le dossier, puis double-cliquer sur ScanCam.xcodeproj (Xcode 15 ou plus).
-2. Dans Xcode, à gauche : projet ScanCam, cible ScanCam, onglet « Signing & Capabilities ».
-   Laisser « Automatically manage signing » coché et choisir son équipe dans « Team »
-   (son identifiant Apple ; « Add an Account… » s'il n'apparaît pas).
-   Si Xcode refuse l'identifiant fr.estrasse.scancam, le remplacer par exemple par
-   fr.estrasse.scancam.frere dans « Bundle Identifier ».
-3. Brancher l'iPhone en USB, le déverrouiller, accepter « Faire confiance ».
-   Le choisir en haut de la fenêtre comme destination, puis Produit > Exécuter (⌘R).
-4. Sur l'iPhone (iOS 16 ou plus), si Xcode le demande :
-   Réglages > Confidentialité et sécurité > Mode développeur : activer, redémarrer.
-5. Au premier lancement, si iOS bloque l'app :
-   Réglages > Général > VPN et gestion de l'appareil > son identifiant Apple > Faire confiance.
-6. Ouvrir ScanCam, appuyer sur « Activer la caméra » et accepter l'accès.
+État : 10 tests réussis, dont le vrai moteur Vision en simulateur ; build
+appareil réussi avec Xcode 26.2 et SDK iOS 26.2. L'IPA est NON SIGNÉE.
+Elle n'est pas directement installable et ne constitue pas un build TestFlight.
+Aucun achat sandbox ni essai sur appareil physique n'est déclaré validé.
 
-Avec un identifiant Apple gratuit, l'app fonctionne 7 jours : relancer ⌘R depuis Xcode
-la réinstalle, listes et réglages gardés. Avec un compte Apple Developer, un an.
+Ouvrir et examiner le projet
+---------------------------
 
-Mettre à jour : remplacer ce dossier par celui d'une nouvelle version, puis ⌘R.
+1. Dézipper le dossier et ouvrir ios/ScanCam.xcodeproj avec Xcode 26.2.
+   Si le dossier ios est déjà ouvert, utiliser simplement ScanCam.xcodeproj.
+2. Pour l'examen en simulateur, choisir un simulateur compatible puis exécuter
+   les tests du schéma ScanCam. La caméra physique et les achats du magasin
+   exigent une recette distincte.
+3. Le lecteur est déjà dans ScanCam/Web/index.html, copie du HTML partagé.
+   project.yml permet de régénérer le projet avec XcodeGen.
 
-Le lecteur est déjà dans ScanCam/Web/index.html (copie de dist/ScanCam.html) :
-rien d'autre à installer. project.yml sert à régénérer le projet avec XcodeGen.
+Installer sur un appareil de recette
+-----------------------------------
+
+1. Utiliser une équipe Apple autorisée à signer l'identifiant existant
+   fr.estrasse.scancam. Le conserver pour la continuité des données et des
+   mises à jour. Ne pas le remplacer pour contourner un refus de signature.
+2. Dans Signing & Capabilities, sélectionner cette équipe et un profil adapté
+   au circuit de test. L'accès au compte et le provisionnement ne sont pas
+   inclus dans cette archive. La validité dépend du profil réel retenu.
+3. Brancher et déverrouiller l'appareil, accepter la relation de confiance,
+   puis le sélectionner comme destination. Activer le mode développeur si
+   iOS le demande. Lancer Produit > Exécuter seulement avec la signature valide.
+4. Activer la caméra dans ScanCam et autoriser son utilisation. La saisie
+   manuelle et l'import d'image permettent aussi d'essayer l'inventaire.
+
+Édition gratuite et édition Store
+--------------------------------
+
+Le projet source garde l'édition gratuite par défaut. Pour reproduire le
+candidat de découverte Store, fournir SCANCAM_STORE_EDITION=YES au build.
+La configuration de produit proposée est fr.estrasse.scancam.unlock ; elle
+ne prouve pas l'existence d'un produit dans App Store Connect. Les achats
+requièrent l'association, le produit non consommable et le compte de test
+réels. Aucun prix fictif ni droit acheté n'est ajouté par ce projet.
+
+Préserver une installation existante
+-----------------------------------
+
+Avant une mise à jour, sauvegarder et vérifier l'ouverture des fichiers.
+ScanCam 1.8 propose un JSON complet ; les versions 1.7 proposent du CSV,
+qui ne constitue pas une sauvegarde complète de toutes les métadonnées.
+Garder identité, origine de stockage et signature compatibles. Ne pas
+supprimer l'ancienne installation avant contrôle effectif de la récupération.
+Un changement d'identité crée une autre application et un autre stockage.
+
+Soumission ultérieure
+---------------------
+
+Le SDK 26.2 satisfait le minimum SDK documenté par Apple pour les soumissions
+depuis le 28 avril 2026 ; cela ne valide ni le contenu de l'application ni
+sa signature. Produire ensuite une archive signée avec l'équipe autorisée,
+qualifier les appareils et achats, puis faire traiter le build par App Store
+Connect avant TestFlight ou une revue. Aucune soumission n'a été effectuée.
+
+Dossier et preuves :
+https://github.com/M4D135/ScanCam/tree/work/scancam-commercial-2-99/docs/commercial

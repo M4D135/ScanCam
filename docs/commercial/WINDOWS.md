@@ -1,4 +1,4 @@
-# ScanCam — candidat Windows
+# ScanCam 1.8.0 — candidat Windows
 
 ## État vérifiable
 
@@ -182,12 +182,50 @@ sa distribution officielle vérifiée par SHA-256. L'archive produite contient
 un exécutable PE x64, le lecteur HTML, les ressources .NET/WebView2, la
 configuration de découverte Store et les notices de redistribution.
 
-Il s'agit d'une construction croisée sur Linux, **pas d'une exécution Windows**.
+Le [troisième passage CI, exécution 47447390992](https://github.com/M4D135/ScanCam/actions/runs/47447390992),
+au commit `3f1793cf21f14fcb68a9ee04d3d2de01129dc55c`, a également réussi le job
+Windows et produit l'artefact Actions **15900911201**. Il s'agit d'une preuve
+de construction sur le runner Windows, distincte d'un lancement interactif.
 Le navigateur, la caméra, l'OCR, les dialogues et les achats n'ont pas été
-qualifiés sur Windows. Le MSIX n'est pas construit : l'identité réelle et
-les informations Partner Center ne sont pas fournies. Les archives finales
-doivent être régénérées après le dernier build du cœur partagé et reliées
-au commit intégré dans `docs/commercial/VALIDATION.md`.
+qualifiés sur un appareil Windows. Le MSIX n'est pas construit : l'identité
+réelle et les informations Partner Center ne sont pas fournies.
+
+### Archives finales du candidat, reconstruites le 4 décembre 2026
+
+Après validation du cœur au commit ci-dessus, les deux commandes de build
+ont été réexécutées localement sous Linux avec le même outillage. Les **46
+contrôles du protocole ont réussi pour chacune des deux éditions**. Le HTML
+source et le HTML rouvert dans chaque ZIP ont exactement le SHA-256 suivant :
+
+```text
+9ab979986a14f73ea3448a56b2d73f81a59329a2cc07b62bfb002e9722b8cbc8
+```
+
+| Archive dans `windows/output/1.8.0/win-x64/` | Octets | SHA-256 du ZIP local |
+| --- | ---: | --- |
+| `free/ScanCam-1.8.0-win-x64-free.zip` | 73 085 740 | `19e88b152625f866ca49f6077e861904d12f84304c89d387c9610f657d614ab8` |
+| `store/ScanCam-1.8.0-win-x64-store.zip` | 73 085 742 | `b416cb980fae400cbd2b5067554bffed62aeceba2c56721dfc5a856750495ced` |
+
+Chaque archive contient **419 fichiers**, un exécutable PE x64 (`0x8664`),
+les runtimes autonomes .NET/WindowsDesktop **10.0.15**, le HTML et les notices.
+La réouverture et le contrôle CRC des ZIPs ont réussi. Les éditions natives
+ont été vérifiées dans `store-config.json` : respectivement `free` et `store`,
+avec les trois champs d'association Microsoft vides. Aucun identifiant de
+produit, Publisher ou droit acheté n'a été fabriqué. La variante Store reste
+donc un candidat de découverte sans achat disponible, et les deux ZIPs restent
+sans OCR Windows faute d'identité de paquet.
+
+Les licences MIT de .NET/WindowsDesktop, la licence de redistribution du SDK
+WebView2 **1.0.4370.26**, la licence ScanCam et les notices du projet sont
+présentes et non vides. Aucun conteneur de clé `.p12`, `.pfx` ou `.keystore`
+n'est inclus. Le runtime WebView2 Evergreen reste un prérequis du poste,
+distinct du SDK embarqué.
+
+`BUILD-VERIFICATION.json` et `SHA256SUMS.txt` accompagnent ces sorties dans
+`windows/output/1.8.0/win-x64/` ; chaque dossier d'édition possède aussi son
+fichier de somme. Ces sommes identifient les **ZIPs locaux contrôlés**, pas
+une promesse de ZIP identique octet pour octet à celui de la CI. Aucune
+installation, signature Windows ou soumission au magasin n'a été effectuée.
 
 La suite porte sur les origines, URI externes, versions,
 identifiants, tailles, propriétés JSON dupliquées, base64, conservation
