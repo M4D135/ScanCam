@@ -118,6 +118,10 @@ const clockFormat = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: 
 const shortDateFormat = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 function plural(count, singular, pluralForm = `${singular}s`) {
+  if (getLanguage() === 'en') {
+    const nouns = { lecture: 'reading', lectures: 'readings', liste: 'list', listes: 'lists', 'code exporté': 'exported code', 'codes exportés': 'exported codes', 'code importé': 'imported code', 'codes importés': 'imported codes' };
+    return `${count.toLocaleString('en-GB')} ${nouns[count === 1 ? singular : pluralForm] || (count === 1 ? singular : pluralForm)}`;
+  }
   return `${count.toLocaleString('fr-FR')} ${count > 1 ? pluralForm : singular}`;
 }
 
@@ -130,6 +134,7 @@ function element(tag, className, text) {
 
 // Messages can be closed: on a phone they lie over the top of the screen.
 function message(text = '', kind = 'info') {
+  text = t(text);
   ui.appMessage.replaceChildren();
   ui.appMessage.hidden = !text;
   ui.appMessage.dataset.kind = kind;
@@ -520,7 +525,7 @@ function updateThemeLabel() {
 }
 
 function displayTime(iso) {
-  return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'medium' }).format(new Date(iso));
+  return new Intl.DateTimeFormat(getLanguage() === 'en' ? 'en-GB' : 'fr-FR', { dateStyle: 'short', timeStyle: 'medium' }).format(new Date(iso));
 }
 
 function selectedCopyText(record) {
@@ -770,7 +775,7 @@ function renderLists() {
     const open = element('button', 'list-card-open');
     open.type = 'button';
     const counts = `${plural(stats.unique, 'code')} · ${plural(stats.total, 'lecture')}`;
-    const last = stats.lastAt ? `Dernière lecture ${shortDateFormat.format(new Date(stats.lastAt))}` : 'Aucune lecture';
+    const last = stats.lastAt ? `${t('Dernière lecture')} ${shortDateFormat.format(new Date(stats.lastAt))}` : t('Aucune lecture');
     open.append(element('span', 'list-card-name', list.name), element('span', 'list-card-stats', counts), element('span', 'list-card-last', last));
     open.setAttribute('aria-label', `${list.name}${list === active ? ', liste active' : ''} : ${counts}. ${last}`);
     open.addEventListener('click', () => openList(list.id));
@@ -948,17 +953,18 @@ function updateHistorySelection(visible, displayed = visible) {
   ui.selectAllHistory.disabled = visible.length === 0;
   ui.selectAllHistory.checked = visible.length > 0 && visibleSelected === visible.length;
   ui.selectAllHistory.indeterminate = visibleSelected > 0 && visibleSelected < visible.length;
-  ui.selectAllHistoryLabel.textContent = ui.searchHistory.value.trim() ? 'Sélectionner les résultats' : 'Tout sélectionner';
+  ui.selectAllHistoryLabel.textContent = t(ui.searchHistory.value.trim() ? 'Sélectionner les résultats' : 'Tout sélectionner');
   ui.selectionSummary.textContent = selectedCount
     ? `${selectedCount} sélectionné${selectedCount > 1 ? 's' : ''}${hiddenCount ? ` · ${hiddenCount} non affiché${hiddenCount > 1 ? 's' : ''}` : ''}`
     : 'Aucune sélection';
+  if (getLanguage() === 'en') ui.selectionSummary.textContent = selectedCount ? `${selectedCount} selected${hiddenCount ? ` · ${hiddenCount} not shown` : ''}` : 'No selection';
   ui.clearSelection.hidden = selectedCount === 0;
   ui.deleteSelection.disabled = selectedCount === 0;
   ui.moveSelection.disabled = selectedCount === 0;
   const exportTarget = selectedCount
     ? (selectedCount === 1 ? 'le scan sélectionné' : `les ${selectedCount} scans sélectionnés`) : 'toute la liste';
   const exportVerb = host ? 'Enregistrer' : 'Exporter';
-  ui.exportCsv.querySelector('span').textContent = selectedCount ? `${exportVerb} la sélection` : `${exportVerb} CSV`;
+  ui.exportCsv.querySelector('span').textContent = t(selectedCount ? `${exportVerb} la sélection` : `${exportVerb} CSV`);
   ui.exportCsv.setAttribute('aria-label', `${exportVerb} ${exportTarget} en CSV${host ? ' sur le téléphone' : ''}`);
   ui.shareCsv.setAttribute('aria-label', `Partager ${exportTarget} en CSV`);
   ui.historyTimezone.textContent = historyClockFormat.resolvedOptions().timeZone;
@@ -1069,9 +1075,9 @@ function renderHistory() {
   }
 }
 
-function acceptResult(result, source = 'image', context = captureContext(state)) {
+function acceptResult(result, source = 'image', context = captureContext(state), { manualEntry = false } = {}) {
   if (typeof result.text !== 'string') return false;
-  if (state.storageBlocked || !captureIsCurrent(state, context, source === 'image' ? 'image' : 'camera')) return false;
+  if (state.storageBlocked || !captureIsCurrent(state, context, manualEntry ? 'text' : source === 'image' ? 'image' : 'camera')) return false;
   const format = result.symbology || result.format || 'Inconnu';
   if (!checkAddition(state.store, context.listId, { ...result, format }, state).allowed) { explainQuota(); return false; }
   const key = `${format}\0${result.text}`;
@@ -1235,6 +1241,12 @@ function cameraZoomControl(description = state.cameraController?.describe()) {
 function videoCrop() {
   return digitalCrop(ui.video.videoWidth, ui.video.videoHeight,
     ui.viewport.clientWidth, ui.viewport.clientHeight, state.zoom.level);
+}
+
+/** Geometry of the visible frame, independent of text-entry and file dialogs. */
+function videoGeometry() {
+  return [ui.video.videoWidth, ui.video.videoHeight, ui.viewport.clientWidth,
+    ui.viewport.clientHeight, state.zoom.level, state.zoom.shown].join(':');
 }
 
 function renderZoomBadge() {
@@ -1666,16 +1678,21 @@ function changeScanMode(value) {
  * the worker. Otherwise the pixels are read here, as before.
  */
 async function captureVideoFrame(size, source = videoCrop()) {
+  const geometry = videoGeometry();
   const whole = source.x === 0 && source.y === 0 && source.width === ui.video.videoWidth && source.height === ui.video.videoHeight;
   if (decoder.supportsBitmaps && typeof createImageBitmap === 'function') {
     try {
       const bitmap = whole ? await createImageBitmap(ui.video)
         : await createImageBitmap(ui.video, source.x, source.y, source.width, source.height);
+      if (geometry !== videoGeometry()) { bitmap.close(); return null; }
       return { bitmap, width: size.width, height: size.height };
     } catch {
       // A browser that cannot snapshot this video falls back to the canvas.
     }
   }
+  // An asynchronous bitmap failure may coincide with rotation or a new crop.
+  // Retry a fresh frame instead of drawing stale coordinates on the new video.
+  if (geometry !== videoGeometry()) return null;
   if (frameCanvas.width !== size.width) frameCanvas.width = size.width;
   if (frameCanvas.height !== size.height) frameCanvas.height = size.height;
   frameContext.drawImage(ui.video, source.x, source.y, source.width, source.height, 0, 0, size.width, size.height);
@@ -1688,8 +1705,11 @@ async function captureManualFrame() {
   const source = videoCrop();
   const size = cameraFrameSize(source.width, source.height);
   const context = captureContext(state);
+  const geometry = videoGeometry();
+  const image = await captureVideoFrame(size, source);
+  if (!image) return null;
   return {
-    image: await captureVideoFrame(size, source),
+    image, geometry,
     ...size, region: getScanRegion(size.width, size.height, 'center'),
     ...context,
     mode: ui.formatSelect.value, profile: ui.detectionProfile.value, tryHarder: ui.tryHarder.checked,
@@ -2134,9 +2154,14 @@ async function scanFrame(token, cycle) {
   try {
     if (ui.video.readyState >= 2 && ui.video.videoWidth > 0) {
       const context = captureContext(state);
+      const geometry = videoGeometry();
       const source = videoCrop();
       const size = cameraFrameSize(source.width, source.height);
       const image = await captureVideoFrame(size, source);
+      if (!image) {
+        if (current()) state.timer = setTimeout(() => void scanFrame(token, cycle), 80);
+        return;
+      }
       if (!current()) {
         image.bitmap?.close?.();
         return;
@@ -2148,7 +2173,7 @@ async function scanFrame(token, cycle) {
         budgetMs: ui.detectionProfile.value === 'precision' ? 700 : 350,
       });
       if (!current()) return;
-      if (revision === state.detectionRevision) {
+      if (revision === state.detectionRevision && geometry === videoGeometry()) {
         ui.overlayCanvas.hidden = true;
         ui.scanMetrics.textContent = `${size.width} × ${size.height} · analyse ${Math.round(performance.now() - started)} ms`;
         let accepted = false;
@@ -2385,7 +2410,8 @@ async function purchaseAction(action) {
 
 /** OCR shares the current video and central guide; no second camera is opened. */
 async function readPrintedText(file, context) {
-  if (!state.capabilities.ocr || !host?.supportsRequests || !captureIsCurrent(state, context)) return null;
+  const contextType = file ? 'text' : 'camera';
+  if (!state.capabilities.ocr || !host?.supportsRequests || !captureIsCurrent(state, context, contextType)) return null;
   state.ocrAbort?.abort(); const abort = new AbortController(); state.ocrAbort = abort;
   inventoryUI?.render();
   let bitmap;
@@ -2407,11 +2433,11 @@ async function readPrintedText(file, context) {
     canvas.getContext('2d').drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9)); canvas.width = canvas.height = 1;
     if (!blob || blob.size > 4 * 1024 * 1024) throw new Error('Image OCR trop volumineuse (4 Mo maximum).');
-    if (abort.signal.aborted || !captureIsCurrent(state, context)) return null;
+    if (abort.signal.aborted || !captureIsCurrent(state, context, contextType)) return null;
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const response = await host.request('ocr', { mime: 'image/jpeg', base64: bytesToBase64(bytes) }, { signal: abort.signal, timeoutMs: 20000 });
     bytes.fill(0);
-    if (abort.signal.aborted || !captureIsCurrent(state, context) || response.status === 'cancelled') return null;
+    if (abort.signal.aborted || !captureIsCurrent(state, context, contextType) || response.status === 'cancelled') return null;
     if (response.status !== 'ok') throw new Error(getLanguage() === 'en' ? 'Text recognition did not complete. You can enter the identifier manually.' : 'La reconnaissance n’a pas abouti. Tu peux saisir l’identifiant manuellement.');
     const text = typeof response.text === 'string' ? response.text : '';
     if (text.length > 100000) throw new Error('Texte OCR trop long.');
@@ -2439,8 +2465,8 @@ function mountInventory() {
     },
     cancelOcr() { state.ocrAbort?.abort(); }, onOcr: readPrintedText,
     onCapture(data, context) {
-      if (!data.text || !context || !captureIsCurrent(state, context)) { message(getLanguage() === 'en' ? 'This capture was cancelled. Open text entry again.' : 'Cette capture a été interrompue. Rouvre la saisie.', 'warning'); return false; }
-      return acceptResult({ ...data, format: 'Text', corrections: { serial: data.serial, product: data.product } }, data.ocrText ? 'ocr' : 'manual', context);
+      if (!data.text || !context || !captureIsCurrent(state, context, 'text')) { message(getLanguage() === 'en' ? 'This capture was cancelled. Open text entry again.' : 'Cette capture a été interrompue. Rouvre la saisie.', 'warning'); return false; }
+      return acceptResult({ ...data, format: 'Text', corrections: { serial: data.serial, product: data.product } }, data.ocrText ? 'ocr' : 'manual', context, { manualEntry: true });
     },
     onEdit({ item, listId }, patch) {
       if (state.storageBlocked) return false;
@@ -2523,8 +2549,7 @@ function allListsCsv() {
 
 function journalCsv() {
   if (!state.journal.length) return null;
-  const rows = state.journal.map(({ list, timestamp, format, text }) => ({ list, timestamp, format, text }));
-  return { name: `ScanCam-journal-${today()}.csv`, text: toCsv(rows, { list: true }), done: 'Journal exporté en CSV' };
+  return { name: `ScanCam-journal-${today()}.csv`, text: toCsv(exportRows('journal'), { list: true, count: true }), done: 'Journal exporté en CSV' };
 }
 
 /** A ScanCam CSV (any version) becomes one or more new lists. */
@@ -2765,8 +2790,8 @@ function openNameDialog(action, listId = null) {
     return;
   }
   state.nameAction = { action, listId };
-  ui.nameDialogTitle.textContent = list ? 'Renommer la liste' : 'Nouvelle liste';
-  ui.nameSubmit.textContent = list ? 'Renommer' : 'Créer';
+  ui.nameDialogTitle.textContent = t(list ? 'Renommer la liste' : 'Nouvelle liste');
+  ui.nameSubmit.textContent = t(list ? 'Renommer' : 'Créer');
   ui.nameInput.value = list ? list.name : nextListName(state.store);
   openDialog(ui.nameDialog, { focus: ui.nameInput });
   ui.nameInput.select();
@@ -2810,8 +2835,8 @@ function openListActions(id) {
   ui.listActionsTitle.textContent = list.name;
   action('open').hidden = workspace.screen === 'lists' && workspace.listsPage === id;
   action('activate').hidden = id === state.store.activeId;
-  action('export').querySelector('span').textContent = host ? 'Enregistrer en CSV' : 'Exporter en CSV';
-  action('share').hidden = !host;
+  action('export').querySelector('span').textContent = t(host ? 'Enregistrer en CSV' : 'Exporter en CSV');
+  action('share').hidden = !host || host.platform === 'windows';
   for (const name of ['export', 'share', 'clear']) action(name).disabled = list.items.length === 0;
   action('delete').disabled = state.store.lists.length <= 1;
   action('delete').title = state.store.lists.length <= 1 ? 'Il reste toujours au moins une liste.' : '';
@@ -3209,7 +3234,7 @@ async function boot() {
       return results;
     },
     accept: (result, frame) => {
-      if (!state.running || frame.cameraToken !== state.cameraToken || frame.revision !== state.detectionRevision ||
+      if (!state.running || frame.cameraToken !== state.cameraToken || frame.revision !== state.detectionRevision || frame.geometry !== videoGeometry() ||
           ui.scanMode.value === 'auto' || !isScannerSurface() || document.hidden) return false;
       const accepted = acceptResult(result, 'manual', frame);
       if (accepted) confirmCameraScan();
@@ -3218,6 +3243,8 @@ async function boot() {
     onState: manualStateChanged,
   });
   loadPreferences();
+  // Mark the original template before route initialization can render records.
+  markStaticTranslations();
   workspace = createWorkspaceUI({
     onScreenChange: ({ screen, reason, settingsPage, listsPage }) => {
       state.pressedKeys.clear();
@@ -3255,7 +3282,6 @@ async function boot() {
   workspace.applyMotion(ui.motionPreference.value);
   workspace.applyDensity(ui.densityPreference.value);
   mountInventory();
-  markStaticTranslations();
   translateStatic();
   bindEvents();
   // The app sends its state and any shared images once the page answers.

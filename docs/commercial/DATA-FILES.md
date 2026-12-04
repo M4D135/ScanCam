@@ -41,6 +41,12 @@ Le contrôle d’une modification par une autre fenêtre est optimiste : un cont
 
 UTF-8 avec BOM, séparateur point-virgule et dates ISO conservées. Les colonnes de base sont `Liste` (optionnelle), `Date`, `Format`, `Contenu`, `Numéro de série`, `Référence produit`, `Lectures` (optionnelle), puis les colonnes d’inventaire : `Identifiant`, `Première lecture`, `Modification`, `Méthode de capture`, `État`, `Emplacement`, `Type de matériel`, `Note`, `Texte OCR`, `Série extraite`, `Référence extraite`.
 
+Les exports du journal, depuis sa barre d'actions ou depuis Fichiers, reprennent
+les métadonnées de l'instantané historique. `Lectures` indique le compteur cumulé
+de la fiche au moment de cet événement, et non une quantité de matériel ; chaque
+ligne du journal représente une lecture. Les anciennes entrées sans instantané
+utilisent les informations qui existaient, sans inventer des corrections ultérieures.
+
 La dernière colonne, `Encodage ScanCam`, contient `scancam-csv-v2` pour chaque ligne. Les cellules commençant par une formule (`=`, `+`, `-`, `@`, éventuellement précédées d’espaces/caractères invisibles) reçoivent une apostrophe de protection. Une apostrophe originale en début de cellule reçoit elle aussi une apostrophe supplémentaire. Le marqueur permet à l’import ScanCam de retirer exactement cette protection, y compris pour une valeur originale comme `'=1+1`.
 
 Les CSV anciens, sans marqueur, utilisaient une convention ambiguë : une apostrophe originale devant une formule ne peut pas être distinguée d’une protection. Leur lecture garde la compatibilité historique ; elle ne garantit pas une réversibilité exacte. Ne retire pas le marqueur d’un export actuel si tu veux le réimporter fidèlement.

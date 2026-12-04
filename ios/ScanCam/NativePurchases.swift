@@ -12,6 +12,8 @@ import StoreKit
     private var product: Product?
     private var generation = 0
     private var observer: Task<Void, Never>?
+    private var catalogueTask: Task<Product?, Never>?
+    private var catalogueGeneration = 0
     var configured: Bool { NativeProtocol.storeEdition && !NativeProtocol.productID.isEmpty }
 
     init(legacy: Bool, changed: @escaping ([String: Any]) -> Void) {
@@ -28,7 +30,7 @@ import StoreKit
         }
     }
 
-    deinit { observer?.cancel() }
+    deinit { observer?.cancel(); catalogueTask?.cancel() }
 
     func snapshot() -> [String: Any] {
         var result: [String: Any] = ["state": state, "owned": owned || legacy,
@@ -56,7 +58,7 @@ import StoreKit
         }
     }
 
-    func refresh(restore: Bool = false) async -> [String: Any] {
+    func refresh(restore: Bool = false, loadCatalogue: Bool = true) async -> [String: Any] {
         guard configured else { return snapshot() }
         if restore {
             // Only called by the explicit Restore button; never silently prompts for Store login.
@@ -78,22 +80,34 @@ import StoreKit
         }
         if unverified && !confirmed {
             publish("unavailable")
-        } else if startedGeneration == generation || confirmed {
+        } else if startedGeneration == generation {
             let wasOwned = owned
             owned = confirmed
             publish(owned || legacy ? "purchased" : wasOwned ? "revoked" : "discovery")
         }
-        do {
-            product = try await Product.products(for: [NativeProtocol.productID]).first { $0.type == .nonConsumable }
-            price = product?.displayPrice
-            if product == nil && !owned && !legacy { publish("unavailable") }
-        } catch {
-            // Network/catalogue failures do not remove the StoreKit-confirmed right.
-            product = nil
-            price = nil
-            publish("unavailable")
-        }
+        if loadCatalogue { await loadProducts() }
         return snapshot()
+    }
+
+    func loadProducts() async {
+        guard configured else { return }
+        if catalogueTask == nil {
+            catalogueGeneration += 1
+            catalogueTask = Task {
+                let products = try? await Product.products(for: [NativeProtocol.productID])
+                return products?.first { $0.type == .nonConsumable }
+            }
+        }
+        let started = catalogueGeneration
+        guard let task = catalogueTask else { return }
+        let found = await task.value
+        guard started == catalogueGeneration else { return }
+        catalogueTask = nil
+        product = found
+        price = product?.displayPrice
+        // Price availability is independent of the verified entitlement cache.
+        if product == nil { publish("unavailable") }
+        else { changed(snapshot()) }
     }
 
     func purchase() async -> (String, [String: Any]) {
@@ -134,5 +148,5 @@ import StoreKit
         }
     }
 
-    func close() { observer?.cancel(); observer = nil }
+    func close() { observer?.cancel(); observer = nil; catalogueTask?.cancel(); catalogueTask = nil }
 }

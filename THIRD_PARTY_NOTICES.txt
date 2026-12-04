@@ -1,4 +1,4 @@
-ScanCam 1.4.1 — Notices des composants tiers
+ScanCam 1.8.0 — Notices des composants tiers
 =============================================
 
 Le fichier autonome ScanCam.html contient le moteur de lecture et ces notices.
@@ -30,6 +30,17 @@ Outil de construction :
 
 * esbuild 0.28.2, Copyright (c) 2020 Evan Wallace — MIT.
   https://github.com/evanw/esbuild
+
+Qualification de développement uniquement : Playwright 1.62.1, Microsoft —
+Apache-2.0. Il exécute les parcours du fichier compilé dans Chromium. Ni
+Playwright ni son navigateur de test ne sont inclus dans ScanCam.html ou les
+applications natives. Versions et intégrité verrouillées par package-lock.json.
+https://github.com/microsoft/playwright
+
+Composants propres aux applications natives : voir les notices Android et
+Windows de leurs dossiers sources et paquets. Les frameworks Apple Vision et
+StoreKit sont fournis par iOS. Le SDK ML Kit ne doit pas être assimilé à la
+licence MIT du projet ; ses conditions Google s'appliquent séparément.
 
 Le générateur zint n'est pas inclus dans le binaire lecteur distribué. Les tests
 emploient le binaire complet de zxing-wasm uniquement pour produire des codes

@@ -4,10 +4,11 @@ export const DISCOVERY = Object.freeze({ lists: 1, codes: 30 });
 export const PURCHASE_STATES = Object.freeze(['discovery', 'purchasing', 'pending', 'purchased', 'cancelled', 'unavailable', 'revoked']);
 
 export function normalizeEntitlement(value) {
-  const state = PURCHASE_STATES.includes(value?.state) ? value.state : 'unavailable';
+  const knownState = PURCHASE_STATES.includes(value?.state);
+  const state = knownState ? value.state : 'unavailable';
   const source = ['store', 'legacy', 'none'].includes(value?.source) ? value.source : 'none';
-  const owned = value?.owned === true && source !== 'none' &&
-    (state === 'purchased' || (source === 'legacy' && state === 'discovery'));
+  const owned = knownState && value?.owned === true && source !== 'none' &&
+    (state === 'purchased' || state === 'unavailable' || (source === 'legacy' && state === 'discovery'));
   return Object.freeze({ state, source: owned ? source : 'none', owned,
     price: typeof value?.price === 'string' && value.price.length <= 80 ? value.price : '' });
 }

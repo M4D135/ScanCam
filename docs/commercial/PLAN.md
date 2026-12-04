@@ -8,15 +8,15 @@ Branche de travail : `work/scancam-commercial-2-99`, créée depuis `android` au
 sont donc conservés. Aucune PR ouverte lors de la vérification initiale.
 Le dépôt est public. Aucun autre travail local n'a été modifié.
 
-| Lot | Résultat et critère de passage | Dépendances | État initial |
+| Lot | Résultat et critère de passage | Dépendances | État du candidat |
 | --- | --- | --- | --- |
 | 0 | Baseline reproductible, signature et CI examinées | Dépôt réel | 141 tests réussis, 1 ignoré ; build HTML réussi |
-| 1 | Chaque analyse reste liée à la liste et session initiales | Cœur et annulation | Défaut de résultats tardifs confirmé, correction en cours |
-| 2 | Inventaire v2, migration sans écrasement, écriture atomique liste+journal | Ancien schéma v1 | Développement en cours |
-| 3 | CSV protégé, vrai XLSX, sauvegarde/restauration complète | Schéma v2 | Développement en cours |
-| 4 | OCR local borné et confirmation humaine, saisie manuelle partout | Pont natif v2 | Développement en cours |
-| 5 | Hôtes iOS/Android/Windows, achat durable, découverte 1 liste/30 codes | Comptes et produits Store pour essais réels | Développement en cours |
-| 6 | Artefacts candidats, preuves, fiches FR/EN, recette matérielle | Lots 1–5 | Préparation ; appareils et comptes non accessibles ici |
+| 1 | Chaque analyse reste liée à la liste et session initiales | Cœur et annulation | Développé : contexte et géométrie vérifiés après les opérations asynchrones ; recette caméra synthétique en préparation, matériel non qualifié |
+| 2 | Inventaire v2, migration sans écrasement, écriture atomique liste+journal | Ancien schéma v1 | Développé et tests de données réussis ; schémas inconnus et échecs de stockage refusent l'écrasement |
+| 3 | CSV protégé, vrai XLSX, sauvegarde/restauration complète | Schéma v2 | Développé ; XLSX rouvert par openpyxl, 45 cellules texte exactes et 15 compteurs numériques ; parcours navigateur à exécuter |
+| 4 | OCR local borné et confirmation humaine, saisie manuelle partout | Pont natif v2 | Développé : Vision, ML Kit embarqué, Windows OCR selon capacités ; tests des vrais moteurs mobiles préparés, appareils non qualifiés |
+| 5 | Hôtes iOS/Android/Windows, achat durable, découverte 1 liste/30 codes | Comptes et produits Store pour essais réels | Développé ; Windows construit, 46 contrôles du protocole réussis ; builds mobiles CI en cours, achats Store non validés |
+| 6 | Artefacts candidats, preuves, fiches FR/EN, recette matérielle | Lots 1–5 | Dossier FR/EN et CI sans publication prêts ; captures d'interface simulée et artefacts finaux à vérifier ; comptes, identité MSIX et signature commerciale manquants |
 
 ## Répartition et fichiers
 

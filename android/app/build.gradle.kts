@@ -37,6 +37,14 @@ abstract class CopyWebAppTask : DefaultTask() {
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val html: RegularFileProperty
 
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val nativeNotices: RegularFileProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val nativeLicenses: DirectoryProperty
+
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
@@ -48,6 +56,8 @@ abstract class CopyWebAppTask : DefaultTask() {
         target.deleteRecursively()
         target.mkdirs()
         source.copyTo(target.resolve("index.html"), overwrite = true)
+        nativeNotices.get().asFile.copyTo(target.resolve("THIRD_PARTY_NOTICES.native.txt"), overwrite = true)
+        nativeLicenses.get().asFile.copyRecursively(target.resolve("licenses"), overwrite = true)
     }
 }
 
@@ -61,6 +71,7 @@ android {
         targetSdk = 36
         versionCode = webVersionCode
         versionName = webVersion
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "STORE_EDITION", storeEdition.toString())
         buildConfigField("String", "UNLOCK_PRODUCT_ID", JsonOutput.toJson(productId))
         buildConfigField("String", "PLAY_PUBLIC_KEY", JsonOutput.toJson(playPublicKey))
@@ -75,9 +86,9 @@ android {
             keyPassword = "android"
             storeType = "pkcs12"
         }
-        // ScanCam's own key, kept in this private repository with its password
-        // (signing/release.properties), never in the DEV pack: whoever can read
-        // the repository can sign an update (see docs/ANDROID.md).
+        // Legacy free builds retain their signing configuration for update
+        // continuity. The committed release key is exposed in the public repo.
+        // Store builds require an external configuration; see commercial/NATIVE.md.
         create("release") {
             val external = providers.gradleProperty("scancamSigningProperties").orNull
             val properties = external?.let(::File)
@@ -102,12 +113,13 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             resValue("string", "app_name", "ScanCam debug")
         }
-        // ScanCam itself (fr.estrasse.scancam): not debuggable, R8, private key.
+        // ScanCam itself (fr.estrasse.scancam): not debuggable, with R8 enabled.
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Unsigned if signing/release.properties is missing (CI then fails).
+            // Validation builds are intentionally unsigned. Store signing must
+            // be configured externally, after the exposed-key remediation.
             signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
             resValue("string", "app_name", "ScanCam")
         }
@@ -155,6 +167,8 @@ androidComponents {
         // One task per variant: AGP gives each generated directory its own location.
         val copyWebApp = tasks.register<CopyWebAppTask>("copyWebApp${variant.name.replaceFirstChar(Char::titlecase)}") {
             html.set(rootProject.file("../dist/ScanCam.html"))
+            nativeNotices.set(rootProject.file("THIRD_PARTY_NOTICES.txt"))
+            nativeLicenses.set(rootProject.layout.projectDirectory.dir("licenses"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(copyWebApp, CopyWebAppTask::outputDir)
     }
@@ -168,4 +182,7 @@ dependencies {
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.android.billingclient:billing:9.1.0")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:core:1.7.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }

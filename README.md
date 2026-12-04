@@ -1,8 +1,16 @@
 # ScanCam
 
-**Lecteur gratuit de Data Matrix, QR codes et codes-barres, toutes marques, avec webcam ou fichier image.**
+**ScanCam 1.8.0 — candidat d’inventaire par Data Matrix, QR code, code-barres et saisie, avec exports CSV/XLSX et sauvegarde JSON.**
 
-ScanCam 1.7.2 fonctionne dans un fichier HTML autonome et en **applications Android et iPhone**. Le moteur de lecture est inclus : aucune installation, aucun abonnement, aucun compte et aucun serveur local ne sont nécessaires pour utiliser le fichier téléchargé. Le traitement des images reste sur l’appareil.
+Le fichier HTML autonome reste **gratuit**, sans compte ScanCam, publicité, abonnement ni serveur local. Les hôtes Android, iPhone/iPad et Windows embarquent le même lecteur. Le candidat ajoute les fiches d’inventaire, les corrections de série/référence, le contexte de liste, les fichiers natifs et l’OCR local avec validation humaine lorsque la plateforme le permet. Les communications des SDK et des magasins sont décrites dans la [confidentialité](docs/commercial/PRIVACY.md) ; traitement local ne signifie pas absence de tout trafic réseau natif.
+
+Une nouvelle édition Store propose **1 liste et 30 codes distincts stockés simultanément**, puis un déblocage permanent par achat unique. La cible France est **2,99 € par magasin**, à configurer ; aucun prix ou produit publié n’est affirmé. Une relecture ne consomme pas une place et supprimer une entrée en libère une. Consultation, copie, exports et restauration restent accessibles. Les anciennes installations gratuites reconnues gardent un droit hérité, distinct d’un achat. Capacités ordinaires : 100 listes, 2 000 codes par liste, journal de 1 000 lectures ; les données restaurées au-delà de ces plafonds sont préservées.
+
+**État du candidat :** code développé et contrôles logiciels en cours, compilation Windows x64 obtenue ; qualification sur appareils et achats natifs encore à effectuer. Les éléments manquants de signature, d’identité de magasin et de publication sont détaillés dans le [dossier de préparation](docs/commercial/STORE-READINESS.md). Il n’y a pas de nouvelle release ou de mise en ligne de magasin annoncée ici. Voir [preuves de validation](docs/commercial/VALIDATION.md), [aide FR/EN](docs/commercial/HELP-FAQ.md), [Android](docs/ANDROID.md), [iOS](docs/IOS.md) et [Windows](docs/commercial/WINDOWS.md).
+
+## Historique des versions précédentes
+
+Les paragraphes suivants décrivent les versions indiquées ; leurs états de distribution et de réseau ne décrivent pas le candidat 1.8.0.
 
 La version **1.7.2** soigne l’écran Scanner sur téléphone. Sur iPhone, l’image de la caméra pouvait rester petite au milieu de l’aperçu jusqu’au redémarrage de l’application ; elle est maintenant redessinée à pleine taille dès que l’aperçu ou le flux de la caméra change de taille. L’interface prend un aspect de verre translucide : barre d’onglets flottante en forme de pilule, en-tête transparent, sélecteur **Manuel / Auto** en pilule, boutons d’outils ronds. Le gros bouton passe de 96 à 64 px de haut (56 px en paysage) et l’aperçu gagne la place : à 390 × 844, il passe de 489 à 523 px de haut.
 
@@ -12,7 +20,7 @@ La version **1.7.0** ajoute le **zoom au pincement** pour viser : deux doigts su
 
 La version **1.6.0** remplace l’historique par des **listes** et garde le résultat sur l’écran de lecture. Le dernier code lu s’affiche en haut de l’aperçu, avec **Annuler** ; un appui dessus ouvre ses détails. Le scan se fait au pouce et sans regarder : un seul gros bouton en bas, toujours au même endroit, et une vibration et un son différents pour un nouveau code, un code déjà lu et un échec. Chaque lecture va dans la **liste active**, choisie depuis la pastille de l’aperçu : la liste par défaut (« Liste 1 »), que l’on peut renommer, ou une nouvelle liste créée au lieu de purger l’ancienne. Un code déjà présent dans la liste n’y est pas dupliqué : son compteur augmente et il remonte en tête. L’écran **Listes** crée, renomme, vide, supprime, exporte et importe des listes, et déplace ou copie des codes de l’une à l’autre. Le **journal** garde les 1 000 dernières lectures, toutes listes confondues, même effacées d’une liste. La navigation passe à trois écrans : **Scanner**, **Listes** et **Réglages**. L’historique d’une version précédente devient « Liste 1 » à la première ouverture. L’APK Android 1.6.0 suit : import d’une liste par le sélecteur de documents d’Android et trois vibrations distinctes. Une **app iPhone** arrive avec cette version, voir [`docs/IOS.md`](docs/IOS.md).
 
-La version **1.5.1** rend la visée plus fluide : le décodage tourne dans un **fil séparé** (Web Worker) et les images de la caméra lui sont transmises sans copie, si bien que l’interface ne se fige plus pendant une analyse ; les animations du viseur ne sollicitent plus que le compositeur et le flou derrière les barres disparaît. Les résultats de lecture sont inchangés ; un navigateur qui refuse les workers garde l’ancien fonctionnement. Dans l’application Android, **Enregistrer** place le CSV sur le téléphone (« Enregistrer sous » d’Android) et **Partager** l’envoie. L’APK publié devient l’application finale **ScanCam** (`fr.estrasse.scancam`) : non débogable, signée avec la clé du projet (rangée dans le dépôt privé) et lancée dans un émulateur avant chaque publication. Elle remplace les compilations de test, qui restent une autre application : voir [la migration](docs/ANDROID.md#depuis-une-ancienne-compilation-de-test).
+La version **1.5.1** rend la visée plus fluide : le décodage tourne dans un **fil séparé** (Web Worker) et les images de la caméra lui sont transmises sans copie, si bien que l’interface ne se fige plus pendant une analyse ; les animations du viseur ne sollicitent plus que le compositeur et le flou derrière les barres disparaît. Les résultats de lecture sont inchangés ; un navigateur qui refuse les workers garde l’ancien fonctionnement. Dans l’application Android, **Enregistrer** place le CSV sur le téléphone (« Enregistrer sous » d’Android) et **Partager** l’envoie. L’identité de production devient **ScanCam** (`fr.estrasse.scancam`), distincte des compilations de test : voir [la migration](docs/ANDROID.md#depuis-une-ancienne-compilation-de-test). Le matériel de signature historique a depuis été constaté dans le dépôt public ; son traitement bloque la distribution commerciale, voir [Signature](docs/ANDROID.md#signature).
 
 La version **1.5.0** ajoute l’**application Android**. Elle embarque le même lecteur et apporte ce qu’une page web ne peut pas obtenir : les **boutons Volume** déclenchent la lecture, l’export CSV passe par le partage Android, une photo de la galerie peut être partagée vers ScanCam, et l’application n’a aucun accès Internet. Le lecteur web reste identique dans le navigateur. Voir [`docs/ANDROID.md`](docs/ANDROID.md).
 
@@ -54,21 +62,25 @@ La page hébergée nécessite une connexion Internet pour être chargée ; son a
 
 Le fichier doit être téléchargé et ouvert dans le navigateur. Un aperçu de fichier dans GitHub, une messagerie ou une autre application peut empêcher l’accès à la caméra.
 
-La distribution `ScanCam-1.6.0-PROD.zip` contient la version prête à utiliser, sous forme de fichier HTML à ouvrir dans le navigateur. Le pack `ScanCam-1.6.0-DEV.zip` contient les sources, y compris celles des applications Android et iPhone, et les fichiers nécessaires à la reconstruction. Après une compilation depuis les sources, le résultat se trouve dans `dist/ScanCam.html`. Les fichiers générés sont distribués dans les Releases et ne sont pas suivis dans Git.
+Les packs historiques `ScanCam-x.y.z-PROD.zip` contiennent le HTML autonome ; les packs DEV contiennent les sources nécessaires à la reconstruction. Le candidat 1.8.0 est préparé sur `work/scancam-commercial-2-99`, sans nouvelle release. Après compilation, le résultat se trouve dans `dist/ScanCam.html`. Les fichiers générés ne sont pas suivis dans Git.
 
 Trois images de démonstration entièrement fictives sont fournies dans `examples/` : un Data Matrix avec une paire d’identifiants fictifs, un QR contenant du texte et `data-matrix-pale.png`, un petit Data Matrix peu contrasté sur fond texturé.
 
 ### Application Android
 
-1. Sur le téléphone, télécharger `ScanCam-x.y.z.apk` dans les [Releases du projet](https://github.com/M4D135/ScanCam/releases) (préversion **android-preview** ou release d’une version). C’est l’application **ScanCam** (`fr.estrasse.scancam`) ; chaque version s’installe par-dessus la précédente, listes et réglages conservés. Une ancienne compilation de test (« ScanCam test ») est une autre application : enregistrer son historique en CSV, puis la désinstaller.
+1. Pour une version déjà publiée, consulter les [Releases du projet](https://github.com/M4D135/ScanCam/releases). Le candidat 1.8.0 n’est pas annoncé comme APK de production prêt à installer. Une mise à jour conserve les données seulement avec une identité et une signature compatibles ; sauvegarder avant toute migration. Une ancienne compilation de test est une application distincte.
 2. Autoriser l’installation lorsque Android le demande, puis ouvrir **ScanCam**.
 3. Appuyer sur **Activer la caméra** et accepter l’accès à la caméra. En mode **Manuel**, viser puis appuyer sur **Scanner** ou sur un **bouton Volume**.
 
-Android 8.0 ou supérieur et une version à jour d’Android System WebView sont nécessaires. L’application mémorise ses listes et ne demande que la caméra : pas d’accès Internet. Installation, signature, fonctionnement et limites : [`docs/ANDROID.md`](docs/ANDROID.md).
+Android 8.0 ou supérieur et Android System WebView sont nécessaires. Le candidat mémorise les listes et déclare la caméra, les vibrations et Internet pour ses composants natifs. ML Kit peut envoyer des métriques ; les achats utilisent Google Play. Installation, signature et limites : [`docs/ANDROID.md`](docs/ANDROID.md).
 
 ### Application iPhone
 
-L’app iPhone embarque le même lecteur. Elle ajoute ce que Safari refuse à une page : le **Taptic Engine** pour sentir chaque lecture sans regarder l’écran, des bips même en mode silencieux, l’enregistrement du CSV dans l’app Fichiers, l’écran gardé allumé, la caméra sans question à chaque ouverture. Avec un Mac, `ScanCam-x.y.z-ios-xcode.zip`, dans les [Releases](https://github.com/M4D135/ScanCam/releases) (release d’une version ou préversion **ios-preview**), est le projet Xcode prêt à ouvrir, lecteur compris : Xcode le signe avec un identifiant Apple et l’installe sur l’iPhone, pour un an avec un compte Apple Developer, pour 7 jours avec un identifiant gratuit. `ScanCam-x.y.z-ios.ipa` est la même app compilée, non signée : elle s’installe avec Sideloadly ou AltStore, ou par TestFlight. iOS 15 ou supérieur. Installation et fonctionnement : [`docs/IOS.md`](docs/IOS.md).
+L’app embarque le même lecteur et propose retours tactiles, fichiers natifs, Vision et StoreKit 2 dans le candidat 1.8.0. Elle vise iOS 15 ou supérieur et comprend une cible iPad à qualifier. Une app ou IPA non signée doit passer par un circuit de signature autorisé avant installation. TestFlight nécessite un build signé puis traité dans App Store Connect ; une IPA non signée ne s’y installe pas directement. Les artefacts et tests natifs du candidat restent à vérifier en CI. Voir [`docs/IOS.md`](docs/IOS.md).
+
+### Application Windows candidate
+
+Le nouvel hôte WPF/WebView2 charge le même HTML sur une origine HTTPS locale fixe, sans serveur local. Le build prépare un ZIP gratuit et un ZIP de découverte Store sans achat disponible faute d’association réelle. Le MSIX exige l’identité de l’éditeur ; son OCR exige aussi une langue Windows installée. Les ZIPs portables ne proposent pas l’OCR. Compilation obtenue, exécution sur Windows et achats non qualifiés : [`docs/commercial/WINDOWS.md`](docs/commercial/WINDOWS.md).
 
 ## Navigation sur PC et mobile
 
@@ -194,7 +206,7 @@ Utiliser **Ouvrir une image** (**Image** sur mobile), déposer les fichiers dans
 | Définition d’une image | 60 mégapixels maximum |
 | Dimension utilisée pour le décodage | Réduction proportionnelle à 4 096 pixels sur le plus grand côté si nécessaire |
 
-Les images sont lues l’une après l’autre. Pendant l’import, **Annuler**, en haut de Scanner, permet d’interrompre le traitement. Le lecteur affiche les erreurs éventuelles et conserve les résultats des images déjà lues. Un import lancé depuis un autre écran ouvre Scanner ; le dernier code lu s’affiche sous le bouton.
+Les images sont lues l’une après l’autre. Pendant l’import, **Annuler**, en haut de Scanner, permet d’interrompre le traitement. Le candidat prépare les ajouts du lot puis vérifie validité, capacité et quota avant application, sans tronquer silencieusement les résultats pour les faire entrer. Un import lancé depuis un autre écran ouvre Scanner ; le dernier code enregistré s’affiche sous le bouton. Les limites ci-dessus concernent le décodage des codes ; l’OCR natif possède des bornes distinctes, indiquées dans [NATIVE.md](docs/commercial/NATIVE.md).
 
 ## Copier les informations
 
@@ -220,19 +232,21 @@ Activer **Copie automatique** pour mettre les nouveaux résultats dans le presse
 
 Un lien HTTP ou HTTPS peut être ouvert avec **Ouvrir le lien**. La lecture seule n’ouvre aucune page automatiquement.
 
-## Listes, journal et export CSV
+## Listes, inventaire et fichiers
 
 Chaque lecture est rangée dans la **liste active**, nommée dans la carte du dernier code lu. Sur mobile, l’onglet **Listes** la change (**Utiliser pour les lectures** dans le menu **⋯** d’une liste, ou **Nouvelle liste**, aussitôt active). Sur PC, la colonne de droite la montre ; **Changer** permet d’en choisir une autre, d’en renommer une avec le crayon ou d’en créer une. Au premier lancement, la liste s’appelle « Liste 1 » ; l’historique d’une version 1.5 ou antérieure y est repris avec ses dates et ses compteurs.
 
-Une liste contient au plus **2 000 codes distincts**, identifiés par leur format et leur contenu, et l’application garde au plus **100 listes**. Relire un code déjà présent dans la liste n’ajoute pas de ligne : son compteur augmente, sa date de dernière lecture est mise à jour et il remonte en tête. Une liste pleine refuse les nouveaux codes et propose **Nouvelle liste** ; aucune lecture n’est effacée pour faire de la place.
+Les capacités ordinaires sont **2 000 codes distincts par liste** et **100 listes** ; la découverte Store limite les nouveaux ajouts à **1 liste / 30 codes distincts simultanés**. Une restauration au-delà des plafonds est conservée sans troncature. Relire un code déjà présent dans la même liste n’ajoute pas de ligne : son compteur de lectures augmente et ses dates changent. Les corrections, notes et contexte existants sont préservés. Le compteur ne représente pas une quantité de matériel. Aucune lecture n’est effacée pour faire de la place.
 
-L’écran **Listes** montre une carte par liste : nombre de codes et de lectures, date de la dernière lecture. Le menu **⋯** d’une carte propose **Ouvrir**, **Utiliser pour les lectures**, **Renommer**, **Exporter en CSV** (**Enregistrer** et **Partager** dans l’application Android), **Vider la liste** et **Supprimer la liste**. Vider et supprimer demandent confirmation ; la dernière liste ne peut pas être supprimée. **Nouvelle liste** crée une liste vide et l’active. **Importer** lit un CSV de ScanCam, de n’importe quelle version, et en fait de nouvelles listes sans changer la liste active. **Tout exporter** réunit toutes les listes dans un seul fichier.
+La fiche ajoute état, emplacement, type de matériel et note, avec série/référence modifiables et conservation distincte des valeurs extraites et des corrections. Le contexte de liste prépare uniquement les prochaines entrées. **Fichiers** permet de choisir CSV, XLSX, sauvegarde JSON et restauration prévisualisée. Les nouveaux parcours sont décrits dans [l’aide](docs/commercial/HELP-FAQ.md) ; le [contrat des données](docs/commercial/DATA-FILES.md) précise les limites et la reprise des anciens CSV.
+
+L’écran **Listes** montre une carte par liste : nombre de codes et de lectures, date de la dernière lecture. Le menu **⋯** d’une carte propose **Ouvrir**, **Utiliser pour les lectures**, **Renommer**, **Exporter en CSV**, **Vider la liste** et **Supprimer la liste**. Vider et supprimer demandent confirmation ; la dernière liste ne peut pas être supprimée. **Nouvelle liste** crée une liste vide et l’active si l’édition le permet. **Importer** prépare un CSV de ScanCam et contrôle les lignes et limites avant application ; le remplacement de la liste de découverte initialement vide active la liste importée. **Tout exporter** réunit les listes dans un seul fichier.
 
 Une liste s’affiche en tableau compact : une ligne par code, avec sa case à cocher, son contenu, son format et la date de sa dernière lecture, sans bouton dans la ligne ; les actions sont dans la barre du haut. Sur téléphone, chaque code tient sur deux lignes de texte. **Date et heure** désigne la **dernière lecture** du code, et non sa première apparition ; un compteur ×2, ×3… signale les relectures. L’heure locale est affichée à la seconde sur téléphone et à la milliseconde sur PC. Le fuseau du navigateur figure dans l’en-tête du tableau ; l’horodatage ISO est également disponible dans l’infobulle. Les lignes se répartissent sur des pages dont le nombre de lignes s’adapte à la hauteur disponible ; une suppression ou une recherche ramène au besoin sur une page existante.
 
 Cocher les lignes à traiter. Dès qu’une case est cochée, toucher une ligne la coche ou la décoche au lieu d’ouvrir ses détails. **Tout sélectionner** sélectionne l’ensemble de la liste. Lorsqu’une recherche est active, **Sélectionner les résultats** sélectionne **toutes les lignes correspondant au filtre, sur toutes les pages**. La sélection reste active en changeant de page ou de recherche. Le nombre de scans cochés sur d’autres pages ou masqués par le filtre est indiqué par **non affichés**. La croix **Tout désélectionner** retire toute la sélection, y compris ces lignes.
 
-**Vers une liste** déplace les scans cochés dans une autre liste, ou les y copie si **Garder aussi dans la liste actuelle** est activé ; un code déjà présent dans la liste d’arrivée y cumule ses lectures. **Supprimer** demande confirmation du nombre de scans concernés, en précisant combien ne sont pas affichés sur la page courante. **Annuler** ou **Échap** conserve les données. Pour un seul code, **Retirer de la liste** dans ses détails demande aussi confirmation.
+**Vers une liste** déplace les scans cochés dans une autre liste, ou les y copie si **Garder aussi dans la liste actuelle** est activé. Un code déjà présent dans la cible ne cumule ses lectures que si ses métadonnées concordent ; des corrections, notes ou contextes différents provoquent un conflit explicite et restent préservés. **Supprimer** demande confirmation du nombre de scans concernés, y compris ceux hors de la page courante. **Annuler** ou **Échap** conserve les données. Pour un seul code, **Retirer de la liste** demande aussi confirmation.
 
 Lorsqu’au moins une ligne est cochée, le bouton devient **Exporter la sélection** et exporte seulement les scans cochés, y compris ceux sur d’autres pages ou masqués par le filtre. Sans sélection, **Exporter CSV** exporte toute la liste, indépendamment de la page et du filtre affichés. Dans l’application Android, le bouton s’appelle **Enregistrer CSV** (ou **Enregistrer la sélection**) et ouvre « Enregistrer sous » ; **Partager**, à côté, envoie le même fichier par mail, Drive ou Bluetooth. Le fichier (`ScanCam-<liste>-AAAA-MM-JJ.csv`) utilise UTF-8 avec BOM, le séparateur `;` et les colonnes suivantes :
 
@@ -246,17 +260,17 @@ Lorsqu’au moins une ligne est cochée, le bouton devient **Exporter la sélect
 | Référence produit | Champ lorsqu’il est identifié. |
 | Lectures | Nombre de lectures du code dans la liste. |
 
-Les guillemets, accents et sauts de ligne sont conservés. Les valeurs susceptibles d’être interprétées comme des formules de tableur sont précédées d’une apostrophe dans le CSV ; l’import retire cette apostrophe. Le texte affiché et copié dans l’application reste inchangé.
+Ces colonnes de base sont complétées en 1.8.0 par les identifiants, dates, méthode de capture, champs d’inventaire, texte OCR et valeurs extraites. La dernière colonne **Encodage ScanCam**, valeur `scancam-csv-v2`, identifie la protection réversible des cellules commençant par une formule ou une apostrophe. La garder pour une réimportation fidèle ; les anciens CSV avaient une convention d’apostrophe ambiguë. Le texte affiché et copié reste inchangé. Pour ouvrir directement les identifiants dans un tableur, préférer **XLSX** ; le CSV demande de choisir des colonnes texte à l’import. Une sauvegarde complète utilise **JSON**.
 
 L’import accepte un fichier de 5 Mo au plus, séparé par `;`, `,` ou une tabulation, avec au moins une colonne **Contenu**. Les colonnes **Liste**, **Format**, **Date** et **Lectures** sont reprises lorsqu’elles existent ; sans colonne **Liste**, le nom du fichier sert de nom de liste. Une date doit être au format ISO, comme dans les exports de ScanCam : une date de tableur (« 03/12/2026 ») est remplacée par l’heure de l’import. Un nom de liste déjà pris reçoit un numéro, par exemple « Inventaire (2) ».
 
-Le **journal des lectures**, en bas de l’écran Listes, garde chaque lecture dans l’ordre, la plus récente en premier, avec la liste qui l’a reçue : les **1 000 dernières**, toutes listes confondues. Il se consulte, se recherche, s’exporte en CSV (mêmes colonnes, sans **Lectures**) et s’efface après confirmation ; il ne se modifie pas. Supprimer un code d’une liste ou une liste entière ne l’efface pas du journal ; **Annuler** sur la carte du scanner retire la lecture des deux.
+Le **journal des lectures** garde normalement les **1 000 dernières**, toutes listes confondues. Un journal restauré plus volumineux est préservé, y compris après une nouvelle lecture, jusqu’à suppression explicite. Il se consulte, se recherche, s’exporte et s’efface après confirmation. Supprimer un code d’une liste ne l’efface pas du journal ; **Annuler** retire la lecture des deux lorsque cette annulation reste compatible avec les corrections intervenues depuis.
 
-Dans l’application Android, listes et journal sont mémorisés sur le téléphone. Dans un navigateur, ils restent par défaut en mémoire pendant la session : l’écran Listes le signale et propose **Mémoriser sur cet appareil**, qui active **Mémoriser les listes** dans **Réglages → Copie et listes**. Désactiver cette option supprime la copie enregistrée des listes et du journal, tout en gardant la session ouverte. Cette mémorisation dépend des autorisations de stockage du navigateur. Les préférences d’affichage et de lecture sont enregistrées séparément ; les images ne sont pas conservées.
+Dans les hôtes natifs, listes et journal sont mémorisés par défaut. Dans un navigateur, ils restent initialement en mémoire : **Mémoriser sur cet appareil** active la persistance. Désactiver cette option supprime la copie active et les anciens historiques, tout en gardant la session ouverte ; **les copies de récupération sont conservées**. Une erreur de stockage ne signifie pas une base vide : les mutations sont refusées et une récupération est proposée. Les images de traitement ne sont pas conservées. Exporter un JSON avant tout changement de profil, d’édition ou d’appareil.
 
 ## Fonctionnement local
 
-Le fichier embarque son JavaScript, ses styles et le moteur WebAssembly. Il n’utilise ni CDN ni API distante pour lire les codes. Une politique de contenu interdit les connexions réseau de l’application avec `connect-src 'none'`. L’ouverture volontaire d’un lien reconnu lance séparément la navigation demandée.
+Le fichier embarque son JavaScript, ses styles et le moteur WebAssembly. Il n’utilise ni CDN ni API distante pour lire les codes. La politique `connect-src 'none'` interdit les connexions du **document web** ; elle ne bloque pas les communications des SDK natifs, magasins ou moteurs web. L’ouverture volontaire d’un lien reconnu lance séparément la navigation demandée. Voir la [confidentialité FR/EN](docs/commercial/PRIVACY.md).
 
 Le fichier téléchargé ne démarre aucun serveur et n’ouvre aucun port local. Une connexion est nécessaire pour télécharger le pack ou installer les dépendances de développement, puis la lecture fonctionne localement. Les versions hébergées utilisent le même lecteur embarqué après le chargement de leur page.
 
@@ -276,13 +290,13 @@ Le fichier téléchargé ne démarre aucun serveur et n’ouvre aucun port local
 | Bouton du téléphone non reçu | Utiliser **Associer un bouton**, puis **Tester le bouton** dans **Réglages → Déclenchement**. Les boutons Volume restent souvent réservés au système ; utiliser le bouton **Scanner** ou une touche de clavier reconnue. |
 | Copie refusée | Utiliser la copie manuelle proposée et **Ctrl+C**, puis **Ctrl+V** dans le logiciel de destination. |
 | Listes perdues à la fermeture | Dans un navigateur, vérifier **Mémoriser les listes** (**Réglages → Copie et listes**). Si le stockage du navigateur n’est pas disponible, exporter les listes en CSV avant de fermer la fenêtre. |
-| Une liste refuse les nouveaux codes | Elle contient 2 000 codes distincts : créer une **Nouvelle liste** depuis le bouton de la liste active (écran Scanner) ou l’écran Listes. |
+| Une liste refuse les nouveaux codes | Vérifier le message : quota de découverte 1 liste/30 codes, capacité ordinaire de 2 000 par liste ou échec de stockage. Copie, export et restauration restent accessibles. |
 | Moteur indisponible ou aperçu intégré | Ouvrir le lien hébergé directement dans le navigateur ou le fichier HTML complet téléchargé, puis recharger. |
 | Android : les boutons Volume règlent le son | Ils ne déclenchent la lecture que dans **Scanner**, caméra active, en mode **Manuel**, avec **Boutons de volume** ou un bouton associé dans **Réglages → Déclenchement**. |
 | Android : « application non installée » lors d’une mise à jour | L’APK est signé avec une autre clé (version de test contre production). Installer la même variante, ou enregistrer les listes en CSV avant de désinstaller. |
 | Le site de test privé demande une connexion | Utiliser le compte ChatGPT associé au projet, ou ouvrir le site principal [scan.estrasse.fr](https://scan.estrasse.fr). Le fichier HTML téléchargé fonctionne sans compte. |
 
-**Qualification :** les vérifications réalisées et leurs limites sont décrites dans [`docs/VALIDATION.md`](docs/VALIDATION.md). Une interface adaptée au mobile ne remplace pas un essai de la caméra et du son sur l’appareil cible.
+**Qualification :** le candidat est suivi dans [`docs/commercial/VALIDATION.md`](docs/commercial/VALIDATION.md) et [STORE-READINESS.md](docs/commercial/STORE-READINESS.md). [`docs/VALIDATION.md`](docs/VALIDATION.md) conserve les contrôles historiques. Une simulation d’interface ne qualifie ni caméra/OCR physique, ni achat natif.
 
 ## Développer et reconstruire
 
@@ -305,9 +319,9 @@ Les archives et leurs sommes SHA-256 se trouvent dans `artifacts/`.
 
 Le build produit `dist/ScanCam.html` et incorpore le moteur ainsi que les notices de licence. Modifier les fichiers de `src/`, puis reconstruire ; le fichier généré n’est pas la source à éditer.
 
-L’APK Android embarque ce même fichier. GitHub Actions le compile à chaque push (`.github/workflows/android.yml`) ; une compilation locale demande le SDK Android : `cd android && ./gradlew assembleDebug` après `npm run build`. Détails et signature : [`docs/ANDROID.md`](docs/ANDROID.md).
+La CI `.github/workflows/commercial-validation.yml` de la branche candidate prépare les contrôles web, Android, iOS et Windows puis des artefacts, **sans release ni soumission**. Sa présence ne prouve pas sa réussite : voir les résultats consignés. Les anciens workflows Android/iOS de publication ont leurs propres filtres de branches et ne décrivent pas la qualification du candidat.
 
-L’app iOS l’embarque aussi. Un runner macOS la compile, la teste dans un simulateur d’iPhone et publie l’IPA (`.github/workflows/ios.yml`) ; sur un Mac : `cd ios && xcodegen generate` après avoir copié `dist/ScanCam.html` dans `ios/ScanCam/Web/index.html`. Détails : [`docs/IOS.md`](docs/IOS.md).
+Android demande JDK/SDK ; les commandes candidates évitent la clé de production exposée. iOS demande Xcode sur macOS. Windows utilise .NET 10 et WebView2 ; `./windows/build.ps1` et `./windows/build.ps1 -Store` produisent les variantes portables. Détails : [Android](docs/ANDROID.md), [iOS](docs/IOS.md), [Windows](docs/commercial/WINDOWS.md).
 
 Pour reproduire les scénarios caméra dans un navigateur après le build :
 
@@ -332,12 +346,17 @@ Ouvrir ensuite **`dist/camera-check.html` dans l’aperçu local** du projet. Ce
 | `src/camera.js` | Capacités caméra, application et vérification des réglages. |
 | `src/sound.js` | Volume, bips distincts (nouveau code, code déjà lu, aucun code) et note inaudible qui garde la sortie audio éveillée. |
 | `src/core.js` | Extraction de champs nommés, validation des liens, export et lecture des CSV. |
-| `src/platform.js` | Pont vers l’application Android ou iOS (boutons, enregistrement et partage du CSV, copie, vibrations, images partagées) ; absent du comportement web. |
+| `src/platform.js` | Pont natif v2 pour Android, iOS et Windows : capacités, fichiers binaires, OCR et droits, avec compatibilité des anciens hôtes gratuits. |
+| `src/storage.js`, `src/files.js` | Persistance, migration/récupération, CSV/XLSX et sauvegarde JSON. |
+| `src/commercial.js`, `src/i18n.js` | Règles d’ajout de l’édition Store et traduction des parcours essentiels. |
 | `android/` | Application Android : coque Kotlin et WebView qui embarque `dist/ScanCam.html`. Voir [`docs/ANDROID.md`](docs/ANDROID.md). |
 | `ios/` | Application iOS : coque Swift et WKWebView qui embarque `dist/ScanCam.html`, projet XcodeGen. Voir [`docs/IOS.md`](docs/IOS.md). |
+| `windows/` | Hôte WPF/WebView2 et préparation des ZIPs/MSIX. Voir [WINDOWS.md](docs/commercial/WINDOWS.md). |
+| `docs/commercial/` | Dossier produit, preuves, fiches FR/EN, confidentialité, aide et notes de revue. |
 | `scripts/build.mjs` | Construction du fichier HTML autonome. |
 | `.github/workflows/android.yml` | Compilation, tests et signature des APK, publication dans les Releases. |
 | `.github/workflows/ios.yml` | Compilation et tests de l’app iOS (simulateur d’iPhone), IPA publiée dans les Releases. |
+| `.github/workflows/commercial-validation.yml` | CI candidate web/Android/iOS/Windows, artefacts seulement, aucune publication. |
 | `tests/` | Tests du moteur et des traitements des données. |
 | `tests/browser-camera-harness.mjs` | Générateur d’une page de contrôle avec caméra et lampe simulées pour les essais dans le navigateur. |
 

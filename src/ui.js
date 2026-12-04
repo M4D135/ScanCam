@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 const SCREENS = new Set(['scanner', 'lists', 'settings']);
 const SETTINGS_PAGES = {
   home: 'Réglages', reading: 'Lecture', trigger: 'Déclenchement', camera: 'Caméra',
@@ -264,9 +265,9 @@ export function createWorkspaceUI({ onScreenChange } = {}) {
       if (item.getAttribute('role') === 'tab') item.setAttribute('aria-selected', String(active));
     }
     const copy = SCREEN_COPY[activeNav];
-    const title = current === 'settings' ? SETTINGS_PAGES[settingsPage] : copy.title;
+    const title = t(current === 'settings' ? SETTINGS_PAGES[settingsPage] : copy.title);
     if (byId('pageTitle')) byId('pageTitle').textContent = title;
-    if (byId('pageSubtitle')) byId('pageSubtitle').textContent = copy.subtitle;
+    if (byId('pageSubtitle')) byId('pageSubtitle').textContent = t(copy.subtitle);
     document.title = `ScanCam — ${title}`;
 
     if (group === 'reader') unreadResult = false;

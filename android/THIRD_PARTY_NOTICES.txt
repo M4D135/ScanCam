@@ -1,0 +1,84 @@
+ScanCam Android — native dependency notices
+Reviewed 2026-12-04 from the publishers' Maven POM files and official terms.
+
+These notices cover the directly declared native libraries. ScanCam's MIT
+license does not relicense third-party SDKs, machine-learning models or Android.
+The shared web reader has its own notices in the repository's root
+THIRD_PARTY_NOTICES.txt and licenses directory.
+
+The generated APK/AAB assets include this file as
+THIRD_PARTY_NOTICES.native.txt, the full Apache-2.0 text in
+licenses/APACHE-2.0.txt, and the direct dependency metadata, original POM URLs
+and SHA-256 digests in licenses/DIRECT-DEPENDENCIES.json.
+
+RUNTIME LIBRARIES
+
+1. AndroidX Activity, Core and WebKit
+
+   androidx.activity:activity-ktx:1.10.1
+   androidx.core:core-ktx:1.16.0
+   androidx.webkit:webkit:1.14.0
+
+   Publisher: The Android Open Source Project / AndroidX contributors.
+   Published license: The Apache Software License, Version 2.0.
+   License text: licenses/APACHE-2.0.txt.
+   Official sources and releases: https://developer.android.com/jetpack/androidx
+   Official license: https://www.apache.org/licenses/LICENSE-2.0.txt
+
+2. Google Play Billing Library
+
+   com.android.billingclient:billing:9.1.0
+
+   Publisher: Google LLC.
+   The publisher's POM identifies the Android Software Development Kit License:
+   https://developer.android.com/studio/terms.html
+   This is not ScanCam's MIT license or an Apache-2.0 grant for the SDK binary.
+   Using Google Play billing and publishing products additionally requires the
+   applicable Google Play agreements and policies.
+   Documentation: https://developer.android.com/google/play/billing
+
+3. ML Kit Text Recognition, bundled Latin model
+
+   com.google.mlkit:text-recognition:16.0.1
+
+   Publisher: Google LLC.
+   The publisher's POM identifies the ML Kit Terms of Service:
+   https://developers.google.com/ml-kit/terms
+   Those terms incorporate the Google APIs Terms of Service:
+   https://developers.google.com/terms
+   Models are related software under the ML Kit terms. The SDK and model are
+   not relicensed under ScanCam's MIT license. The Apache license on examples
+   in Google's documentation does not grant that license to the SDK/model.
+
+   The bundled model performs recognition on the device. According to the
+   official ML Kit privacy terms, images/text inputs and recognition outputs
+   are not sent to Google by ML Kit. The SDK can contact Google for updates and
+   compatibility information and can send performance/utilization metrics.
+   This application must therefore not be described as having no network
+   access or no SDK data processing. Store services also handle purchases.
+   Integration: https://developers.google.com/ml-kit/vision/text-recognition/v2/android
+
+TEST / DEVELOPMENT SCOPE
+
+   androidx.test:core:1.7.0
+   androidx.test:runner:1.7.0
+   androidx.test.ext:junit:1.3.0
+
+   Their publisher POMs identify Apache-2.0. These androidTest dependencies
+   belong to the separate instrumentation test APK, not the release APK.
+   Stable versions verified against:
+   https://developer.android.com/jetpack/androidx/releases/test
+
+   junit:junit:4.13.2 is used by local unit tests. JUnit 4 is distributed under
+   the Eclipse Public License 1.0; it is not a ScanCam runtime feature.
+   https://github.com/junit-team/junit4/blob/r4.13.2/LICENSE-junit.txt
+
+SCOPE AND RETENTION
+
+Transitive artifacts retain their own licenses and notices as distributed by
+their publishers; this direct-dependency list is not a claim that every
+resolved transitive artifact has been independently audited. Do not remove
+publisher notices when producing release artifacts. The final resolved
+dependency set and Store disclosures must be reviewed before submission.
+
+No Google or Android trademark is licensed by ScanCam's own source license.

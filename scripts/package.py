@@ -15,6 +15,50 @@ if not READER.is_file():
 
 GUIDE = f"""SCANCAM {VERSION} — GUIDE D'UTILISATION
 
+Ce pack est le fichier web gratuit. La version {VERSION} est un candidat de
+développement ; les applications Store sont qualifiées et distribuées séparément.
+
+NOUVEAUTÉS INVENTAIRE
+
+Scanner > Aa permet de saisir un code ou un identifiant. Ouvrir les détails
+d'une capture puis Modifier la fiche pour corriger série, référence produit,
+état du matériel, emplacement, type et note. Les relectures préservent les
+corrections ; leur compteur mesure des lectures, pas une quantité de matériel.
+Réglages > Copie et listes > Contexte des prochaines lectures préremplit
+état, emplacement, type et note sans modifier les captures existantes.
+
+Listes > Fichiers propose CSV, vrai classeur Excel (.xlsx) et sauvegarde JSON.
+Choisir explicitement le périmètre : liste entière, résultats filtrés,
+sélection de toutes les pages, toutes les listes ou journal. Le classeur
+conserve les identifiants en cellules texte, y compris les zéros initiaux.
+Le CSV protège les débuts de formules ; choisir des colonnes texte dans le
+tableur pour conserver les identifiants. Le JSON conserve toutes les données
+de l'inventaire, le journal et les préférences prises en charge.
+
+Pour restaurer, choisir le JSON, vérifier l'aperçu, choisir Remplacer après
+sauvegarde ou Ajouter les listes, puis confirmer. Le remplacement garde une
+copie de récupération locale des données précédentes. Exporter une sauvegarde
+externe avant d'effacer le stockage du navigateur. Les anciens formats sont
+migrés prudemment ; une copie illisible bloque les modifications et reste
+exportable avec Copie de récupération. Un échec d'écriture n'annonce pas une
+lecture enregistrée.
+
+Le bouton Aa permet aussi l'OCR dans les applications natives compatibles.
+Le fichier web ne fournit pas de moteur OCR : la saisie manuelle reste ouverte.
+Toujours vérifier le texte reconnu et choisir les champs série/référence ;
+O/0 et I/1 ne sont pas corrigés automatiquement. Les images OCR ne sont pas
+conservées dans la sauvegarde. Réglages > Interface > Langue propose Français
+et English pour les parcours essentiels.
+
+Dans les éditions Store, la découverte comprend une liste et 30 codes
+distincts présents simultanément. Relire un code ne prend pas de nouvelle
+place ; le supprimer en libère une. Un achat permanent débloque la capacité
+technique, avec un prix cible de 2,99 EUR en France ; seul le prix affiché par
+le magasin fait foi. Les achats sont distincts entre Apple, Google et Microsoft.
+Consultation, copie, exports et restauration personnelle restent accessibles
+au-delà du quota. Le web et les éditions gratuites conservées n'appliquent pas
+ce quota. Voir docs/commercial/HELP-FAQ.md et STORE-READINESS.md dans le pack DEV.
+
 1. Extraire entièrement ce ZIP dans un dossier de votre PC.
 2. Clic droit sur ScanCam.html > Ouvrir avec > Microsoft Edge ou Google Chrome.
 3. Cliquer sur Activer la webcam et autoriser la caméra.
@@ -250,13 +294,19 @@ Si la webcam est occupée, fermer Caméra Windows, Teams ou l'autre application.
 Si le code reste flou, reculer légèrement ; éviter les reflets sur le métal.
 Le dossier examples contient trois images synthétiques pour essayer le lecteur.
 
-APPLICATIONS ANDROID ET IPHONE
+APPLICATIONS ANDROID, IPHONE ET WINDOWS
 
-Le même lecteur existe en application Android (ScanCam-{VERSION}.apk :
-boutons Volume, CSV enregistré sur le téléphone, aucun accès Internet) et
-iPhone (ScanCam-{VERSION}-ios-xcode.zip, projet à ouvrir dans Xcode sur un
-Mac : vibrations, bips même en mode silencieux). Les deux sont dans les
-Releases du projet.
+Les enveloppes natives du candidat ajoutent les fichiers CSV/JSON/XLSX et
+l'OCR local disponible sur leur plateforme. Android utilise ML Kit latin
+embarqué, iPhone Vision, et Windows Windows.Media.Ocr sous une identité de
+package et avec les langues requises. Les services de paiement contactent
+leur magasin. Le SDK ML Kit peut envoyer des métriques d'usage et de performance
+à Google ; les images et résultats OCR restent traités sur l'appareil.
+Les projets sont dans le pack DEV ; les candidats compilés sont dans les
+artefacts Actions de la branche dédiée, pas une nouvelle release publique.
+Une IPA non signée n'est pas directement installable ni envoyable à TestFlight.
+Les archives Windows portables n'activent pas les achats Store sans identité
+Microsoft valide. Consulter les notes natives et les étapes encore à qualifier.
 
 Ce pack utilise le navigateur et ne contient pas d'exécutable EXE.
 L'image est analysée sur l'appareil ; aucun fichier n'est envoyé à un serveur.
@@ -274,7 +324,9 @@ Licence du projet : MIT. Licences du moteur : THIRD_PARTY_NOTICES.txt.
 
 
 def files_in(relative):
-    return sorted(path for path in (ROOT / relative).rglob("*") if path.is_file())
+    return sorted(path for path in (ROOT / relative).rglob("*")
+                  if path.is_file() and "__pycache__" not in path.parts
+                  and path.name != ".DS_Store" and path.suffix != ".pyc")
 
 
 # Android sources only: no build output, no local SDK path, no production key.

@@ -155,9 +155,10 @@ class NativePurchases(private val activity: Activity, private val changed: (JSON
                     ?.takeIf { result.responseCode == BillingClient.BillingResponseCode.OK }
                 // The Console must contain a permanent buy option, never a rental or preorder.
                 val offer = product?.oneTimePurchaseOfferDetailsList?.firstOrNull {
-                    it.rentalDetails == null && it.preorderDetails == null
+                    it.rentalDetails == null && it.preorderDetails == null && !it.offerToken.isNullOrBlank()
                 }
                 price = offer?.formattedPrice
+                changed(snapshot())
                 done(product, offer)
             }
         }
@@ -174,11 +175,14 @@ class NativePurchases(private val activity: Activity, private val changed: (JSON
             if (!ready) { publish("unavailable"); completePurchase("unavailable"); return@connect }
             queryProduct { product, offer ->
                 if (purchaseRequestId != id || closed) return@queryProduct
-                if (product == null || offer == null) { publish("unavailable"); completePurchase("unavailable"); return@queryProduct }
+                // Billing 9.1 declares this token nullable. Never select an
+                // unspecified offer or pass a fabricated/empty token to checkout.
+                val offerToken = offer?.offerToken?.takeIf { it.isNotBlank() }
+                if (product == null || offerToken == null) { publish("unavailable"); completePurchase("unavailable"); return@queryProduct }
                 publish("purchasing")
                 val params = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(
                     BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(product)
-                        .setOfferToken(offer.offerToken).build()
+                        .setOfferToken(offerToken).build()
                 )).build()
                 purchaseFlowLaunched = true
                 val result = client.launchBillingFlow(activity, params)

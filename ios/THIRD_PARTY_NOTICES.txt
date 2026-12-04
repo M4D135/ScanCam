@@ -1,0 +1,21 @@
+ScanCam iOS — native platform notice
+Reviewed 2026-12-04.
+
+ScanCam uses Apple system frameworks including UIKit, WebKit, Vision,
+StoreKit, Foundation, ImageIO and UniformTypeIdentifiers. Those frameworks
+remain Apple platform software under the applicable Apple SDK and platform
+agreements; ScanCam's MIT source license does not relicense them.
+
+Vision text recognition uses the system implementation. ScanCam does not
+vendor or redistribute a separate Apple OCR model. StoreKit handles Store
+transactions and their verification; an app license is not an entitlement
+to Apple's services or a guarantee of App Store approval.
+
+The bundled shared web reader uses the third-party components documented in
+the repository's root THIRD_PARTY_NOTICES.txt and licenses directory. Their
+licenses remain applicable to the iOS distribution.
+
+Official references:
+https://developer.apple.com/support/terms/
+https://developer.apple.com/documentation/vision/vnrecognizetextrequest
+https://developer.apple.com/documentation/storekit

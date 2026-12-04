@@ -1,7 +1,7 @@
-import { t } from './i18n.js';
+import { t, markStaticTranslations } from './i18n.js';
 import { discoveryApplies, inventorySize } from './commercial.js';
 
-function node(tag, text, className = '') { const el = document.createElement(tag); if (text) el.textContent = t(text); el.className = className; return el; }
+function node(tag, text, className = '') { const el = document.createElement(tag); if (text) el.textContent = text; el.className = className; return el; }
 function button(text, id, action) { const el = node('button', text, 'button button-secondary button-compact'); el.type = 'button'; if (id) el.id = id; el.addEventListener('click', action); return el; }
 function field(form, label, name, { multiline = false, required = false, max = 160 } = {}) {
   const wrap = node('label', '', 'inventory-field'); wrap.append(node('span', label));
@@ -19,8 +19,9 @@ const FIELDS = [['serial', 'Numéro de série'], ['product', 'Référence produi
 
 export function mountInventoryUI(api) {
   let detail = null, editing = null, contextList = null, captureSession = null, restoring = null;
+  let restoreSelection = 0, restoreName = '';
   const textButton = button('Aa', 'inventoryCapture', () => showCapture());
-  textButton.title = textButton.ariaLabel = t('Saisir / lire du texte');
+  textButton.title = textButton.ariaLabel = 'Saisir / lire du texte';
   document.querySelector('.scan-context').append(textButton);
   const filesButton = button('Fichiers', 'inventoryFiles', () => showFiles());
   document.querySelector('.lists-actions').append(filesButton);
@@ -63,7 +64,7 @@ export function mountInventoryUI(api) {
   const captureSerial = field(captureForm, 'Numéro de série', 'serial'); const captureProduct = field(captureForm, 'Référence produit', 'product');
   const rawDetails = document.createElement('details'); rawDetails.append(node('summary', 'Texte OCR original'));
   const ocrRaw = document.createElement('textarea'); ocrRaw.readOnly = true; ocrRaw.id = 'ocrOriginal'; rawDetails.append(ocrRaw); rawDetails.hidden = true;
-  const candidates = document.createElement('select'); candidates.id = 'ocrCandidates'; candidates.ariaLabel = t('Choisir un candidat');
+  const candidates = document.createElement('select'); candidates.id = 'ocrCandidates'; candidates.ariaLabel = 'Choisir un candidat';
   const candidateActions = node('div', '', 'inventory-buttons'); candidateActions.hidden = true;
   candidateActions.append(candidates, button('Utiliser comme série', 'candidateSerial', () => { captureSerial.value = candidates.value; }), button('Utiliser comme référence', 'candidateProduct', () => { captureProduct.value = candidates.value; }));
   const captureActions = node('div', '', 'confirm-actions'); captureActions.append(button('Annuler', null, () => api.closeDialog()));
@@ -76,7 +77,7 @@ export function mountInventoryUI(api) {
   capture.el.addEventListener('close', () => { api.cancelOcr(); ocrRaw.value = ''; captureSession = null; });
 
   const files = dialog('inventoryFileDialog', 'Fichiers'); const scopeLabel = node('label', 'Périmètre', 'inventory-field'); const scope = document.createElement('select'); scope.id = 'exportScope';
-  for (const [value, label] of [['current', 'Liste entière'], ['filtered', 'Résultats filtrés'], ['selection', 'Sélection (toutes les pages)'], ['all', 'Toutes les listes'], ['journal', 'Journal']]) scope.append(new Option(t(label), value));
+  for (const [value, label] of [['current', 'Liste entière'], ['filtered', 'Résultats filtrés'], ['selection', 'Sélection (toutes les pages)'], ['all', 'Toutes les listes'], ['journal', 'Journal']]) scope.append(new Option(label, value));
   scopeLabel.append(scope); files.body.append(scopeLabel);
   files.body.append(node('p', 'Excel conserve les identifiants en texte. Le CSV nécessite des colonnes texte à l’import. JSON conserve toutes les métadonnées.', 'control-help'));
   const exportActions = node('div', '', 'inventory-buttons');
@@ -84,15 +85,24 @@ export function mountInventoryUI(api) {
   const restoreInput = document.createElement('input'); restoreInput.type = 'file'; restoreInput.accept = 'application/json,.json'; restoreInput.hidden = true;
   files.body.append(node('h3', 'Restaurer une sauvegarde'), node('p', 'Aucune donnée ne change avant confirmation.', 'control-help'), button('Choisir un fichier JSON', 'chooseRestore', () => restoreInput.click()), restoreInput);
   const preview = node('p', '', 'restore-preview'); preview.id = 'restorePreview'; preview.setAttribute('role', 'status');
-  const restoreMode = document.createElement('select'); restoreMode.id = 'restoreMode'; restoreMode.ariaLabel = t('Restaurer une sauvegarde');
-  restoreMode.append(new Option(t('Remplacer après sauvegarde'), 'replace'), new Option(t('Ajouter les listes'), 'merge'));
+  const restoreMode = document.createElement('select'); restoreMode.id = 'restoreMode'; restoreMode.ariaLabel = 'Restaurer une sauvegarde';
+  restoreMode.append(new Option('Remplacer après sauvegarde', 'replace'), new Option('Ajouter les listes', 'merge'));
   const confirmRestore = button('Confirmer la restauration', 'confirmRestore', () => { if (restoring && api.onRestore(restoring, restoreMode.value)) { restoring = null; preview.textContent = ''; confirmRestore.disabled = true; } }); confirmRestore.disabled = true;
-  restoreMode.addEventListener('change', () => { if (restoring) preview.textContent = api.restoreSummary(restoring, restoreMode.value); });
+  restoreMode.addEventListener('change', () => { if (restoring) preview.textContent = `${restoreName}\n${api.restoreSummary(restoring, restoreMode.value)}`; });
   restoreInput.addEventListener('change', async () => {
+    const selection = ++restoreSelection;
     const file = restoreInput.files[0]; restoreInput.value = ''; restoring = null; confirmRestore.disabled = true;
+    restoreName = file?.name || ''; preview.textContent = '';
     if (!file) return;
-    try { restoring = await api.onPrepareRestore(file); preview.textContent = api.restoreSummary(restoring, restoreMode.value); confirmRestore.disabled = false; }
-    catch (error) { preview.textContent = error.message; }
+    try {
+      const prepared = await api.onPrepareRestore(file);
+      if (selection !== restoreSelection || !files.el.open) return;
+      restoring = prepared; preview.textContent = `${restoreName}\n${api.restoreSummary(restoring, restoreMode.value)}`; confirmRestore.disabled = false;
+    } catch (error) { if (selection === restoreSelection && files.el.open) preview.textContent = error.message; }
+  });
+  files.el.addEventListener('close', () => {
+    restoreSelection += 1; restoring = null; restoreName = '';
+    preview.textContent = ''; confirmRestore.disabled = true;
   });
   files.body.append(preview, restoreMode, confirmRestore, button('Fermer', null, () => api.closeDialog()));
 
@@ -147,6 +157,10 @@ export function mountInventoryUI(api) {
     purchase.disabled = !state.capabilities.purchases || !entitlement.price || entitlement.owned || state.purchaseBusy || entitlement.state === 'pending';
     restorePurchase.disabled = !state.capabilities.purchases || state.purchaseBusy;
   }
+  // Register only newly created UI copy, before any user record or OCR candidate
+  // is rendered. Canonical labels allow English reloads to switch back to French.
+  for (const element of [textButton, filesButton, editButton, contextButton, commerceButton,
+    languageLabel, editor.el, capture.el, context.el, files.el, commerce.el]) markStaticTranslations(element);
   render();
   return { render, setDetail(item, listId) { detail = { item, listId }; render(); }, showCapture, showFiles,
     showCommerce() { render(); api.openDialog(commerce.el); },

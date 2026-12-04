@@ -90,8 +90,10 @@ import WebKit
         case "entitlement", "restore":
             tasks[id] = Task { [weak self] in
                 guard let self else { return }
-                let fields = await self.purchases.refresh(restore: request.action == "restore")
+                let restore = request.action == "restore"
+                let fields = await self.purchases.refresh(restore: restore, loadCatalogue: restore)
                 self.complete(id, "ok", fields)
+                if !restore { await self.purchases.loadProducts() }
                 self.tasks.removeValue(forKey: id)
             }
         case "purchase":

@@ -42,6 +42,22 @@ test('adding a second list or an imported batch over quota is rejected before mu
   assert.equal(checkProposedStore(before, store(31), { capabilities: { edition: 'free' } }).allowed, true);
 });
 
+test('a native verified right survives an unavailable catalogue without inventing rights', () => {
+  for (const source of ['store', 'legacy']) {
+    const right = { state: 'unavailable', source, owned: true };
+    assert.equal(normalizeEntitlement(right).owned, true);
+    assert.equal(discoveryApplies({ edition: 'store' }, right), false);
+  }
+  assert.equal(normalizeEntitlement({ state: 'unavailable', source: 'none', owned: true }).owned, false);
+  assert.equal(normalizeEntitlement({ state: 'unavailable', source: 'store', owned: false }).owned, false);
+});
+
+test('embedded delimiters cannot collide to undercount trial inventory', () => {
+  const data = store(29);
+  data.lists[0].items.push({ format: 'QR\0X', text: 'value' });
+  assert.equal(checkAddition(data, 'one', { format: 'QR', text: 'X\0value' }, trial).allowed, false);
+});
+
 test('a late decode never follows a new list, camera, image batch or revision', () => {
   const state = { store: store(), detectionRevision: 4, cameraToken: 2, imageToken: 3 };
   const context = captureContext(state);
@@ -51,4 +67,15 @@ test('a late decode never follows a new list, camera, image batch or revision', 
     { ...state, detectionRevision: 5 }, { ...state, cameraToken: 3 },
   ]) assert.equal(captureIsCurrent(next, context), false);
   assert.equal(captureIsCurrent({ ...state, imageToken: 4 }, context, 'image'), false);
+});
+
+test('explicit text and file OCR capture survives camera release but stays bound to its list and revision', () => {
+  const state = { store: store(), detectionRevision: 7, cameraToken: 2, imageToken: 3 };
+  const context = captureContext(state);
+  const cameraReleased = { ...state, cameraToken: 3 };
+  assert.equal(captureIsCurrent(cameraReleased, context, 'text'), true, 'explicit text input does not require the camera to remain open');
+  assert.equal(captureIsCurrent(cameraReleased, context, 'camera'), false, 'a decoded camera frame still requires its original camera');
+  assert.equal(captureIsCurrent({ ...cameraReleased, imageToken: 4 }, context, 'text'), true, 'file OCR is not a barcode-image import job');
+  assert.equal(captureIsCurrent({ ...cameraReleased, detectionRevision: 8 }, context, 'text'), false);
+  assert.equal(captureIsCurrent({ ...cameraReleased, store: { ...state.store, activeId: 'other' } }, context, 'text'), false);
 });

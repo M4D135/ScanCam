@@ -1,7 +1,37 @@
 import XCTest
+import UIKit
 @testable import ScanCam
 
 final class NativeProtocolTests: XCTestCase {
+    @MainActor func testVisionRecognizesASyntheticPrintedLabelThroughTheBridge() throws {
+        // A simulator test of the actual local Vision path, not physical-camera qualification.
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1000, height: 240))
+        let picture = renderer.image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 1000, height: 240))
+            ("SCANCAM 123456" as NSString).draw(at: CGPoint(x: 50, y: 70), withAttributes: [
+                .font: UIFont.monospacedSystemFont(ofSize: 64, weight: .medium), .foregroundColor: UIColor.black
+            ])
+        }
+        let bytes = try XCTUnwrap(picture.pngData())
+        let delivered = expectation(description: "Local OCR bridge reply")
+        var response: [String: Any]?
+        let owner = UIViewController()
+        let services = NativeServices(owner: owner, legacy: false) { message in
+            if message["id"] as? String == "ocr-fixture" {
+                response = message
+                delivered.fulfill()
+            }
+        }
+        services.request(NativeRequest(id: "ocr-fixture", action: "ocr", name: nil,
+            mime: "image/png", base64: bytes.base64EncodedString(), text: nil))
+        wait(for: [delivered], timeout: 20)
+        services.close()
+        XCTAssertEqual(response?["status"] as? String, "ok")
+        XCTAssertTrue((response?["text"] as? String ?? "").uppercased().contains("SCANCAM"))
+        XCTAssertEqual(response?["v"] as? Int, 2)
+    }
+
     func testVersionedRequestsHaveStrictIdentityAndNoPurchaseGrantInput() {
         let request = HostProtocol.parse(#"{"v":2,"type":"request","id":"sc-1234:1","action":"purchase","owned":true}"#)
         guard case .native(let parsed)? = request else { return XCTFail("v2 request missing") }

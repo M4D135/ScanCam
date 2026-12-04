@@ -37,18 +37,19 @@ class NativeServices(
     private var closed = false
     private data class OcrJob(val id: String, var cancelled: Boolean = false)
     private var ocrJob: OcrJob? = null
-    private data class Export(val id: String, val mime: String, var file: File? = null, var cancelled: Boolean = false)
+    private data class Export(val id: String, val mime: String, var file: File? = null, var cancelled: Boolean = false, var selecting: Boolean = false)
     private var export: Export? = restoreExport(savedState)
     private val createDocument = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (closed) return@registerForActivityResult
         val operation = export ?: return@registerForActivityResult
-        export = null
         val file = operation.file
         val destination = result.data?.data
         if (operation.cancelled || result.resultCode != Activity.RESULT_OK || destination == null) {
+            export = null
             file?.delete(); complete(operation.id, "cancelled"); return@registerForActivityResult
         }
-        if (file == null) { complete(operation.id, "failed", JSONObject().put("error", "file-missing")); return@registerForActivityResult }
+        if (file == null) { export = null; complete(operation.id, "failed", JSONObject().put("error", "file-missing")); return@registerForActivityResult }
+        operation.selecting = false
         io.execute {
             val saved = try {
                 activity.contentResolver.openOutputStream(destination, "wt")?.use { output ->
@@ -57,7 +58,10 @@ class NativeServices(
                 true
             } catch (_: Exception) { false }
             file.delete()
-            main.post { complete(operation.id, if (saved) "ok" else "failed", JSONObject().put("saved", saved).put("name", file.name)) }
+            main.post {
+                if (export === operation) export = null
+                complete(operation.id, if (saved) "ok" else "failed", JSONObject().put("saved", saved).put("name", file.name))
+            }
         }
     }
 
@@ -80,12 +84,12 @@ class NativeServices(
             val root = File(activity.cacheDir, "exports-v2").canonicalFile
             if (!CommercialProtocol.validId(id) || mime !in CommercialProtocol.fileTypes || !file.isFile ||
                 !file.path.startsWith(root.path + File.separator) || file.length() > CommercialProtocol.MAX_FILE_BYTES) null
-            else Export(id, mime, file)
+            else Export(id, mime, file, selecting = true)
         } catch (_: Exception) { null }
     }
 
     fun saveState(state: Bundle) {
-        export?.takeIf { !it.cancelled }?.let { operation -> operation.file?.let {
+        export?.takeIf { !it.cancelled && it.selecting }?.let { operation -> operation.file?.let {
             state.putString("commercial_export_id", operation.id)
             state.putString("commercial_export_mime", operation.mime)
             state.putString("commercial_export_path", it.path)
@@ -105,7 +109,12 @@ class NativeServices(
                 .put("files", JSONArray(CommercialProtocol.fileTypes.keys.toList()))
                 .put("limits", JSONObject().put("maxFileBytes", CommercialProtocol.MAX_FILE_BYTES)
                     .put("maxImageBytes", CommercialProtocol.MAX_IMAGE_BYTES).put("maxImagePixels", CommercialProtocol.MAX_IMAGE_PIXELS)))
-            "entitlement", "restore" -> purchases.refresh { complete(id, "ok", it) }
+            "entitlement" -> {
+                // The signed local receipt is available even when connecting to Play stalls.
+                complete(id, "ok", purchases.snapshot())
+                purchases.refresh()
+            }
+            "restore" -> purchases.refresh { complete(id, "ok", it) }
             "purchase" -> purchases.purchase(id) { status, fields -> complete(id, status, fields) }
             "ocr" -> recognize(id, message)
             "save-file", "share-file" -> export(id, message, message.optString("action") == "share-file")
@@ -165,6 +174,7 @@ class NativeServices(
                         // This confirms system handoff, not a save by the selected receiving app.
                         complete(id, "ok", JSONObject().put("delivered", true).put("saved", false).put("name", file.name))
                     } else {
+                        operation.selecting = true
                         createDocument.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                             .setType(mime).putExtra(Intent.EXTRA_TITLE, file.name))
                     }

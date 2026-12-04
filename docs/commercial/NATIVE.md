@@ -1,6 +1,6 @@
 # Applications mobiles — candidat 1.8.0
 
-État : **développé, compilation et qualification natives à effectuer**. Le code ci-dessous n'est pas une preuve de fonctionnement sur appareil ni de paiement validé.
+État : **première compilation et tests iOS réussis en CI ; correctif Android et nouveaux tests OCR réels en attente de la prochaine CI**. Les essais sur appareils physiques et la recette des achats restent à effectuer. Le code et les builds de validation ne prouvent pas un paiement validé.
 
 ## Identités et éditions
 
@@ -72,7 +72,9 @@ Un droit hérité donne `owned:true, source:"legacy"`. Même si son état foncti
 
 Les images et résultats OCR restent locaux. Cependant, les conditions de ML Kit indiquent que le SDK peut contacter Google pour les mises à jour/compatibilités et transmettre des métriques d'utilisation et de performance. L'application Android contient donc la permission Internet ; l'affirmation historique « aucune connexion réseau » n'est plus applicable à ce candidat. Les achats utilisent les services des magasins. Il faut revoir les déclarations de confidentialité à partir du manifeste fusionné et des communications du build final, sans cocher automatiquement « aucune donnée collectée ».
 
-ML Kit relève des conditions d'API Google ; les licences Apache indiquées sur la documentation portent sur les exemples, elles ne transforment pas le SDK/modèle en composant MIT. StoreKit et Vision sont fournis par les SDK Apple. Le cœur de ScanCam conserve sa licence MIT et les notices de ses dépendances.
+Les POM officiels des dépendances directes ont été consultés : ML Kit déclare les conditions ML Kit, qui incorporent les conditions d'API Google ; Play Billing déclare la licence Android SDK ; AndroidX déclare Apache 2.0. Les licences Apache indiquées sur les exemples de documentation ne transforment pas les SDK Google ou modèles en composants MIT. StoreKit et Vision sont fournis par les SDK Apple. Le cœur de ScanCam conserve sa licence MIT et les notices de ses dépendances.
+
+`android/THIRD_PARTY_NOTICES.txt`, la licence Apache complète et `android/licenses/DIRECT-DEPENDENCIES.json` (URL et empreinte SHA-256 des POM vérifiés) sont copiés dans les assets APK/AAB. Les dépendances AndroidX de test sont identifiées séparément et restent dans l'APK d'instrumentation. `ios/THIRD_PARTY_NOTICES.txt` est inclus comme ressource Xcode. Ces notices couvrent les dépendances natives directes ; elles ne déclarent pas achevé l'audit de chaque dépendance transitive résolue.
 
 ## Signature Android : blocage vérifié
 
@@ -91,6 +93,14 @@ cd android
 
 Le debug utilise l'identité de test `.debug`. Le release/AAB sans clé externe est **non signé**, pas un paquet prêt à soumettre. La clé publique Play doit être fournie par la propriété `scancamPlayPublicKey` pour la recette des achats ; la version utilisée pour cette recette doit correspondre au paquet et à la signature configurés dans Play Console.
 
+Le test `LocalOcrInstrumentedTest` lance l'application réelle et transmet une étiquette fictive PNG par `ScanCamHost` v2 à ML Kit ; il exige le mot `SCANCAM`, le numéro `123456` et des lignes reconnues. Pour vérifier le premier usage sans téléchargement de modèle, utiliser un émulateur neuf API 34+ avec WebView à jour, couper ses connexions avant tout lancement de l'application, puis :
+
+```sh
+./gradlew --no-daemon -PscancamUnsigned=true -PscancamStoreEdition=true -Pandroid.testInstrumentationRunnerArguments.requireOffline=true connectedDebugAndroidTest
+```
+
+L'argument `requireOffline=true` fait vérifier l'absence de réseau actif avant le lancement. Le test ne modifie pas les connexions du poste ou de l'appareil et n'ajoute pas de permission réseau à l'application de production. Les téléchargements Gradle s'effectuent sur l'hôte CI. Un test simulateur/émulateur réussi ne remplace pas l'évaluation de la caméra et de la reconnaissance sur de vraies étiquettes.
+
 Sur Mac : générer le HTML, le copier dans `ios/ScanCam/Web/index.html`, exécuter `xcodegen generate` dans `ios`, puis :
 
 ```sh
@@ -103,8 +113,10 @@ Adapter le nom du simulateur à celui disponible. Une compilation non signée n'
 ### Vérifications accessibles effectuées
 
 - XML Android et plist iOS : analysés syntaxiquement avec succès.
-- Tests unitaires ajoutés : identifiants de requête, bornes/base64, noms de fichier, MIME, origine exacte ; Android vérifie en outre signature valide et refus d'un reçu modifié.
+- Tests ajoutés : identifiants de requête, bornes/base64, noms de fichier, MIME, origine exacte ; Android vérifie en outre signature valide et refus d'un reçu modifié. Les nouveaux tests OCR font passer une étiquette fictive par les vrais services natifs : WebView/pont v2/ML Kit sur Android, pont v2/Vision sur iOS. Leur première exécution est prévue dans la prochaine CI ; aucun résultat OCR natif n'est encore revendiqué.
 - Commande Gradle tentée : arrêt au téléchargement de Gradle, `Network is unreachable`. Aucun SDK Android, `javac`, Kotlin, Swift ni Xcode disponible dans ce poste Linux. Les tests natifs et les builds **n'ont pas été exécutés** ici.
+- [Première CI iOS, tâche 145431727426](https://github.com/M4D135/ScanCam/actions/runs/47444896428/job/145431727426) : tests Swift et build appareil non signé réussis, artefacts IPA/projet produits. Cette exécution précède l'ajout du test Vision réel et ne valide ni une signature de distribution ni les achats.
+- [Première CI Android, tâche 145431727577](https://github.com/M4D135/ScanCam/actions/runs/47444896428/job/145431727577) : la compilation Kotlin a détecté le jeton d'offre nullable de Billing 9.1. Le code exige désormais un jeton non vide fourni par le magasin avant d'afficher l'offre et d'ouvrir le paiement. Le correctif attend sa compilation dans l'exécution suivante ; aucun succès de build n'est déduit de cette correction.
 
 ### Recette encore requise
 
@@ -118,3 +130,4 @@ Compilation/lint CI, démarrage WebView avec pont v2, première utilisation OCR 
 - [Vision : reconnaissance de texte](https://developer.apple.com/documentation/vision/vnrecognizetextrequest), [correction linguistique](https://developer.apple.com/documentation/vision/vnrecognizetextrequest/useslanguagecorrection).
 - [StoreKit : droits actuels](https://developer.apple.com/documentation/storekit/transaction/currententitlements), [mises à jour de transaction](https://developer.apple.com/documentation/storekit/transaction/updates), [restauration explicite](https://developer.apple.com/documentation/storekit/appstore/sync()).
 - [WebKit : noms des enregistrements de données](https://developer.apple.com/documentation/webkit/wkwebsitedatarecord/displayname).
+- [AndroidX Test : versions stables](https://developer.android.com/jetpack/androidx/releases/test), [AndroidJUnitRunner](https://developer.android.com/training/testing/instrumented-tests/androidx-test-libraries/runner), [licence Android SDK](https://developer.android.com/studio/terms.html).

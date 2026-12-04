@@ -51,6 +51,12 @@ const EN = {
   'Active la caméra, puis vise un code.': 'Start the camera, then aim at a code.',
   'Active la caméra pour la lecture automatique.': 'Start the camera for automatic scanning.',
   'Un appui lit un seul code dans le cadre.': 'One press reads one code in the frame.',
+  'Caméra ou image': 'Camera or image', 'Codes lus, rangés par liste': 'Read codes, organised by list', 'Caméra, son et affichage': 'Camera, sound and display',
+  'Sélectionner les résultats': 'Select results', 'Aucune sélection': 'No selection', 'Aucune lecture': 'No readings',
+  'Exporter la sélection': 'Export selection', 'Enregistrer la sélection': 'Save selection', 'Aucune lecture pour cette recherche.': 'No readings match this search.',
+  'Aucune lecture dans le journal.': 'No log entries.', 'Ce code n’est plus dans la liste': 'This code is no longer in the list',
+  'Données non modifiables': 'Read-only data', 'Lecture arrêtée': 'Scanning stopped', 'Caméra arrêtée': 'Camera stopped',
+  'Import non enregistré': 'Import not saved', 'Lecture annulée. Prêt pour le prochain appui.': 'Reading cancelled. Ready for the next press.',
   'Recherche d’un code dans le cadre…': 'Searching for a code in the frame…', 'Ouverture de la caméra…': 'Opening camera…',
   'Analyse des images…': 'Analysing images…', 'Lecture automatique tant que la caméra est active.': 'Automatic scanning while the camera is active.',
   'Lecture en pause : Reprendre pour continuer.': 'Scanning paused: Resume to continue.',
@@ -70,7 +76,19 @@ export function markStaticTranslations(root = document) {
     const key = node.nodeValue.trim();
     if (Object.hasOwn(EN, key)) staticNodes.push({ node, key, prefix: node.nodeValue.match(/^\s*/)[0], suffix: node.nodeValue.match(/\s*$/)[0] });
   }
+  // Accessibility labels and search placeholders are UI copy, not field values.
+  const container = root.body || root;
+  const selector = '[aria-label],[placeholder],[title]';
+  for (const element of [...(container.matches?.(selector) ? [container] : []), ...container.querySelectorAll(selector)]) {
+    for (const attr of ['aria-label', 'placeholder', 'title']) {
+      const key = element.getAttribute(attr);
+      if (key && Object.hasOwn(EN, key)) staticNodes.push({ element, attr, key });
+    }
+  }
 }
 export function translateStatic() {
-  for (const { node, key, prefix, suffix } of staticNodes) if (node.isConnected) node.nodeValue = prefix + t(key) + suffix;
+  for (const { node, element, attr, key, prefix, suffix } of staticNodes) {
+    if (node?.isConnected) node.nodeValue = prefix + t(key) + suffix;
+    else if (element?.isConnected) element.setAttribute(attr, t(key));
+  }
 }

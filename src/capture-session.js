@@ -6,5 +6,5 @@ export function captureContext(state) {
 export function captureIsCurrent(state, context, source = 'camera') {
   return Boolean(context && context.listId === state.store?.activeId &&
     context.revision === state.detectionRevision &&
-    (source === 'image' ? context.imageToken === state.imageToken : context.cameraToken === state.cameraToken));
+    (source === 'text' || (source === 'image' ? context.imageToken === state.imageToken : context.cameraToken === state.cameraToken)));
 }

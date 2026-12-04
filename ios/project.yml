@@ -27,6 +27,8 @@ targets:
       - path: ScanCam/Web
         type: folder
         buildPhase: resources
+      - path: THIRD_PARTY_NOTICES.txt
+        buildPhase: resources
     settings:
       base:
         PRODUCT_NAME: ScanCam
