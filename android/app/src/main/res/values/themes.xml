@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark window until the page paints: no white flash at start-up. -->
+    <style name="Theme.ScanCam" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/scancam_background</item>
+        <item name="android:colorBackground">@color/scancam_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

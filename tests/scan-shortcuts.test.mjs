@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   normalizeScanShortcut, shortcutFromEvent, presetScanShortcut, matchesScanShortcut,
+  scanShortcutChoices, restoredScanShortcut,
 } from '../src/scan-shortcuts.js';
 
 const event = (key, code = '', extra = {}) => ({ type: 'keydown', key, code, ...extra });
@@ -100,4 +101,44 @@ test('custom and unmatched bindings are handled independently without side effec
   assert.equal(matchesScanShortcut(event('r', 'KeyR'), null), false);
   assert.equal(matchesScanShortcut(event('r', 'KeyR'), { key: 'F5' }), false);
   assert.equal(custom.label, 'incorrect');
+});
+
+test('volume preset matches both volume buttons only, without becoming a saved binding', () => {
+  const binding = presetScanShortcut('volume');
+  assert.equal(binding.label, 'Volume + ou −');
+  assert.ok(Object.isFrozen(binding) && Object.isFrozen(binding.any));
+  for (const key of ['AudioVolumeUp', 'AudioVolumeDown']) {
+    assert.equal(matchesScanShortcut(event(key, key), binding), true, key);
+    assert.equal(matchesScanShortcut(event(key, ''), binding), true, `${key} sans code`);
+  }
+  for (const [key, code] of [[' ', 'Space'], ['Enter', 'Enter'], ['Camera', 'Camera'], ['a', 'KeyA']]) {
+    assert.equal(matchesScanShortcut(event(key, code), binding), false, key);
+  }
+  for (const extra of [{ repeat: true }, { ctrlKey: true }, { type: 'keyup' }, { defaultPrevented: true }]) {
+    assert.equal(matchesScanShortcut(event('AudioVolumeUp', 'AudioVolumeUp', extra), binding), false);
+  }
+  // A crafted saved preference cannot smuggle the multi-key form back in.
+  assert.equal(normalizeScanShortcut({ ...binding }).any, undefined);
+});
+
+test('every platform starts with a trigger choice it really offers', () => {
+  for (const platform of ['ios', 'android', null]) {
+    const { values, initial } = scanShortcutChoices(platform);
+    assert.ok(values.includes(initial), String(platform));
+    for (const saved of [undefined, null, '', 'volume', 'space', 'custom', 'unexpected']) {
+      assert.ok(values.includes(restoredScanShortcut(saved, platform)), `${platform} ${saved}`);
+    }
+  }
+});
+
+test('the on-screen button is the only trigger on iOS; other platforms keep their choice', () => {
+  for (const saved of [undefined, '', 'volume', 'space', 'enter', 'custom', 'none']) {
+    assert.equal(restoredScanShortcut(saved, 'ios'), 'none');
+  }
+  assert.equal(restoredScanShortcut(undefined, 'android'), 'volume');
+  assert.equal(restoredScanShortcut('none', 'android'), 'none');
+  assert.equal(restoredScanShortcut('custom', 'android'), 'custom');
+  assert.equal(restoredScanShortcut(undefined, null), 'space');
+  assert.equal(restoredScanShortcut('volume', null), 'space');
+  assert.equal(restoredScanShortcut('enter', null), 'enter');
 });

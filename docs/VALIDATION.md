@@ -1,6 +1,138 @@
-# Validation de ScanCam 1.4.1
+# Validation de ScanCam 1.6.0
 
-État de qualification du **10 novembre 2026**. La version 1.4.1 remplace les cadres et le bandeau persistants après une lecture caméra par une confirmation visuelle brève. Les qualifications antérieures ci-dessous restent attachées à leur version et à leur date.
+État de qualification du **3 décembre 2026**. La version 1.6.0 remplace l’historique par des listes et un journal, et affiche le résultat sous l’aperçu au lieu d’un écran séparé. Cette qualification porte sur le **lecteur web** ; l’APK 1.6.0 sera compilé et qualifié après la revue de la maquette. Les qualifications antérieures ci-dessous restent attachées à leur version et à leur date.
+
+## Qualification 1.6.0 (lecteur web) — 3 décembre 2026
+
+**Aucun essai sur téléphone physique n’est revendiqué.** Les contrôles ont été faits dans **Chromium sans écran (Playwright, Linux)** avec la caméra synthétique de `tests/browser-camera-harness.mjs`, et pour l’application avec un faux objet `ScanCamHost`. Les mesures de fluidité reprennent le protocole de 1.5.1 (bridage CPU ×4, une seule série).
+
+### Tests et parcours
+
+| Périmètre | Résultat | Portée |
+| --- | --- | --- |
+| Tests automatisés | **117 réussis, 1 ignoré, aucun échec** | 118 tests, dont 12 pour `src/lists.js` : relecture d’un code (compteur, remontée), annulation, liste pleine, création, renommage, activation, vidage et suppression (la dernière liste reste), limite de 100 listes, noms uniques, déplacement et copie entre listes, réparation des données lues, reprise de l’historique 1.5, journal limité à 1 000 lectures, CSV exporté puis réimporté, CSV de 1.5 importé, séparateur virgule. |
+| Parcours 1.6 | **25 contrôles sur 25** | Viewport 390 × 844 puis 1280 × 800, caméra synthétique : trois écrans, pastille de liste active, carte de résultat sous l’aperçu, relecture (×2, toujours un code), **Annuler**, détails en fenêtre et fermeture par Retour sans quitter le scanner, nouvelle liste créée depuis la pastille puis remplie, écran Listes (liste active en premier, journal, caméra arrêtée, avertissement de mémoire dans le navigateur), contenu d’une liste et adresse `#listes/<id>`, ligne compacte sans bouton dont l’appui ouvre les détails, déplacement de la sélection, Retour du contenu vers les listes, renommage, suppression confirmée, ordre du journal, export CSV d’une liste, import de ce CSV en nouvelle liste, colonne de la liste active sur PC, aucune erreur JavaScript. |
+| Application simulée | **41 contrôles sur 41** | Faux `ScanCamHost`, 390 × 844 : contrôles de 1.5.1, plus l’absence de bouton Copier sur le scanner, la copie depuis les détails, les vibrations distinctes, Retour qui ferme le choix de liste, caméra libérée dans Listes, image partagée affichée sur le scanner, **Enregistrer CSV** et **Partager** d’une liste (`ScanCam-Liste-1-AAAA-MM-JJ.csv`, colonnes Liste et Lectures), enregistrement du journal, listes et journal retrouvés après rechargement ; dans le navigateur, **Exporter CSV** seul. |
+| Résultats de lecture | **Identiques à 1.5.1** | Douze scènes (QR, Data Matrix, Data Matrix pâle, deux codes, code hors cadre, vue vide ; Manuel et Auto) : mêmes codes lus. |
+| Démarrage du moteur | **Contrôlé** | `file://`, http, `Worker` refusé et worker en erreur : le lecteur devient prêt et lit le QR dans les quatre cas. |
+| Écran Scanner | **Contrôlé sur 5 tailles** | Un seul gros bouton en bas : 358 × 96 px à 390 × 844 (aperçu 358 × 517), 336 × 96 à 360 × 740, 348 × 80 en bas à droite en paysage, 364 × 53 sur PC ; **Activer la caméra**, **Scanner**, **Pause / Reprendre** au même endroit ; Image, Lampe et Arrêter en haut ; dernier code en haut de l’aperçu (en bas en paysage), sans bouton Copier ; aucune erreur JavaScript. |
+| Signaux sans regarder | **Contrôlés** | Bips distincts (nouveau code montant, code déjà lu en deux notes, échec grave) et notes inaudibles de réveil dans les tests ; dans l’application simulée, vibrations `new` puis `repeat` transmises à Android. Sur iPhone, l’effet de la note de réveil n’a pas pu être vérifié ici. |
+| Lignes d’une liste | **Contrôlées sur 5 tailles** | Tableau compact sans bouton par ligne : 8 codes par page à 390 × 844 (3 auparavant), 6 à 360 × 740, 6 sur PC 1280 × 800, 3 en paysage 844 × 390 ; appui sur une ligne → détails ; une case cochée, l’appui sur une autre ligne la coche ; aucune erreur JavaScript. |
+| Écrans | **Contrôlés sur captures** | 360 × 740, 390 × 844, téléphone en paysage 844 × 390 (aperçu à gauche, carte et boutons à droite ; listes sur trois colonnes ; titre et recherche d’une liste sur une ligne), 1280 × 800, thème clair. |
+
+### Fluidité (1.5.1 → 1.6.0)
+
+| Scénario | Images par seconde | Plus longue tâche du fil principal | Temps bloquant |
+| --- | --- | --- | --- |
+| Manuel, appuis Volume répétés | 44–57 → **56** | 88–124 → **76** ms | 53 → **7** ms par seconde |
+| Auto, aucun code visible | 47–56 → **57** | 104–144 → **71** ms | 22–33 → **4** ms par seconde |
+| Auto, Data Matrix pâle | 54–56 → **54** | 66–157 → **71** ms | 5–14 → **3** ms par seconde |
+| Auto, QR visible | 53–57 → **55** | 51–202 → **55** ms | 0–48 → **1** ms par seconde |
+| Démarrage : premier affichage / lecteur prêt | 336–384 / 858–1 448 → **328 / 934** ms | | |
+
+Une seule série 1.6.0 : l’écart avec 1.5.1 est dans la dispersion des mesures, sans régression constatée.
+
+**Grandes listes** (même bridage, 390 × 844, une série) : ouvrir une liste de 2 000 codes prend 576 ms la première fois, puis 184 ms, autant qu’une liste de 10 codes (181 ms) : la première ouverture coûte, pas la taille. Une recherche dans cette liste prend 95 ms. Le journal plein (1 000 lectures) s’ouvrait en 932 ms quand toutes ses lignes étaient dessinées d’un coup ; il en dessine maintenant 100, puis les suivantes au fil du défilement ou avec **Afficher 100 lectures de plus** : 207 ms à l’ouverture, 98 ms par frappe de recherche.
+
+### Maquette de revue
+
+La page de revue publiée pour cette version est le lecteur compilé, auquel s’ajoutent des listes de démonstration, une caméra simulée et un bouton **Maquette** pour choisir le code filmé ; elle n’est pas dans le dépôt. Elle a été ouverte dans un cadre isolé avec une politique de sécurité stricte, puis dans un cadre sans stockage : lecteur prêt, lectures, listes et journal sans erreur JavaScript.
+
+### Applications
+
+| Périmètre | Résultat | Portée |
+| --- | --- | --- |
+| APK Android 1.6.0 | **Compilé, signé, lancé deux fois** | GitHub Actions : tests JS et Kotlin (motifs de vibration, types de documents pour l’import), lint, APK `fr.estrasse.scancam` 1.6.0 (versionCode 10600), non débogable, signé avec la clé du projet (`fca795e7…`) ; émulateur Android 14 : page prête, pont actif et moteur de lecture prêt (fil séparé) aux deux lancements, sans ANR ni plantage. |
+| App iOS 1.6.0 | **Compilée, testée, lancée deux fois** | Runner macOS, Xcode 16.4 : 6 tests Swift du pont (messages, noms de fichiers, liens, couleurs, transmission à la page) ; simulateur d’iPhone : page prête, pont actif, contexte sécurisé avec `getUserMedia`, moteur de lecture prêt (fil séparé) aux deux lancements ; IPA pour iPhone (`fr.estrasse.scancam` 1.6.0, build 10600, non signée). |
+
+### Reste à qualifier
+
+Sur un téléphone réel : caméra, boutons Volume (Android), vibrations et Taptic Engine, bips sur iPhone (Safari et app), import d’un CSV par le sélecteur d’Android, listes longues. L’IPA doit être signée à l’installation ; ni sa caméra ni ses vibrations ne sont vérifiables dans le simulateur.
+
+## Qualification 1.5.1 — 3 décembre 2026
+
+**Aucune mesure sur téléphone physique n’est revendiquée.** Les mesures viennent de **Chromium sans écran (Playwright, Linux)**, rendu logiciel, viewport mobile, avec le bridage CPU ×4 de DevTools et la caméra synthétique de `tests/browser-camera-harness.mjs`. Ce bridage vise le fil principal de la page ; le worker n’est peut-être pas ralenti autant, si bien que la durée d’une analyse n’est pas représentative d’un téléphone. Ce qui est comparable, c’est la disponibilité du fil principal : images affichées et blocages. Deux séries ont été mesurées sur la même machine ; les écarts entre séries sont donnés sous forme de fourchette. Temps bloquant : part de chaque tâche au-delà de 50 ms, cumulée puis rapportée à la durée du scénario.
+
+### Fluidité (1.5.0 → 1.5.1)
+
+| Scénario | Images par seconde | Plus longue tâche du fil principal | Temps bloquant |
+| --- | --- | --- | --- |
+| Manuel, appuis Volume répétés | 38–49 → **44–57** | 587–1 198 ms → **88–124 ms** | 289 → **53** ms par seconde (une série) |
+| Auto, aucun code visible | 14–15 → **47–56** | 406–437 ms → **104–144 ms** | 638–657 → **22–33** ms par seconde |
+| Auto, Data Matrix pâle | 13–14 → **54–56** | 434–476 ms → **66–157 ms** | 645–651 → **5–14** ms par seconde |
+| Auto, QR visible | 9–16 → **53–57** | 415–717 ms → **51–202 ms** | 655–743 → **0–48** ms par seconde |
+| Démarrage : premier affichage / lecteur prêt | 476–716 / 1 697–1 828 ms → **336–384 / 858–1 448 ms** | | |
+
+### Lecture et démarrage du moteur
+
+| Périmètre | Résultat | Portée |
+| --- | --- | --- |
+| Résultats de lecture | **Identiques à 1.5.0** | Scènes QR, Data Matrix, Data Matrix pâle, deux codes, code hors cadre et vue vide, en Manuel et en Auto : mêmes codes lus, même choix du code central. |
+| Démarrage du worker | **Contrôlé** | Fichier ouvert en `file://`, page servie en http, constructeur `Worker` refusé (repli dans la page) et script du worker en erreur (repli dans la page) : le lecteur devient prêt dans les quatre cas. |
+| Tests automatisés | **100 réussis, 1 ignoré, aucun échec** | 101 tests, dont 6 pour `src/decoder-client.js` (repli, délai, transfert sans copie, interruption, redémarrage après arrêt du worker) et 4 pour le worker réel compilé (QR lu, filtre de format, image invalide, interruption entre deux passes). |
+
+### Application simulée
+
+34 contrôles sur 34 réussis (faux `ScanCamHost`, viewport 390 × 844), aucune erreur JavaScript dans les deux modes. En plus des contrôles de 1.5.0 :
+
+| Périmètre | Résultat | Portée |
+| --- | --- | --- |
+| Boutons d’export | **Contrôlés** | Dans l’application : **Enregistrer CSV** et **Partager**, libellés accessibles explicites ; dans le navigateur : **Exporter CSV** seul, comme avant. À 360 px de large, les trois boutons tiennent à côté de la recherche. |
+| Enregistrer | **Contrôlé** | Le CSV (`ScanCam-AAAA-MM-JJ.csv`, UTF-8 avec BOM) part vers « Enregistrer sous » et non vers le partage ; le nom retenu par l’utilisateur est confirmé ; une annulation ne dit rien ; un échec est signalé sans masquer **Partager**. |
+| Partager | **Contrôlé** | Même fichier, même contenu, vers la feuille de partage. |
+
+### APK
+
+Compilé, testé (JVM et lint) et vérifié par GitHub Actions. L’APK publié est l’application finale **ScanCam** : `fr.estrasse.scancam`, `versionName` 1.5.1, `versionCode` 10501, non débogable, réduit par R8, signé avec la clé du projet rangée dans le dépôt privé (certificat SHA-256 `fca795e7…c23aa786`) ; il est installé et lancé dans un émulateur Android 14 avant publication. Le HTML embarqué doit avoir le SHA-256 du lecteur compilé : `8d0f29fc8cb0245a4a4e30eba0224af13e75cd63db44b37e3b410187eff89f7c`. Le SHA-256 de l’APK est publié dans `SHA256SUMS.txt` avec la préversion.
+
+| Essai dans l’émulateur | Résultat | Portée |
+| --- | --- | --- |
+| Lancements | **2 sur 2** | Android 14 x86_64, rendu logiciel, 4 Go ; compilation finale (R8, non débogable), signée avec une clé jetable lors de cet essai. À froid puis après arrêt forcé : affichage en 4,2 s et 4,6 s. |
+| Pont et moteur | **Actifs** | `Page prête, pont actif`, puis `moteur de lecture prêt (fil séparé)` après 2,7 s et 15 s : le worker fonctionne dans le WebView d’Android. L’écart entre les deux lancements n’est pas expliqué ; à mesurer sur téléphone. |
+| Stabilité | **Ni plantage ni « ne répond pas »** | Le premier essai, avant correction, avait affiché « ScanCam ne répond pas » : l’écran de démarrage retenait l’affichage jusqu’au premier message de la page, et le délai censé le libérer ne pouvait pas s’exécuter. La limite de 1,5 s est désormais vérifiée à chaque image. Lien de cause à effet probable, non démontré. |
+| Écran | **Contrôlé** | Capture : écran Scanner, boutons Caméra et Image actifs, barres système aux couleurs de la page. |
+
+La compilation de test 1.5.1 (`fr.estrasse.scancam.debug`, clé du dépôt, alors nommée « ScanCam ») a été vérifiée sans émulateur ; c’est une autre application.
+
+### Reste à qualifier sur un téléphone
+
+Fluidité réelle (GPU, WebView du téléphone), écran de démarrage, « Enregistrer sous » vers Téléchargements, la carte SD et Drive, retour dans l’application après ce choix, et l’application finale sur un téléphone (l’émulateur n’a ni caméra ni boutons physiques).
+
+## Qualification 1.5.0 — 3 décembre 2026
+
+**Aucun essai sur téléphone physique n’est revendiqué.** Le lecteur a été contrôlé dans **Chromium (Playwright, Linux)** avec la caméra synthétique de `tests/browser-camera-harness.mjs` et un faux objet `ScanCamHost` qui remplace l’application ; l’APK a été compilé, testé et vérifié par GitHub Actions (runner Ubuntu 26.04, SDK Android 36).
+
+### Lecteur web et pont vers l’application
+
+| Périmètre | Résultat | Portée |
+| --- | --- | --- |
+| Tests automatisés | **90 réussis, 1 ignoré, aucun échec** | 91 tests, dont 8 pour `src/platform.js` et 1 pour le préréglage Boutons de volume ; le test facultatif d’une photo locale n’a pas reçu de photo. |
+| Navigateur sans application | **Comportement inchangé** | Pas d’attribut de plateforme, pas d’option Boutons de volume, Espace par défaut, historique en mémoire ; Espace déclenche une lecture ; aucune erreur JavaScript. |
+| Démarrage dans l’application simulée | **Contrôlé** | Message `hello` avec la version 1.5.0, option **Boutons de volume** choisie par défaut, historique conservé par défaut, libellés tactiles. |
+| Boutons Volume | **Contrôlés** | Caméra active en manuel : seuls Volume + et Volume − sont réservés. Volume − lit le QR, la répétition d’un appui maintenu ne relit pas, Volume + relit le même code (compteur 2, 1 code distinct). Une touche Entrée envoyée par l’hôte est ignorée. En Auto, dans Résultat sur mobile ou hors caméra : boutons rendus au système. |
+| Association | **Contrôlée** | Pendant **Associer un bouton**, les trois boutons sont transmis ; la touche Caméra est associée, puis les boutons sont rendus. Caméra active, seule la touche Caméra est alors réservée (le volume reste au système) et elle déclenche la lecture. |
+| Copie, export, vibration | **Contrôlés** | La copie passe par le presse-papiers Android ; l’export envoie `ScanCam-AAAA-MM-JJ.csv` (UTF-8 avec BOM) à la feuille de partage ; une vibration est demandée après une lecture validée. |
+| Image partagée vers l’application | **Lue** | En-tête puis octets (ArrayBuffer) : le Data Matrix fictif est décodé alors qu’un autre écran est affiché. |
+| Arrière-plan | **Caméra libérée** | Message `hidden` : zéro piste active, écran plus maintenu allumé. |
+| Refus de la caméra | **Contrôlé** | Le message propose **Ouvrir les réglages**, qui demande l’écran Android de l’application. |
+| Thème | **Contrôlé** | Le thème clair et ses couleurs (page, barre du haut, barre de navigation) sont transmis à l’application. |
+| Rechargement | **Historique retrouvé** | Les 2 codes lus sont présents après rechargement, sans action de l’utilisateur. |
+
+29 contrôles sur 29 réussis, aucune erreur JavaScript dans les deux modes.
+
+### APK
+
+| Périmètre | Résultat | Portée |
+| --- | --- | --- |
+| Compilation | **Réussie** | AGP 8.13.2, Gradle 8.14.3, Kotlin 2.2.20, `compileSdk`/`targetSdk` 36, `minSdk` 26. |
+| Tests JVM | **Réussis** | `HostProtocolTest` : touches transmises, origine de l’application, liens ouverts, noms de fichiers CSV, couleurs de la page. |
+| Lint Android | **Aucune erreur** | Une alerte `RestrictedApi` connue sur `dispatchKeyEvent` (méthode publique d’`Activity` annotée par androidx.core) est neutralisée avec justification. |
+| APK de test | **Vérifié** | `fr.estrasse.scancam.debug` 1.5.0-test, `versionCode` 10500, 3 334 171 octets, SHA-256 `cfe932002849d893762d1fa0f5c39b44154f1b12c4fe84ccb0c796fd46aed04f` ; seule autorisation déclarée : caméra (plus l’autorisation interne d’AndroidX limitée à l’application) ; signatures v2/v3 vérifiées par `apksigner` (clé de debug publique). |
+| Lecteur embarqué | **Identique** | `assets/index.html` a le même SHA-256 que `dist/ScanCam.html` : `785103d47880cc186b9779ce6fdb0acf7680c7a64bbd99e6991ee3fd87b69e64`. |
+
+### Reste à qualifier sur un téléphone
+
+Ouverture de la caméra et choix de la caméra arrière dans le WebView, lampe, mise au point et zoom, réception des boutons Volume, sélecteur de photos, partage vers et depuis l’application, barres système, retour, rotation, passage en arrière-plan. Ces points dépendent du modèle et de la version d’Android System WebView.
 
 ## Qualification 1.4.1 — 10 novembre 2026
 

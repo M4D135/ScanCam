@@ -1,0 +1,26 @@
+ScanCam pour iPhone — projet Xcode
+==================================
+
+Installer sur ton iPhone avec ton identifiant Apple (gratuit) :
+
+1. Dézipper le dossier, puis double-cliquer sur ScanCam.xcodeproj (Xcode 15 ou plus).
+2. Dans Xcode, à gauche : projet ScanCam, cible ScanCam, onglet « Signing & Capabilities ».
+   Laisser « Automatically manage signing » coché et choisir son équipe dans « Team »
+   (son identifiant Apple ; « Add an Account… » s'il n'apparaît pas).
+   Si Xcode refuse l'identifiant fr.estrasse.scancam, le remplacer par exemple par
+   fr.estrasse.scancam.frere dans « Bundle Identifier ».
+3. Brancher l'iPhone en USB, le déverrouiller, accepter « Faire confiance ».
+   Le choisir en haut de la fenêtre comme destination, puis Produit > Exécuter (⌘R).
+4. Sur l'iPhone (iOS 16 ou plus), si Xcode le demande :
+   Réglages > Confidentialité et sécurité > Mode développeur : activer, redémarrer.
+5. Au premier lancement, si iOS bloque l'app :
+   Réglages > Général > VPN et gestion de l'appareil > son identifiant Apple > Faire confiance.
+6. Ouvrir ScanCam, appuyer sur « Activer la caméra » et accepter l'accès.
+
+Avec un identifiant Apple gratuit, l'app fonctionne 7 jours : relancer ⌘R depuis Xcode
+la réinstalle, listes et réglages gardés. Avec un compte Apple Developer, un an.
+
+Mettre à jour : remplacer ce dossier par celui d'une nouvelle version, puis ⌘R.
+
+Le lecteur est déjà dans ScanCam/Web/index.html (copie de dist/ScanCam.html) :
+rien d'autre à installer. project.yml sert à régénérer le projet avec XcodeGen.

@@ -1,0 +1,55 @@
+# Projet Xcode de l'app iOS, généré par XcodeGen (xcodegen generate) :
+# le .xcodeproj n'est pas versionné. Le lecteur compilé (dist/ScanCam.html)
+# est copié dans ScanCam/Web/index.html avant la compilation.
+name: ScanCam
+options:
+  bundleIdPrefix: fr.estrasse
+  developmentLanguage: fr
+  deploymentTarget:
+    iOS: "15.0"
+settings:
+  base:
+    MARKETING_VERSION: "1.6.0"
+    CURRENT_PROJECT_VERSION: "10600"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  ScanCam:
+    type: application
+    platform: iOS
+    sources:
+      - path: ScanCam
+        excludes:
+          - "Web/**"
+          - "Info.plist"
+      - path: ScanCam/Web
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: ScanCam
+        PRODUCT_BUNDLE_IDENTIFIER: fr.estrasse.scancam
+        INFOPLIST_FILE: ScanCam/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+  ScanCamTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ScanCamTests
+    dependencies:
+      - target: ScanCam
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.estrasse.scancam.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  ScanCam:
+    build:
+      targets:
+        ScanCam: all
+        ScanCamTests: [test]
+    test:
+      targets:
+        - ScanCamTests

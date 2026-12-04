@@ -101,37 +101,100 @@ export function formatLabel(format) {
   return Object.hasOwn(FORMAT_LABELS, name) ? FORMAT_LABELS[name] : name;
 }
 
+// First identifier of each label: « QR code » comes back as QRCode.
+const LABEL_FORMATS = new Map();
+for (const [format, label] of Object.entries(FORMAT_LABELS)) {
+  if (!LABEL_FORMATS.has(label.toLocaleLowerCase('fr'))) LABEL_FORMATS.set(label.toLocaleLowerCase('fr'), format);
+}
+
+/** Inverse of formatLabel for imported CSV files; unknown names are kept. */
+export function formatFromLabel(label) {
+  if (typeof label !== 'string' || !label.trim()) return 'Inconnu';
+  const name = label.trim();
+  if (Object.hasOwn(FORMAT_LABELS, name)) return name;
+  return LABEL_FORMATS.get(name.toLocaleLowerCase('fr')) ?? name;
+}
+
 /**
  * Quoting alone does not stop spreadsheet formulas. Prefix risky values with
  * an apostrophe, including formulas hidden behind whitespace/control marks.
  * The original value is otherwise preserved, including quotes and line breaks.
  */
+const FORMULA_START = /^[\s\p{Cc}\p{Cf}]*[=+\-@]/u;
+
 function csvCell(value) {
   const original = value == null ? '' : String(value);
-  const neutralized = /^[\s\p{Cc}\p{Cf}]*[=+\-@]/u.test(original)
+  const neutralized = FORMULA_START.test(original)
     ? `'${original}`
     : original;
   return `"${neutralized.replaceAll('"', '""')}"`;
 }
 
 /**
+ * Inverse of csvCell's protection for imports: « '=1+1 » becomes « =1+1 ».
+ * A value that itself began with an apostrophe before a formula sign cannot
+ * be told apart from a protected one; it loses that apostrophe.
+ */
+export function restoreCsvCell(value) {
+  const text = value == null ? '' : String(value);
+  return text.startsWith("'") && FORMULA_START.test(text.slice(1)) ? text.slice(1) : text;
+}
+
+/**
  * UTF-8 BOM + semicolon-separated CSV for Excel in French environments.
  * Timestamps remain the supplied ISO strings; no locale/timezone conversion.
+ * Options add the list name (first column) and the number of reads (last).
  */
-export function toCsv(rows = []) {
+export function toCsv(rows = [], { list = false, count = false } = {}) {
   if (!Array.isArray(rows)) throw new TypeError('Le journal doit être un tableau.');
-  const header = 'Date;Format;Contenu;Numéro de série;Référence produit';
+  const header = [
+    ...(list ? ['Liste'] : []), 'Date', 'Format', 'Contenu', 'Numéro de série', 'Référence produit',
+    ...(count ? ['Lectures'] : []),
+  ].join(';');
   const lines = rows.map((row) => {
     const entry = row && typeof row === 'object' ? row : {};
     const text = entry.text == null ? '' : String(entry.text);
     const fields = parseLabelFields(text);
     return [
+      ...(list ? [entry.list ?? ''] : []),
       entry.timestamp,
       formatLabel(entry.format),
       text,
       fields?.serial ?? '',
       fields?.product ?? '',
+      ...(count ? [Number.isSafeInteger(entry.count) && entry.count > 0 ? entry.count : 1] : []),
     ].map(csvCell).join(';');
   });
   return `\uFEFF${[header, ...lines].join('\r\n')}\r\n`;
+}
+
+/**
+ * RFC 4180 reader for imports: optional BOM, delimiter taken from the first
+ * line (semicolon, comma or tab), quoted cells with doubled quotes, CRLF, LF
+ * or CR line ends. Returns rows of strings; values are not interpreted.
+ */
+export function parseCsv(source) {
+  const content = String(source ?? '').replace(/^\uFEFF/u, '');
+  const firstLine = content.slice(0, content.search(/\r|\n|$/u));
+  const counts = [';', ',', '\t'].map((delimiter) => firstLine.split(delimiter).length);
+  const delimiter = [';', ',', '\t'][counts.indexOf(Math.max(...counts))];
+  const rows = [];
+  let row = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < content.length; i += 1) {
+    const char = content[i];
+    if (quoted) {
+      if (char === '"' && content[i + 1] === '"') { field += '"'; i += 1; }
+      else if (char === '"') quoted = false;
+      else field += char;
+    } else if (char === '"' && field === '') quoted = true;
+    else if (char === delimiter) { row.push(field); field = ''; }
+    else if (char === '\r' || char === '\n') {
+      row.push(field); rows.push(row); row = []; field = '';
+      if (char === '\r' && content[i + 1] === '\n') i += 1;
+    } else field += char;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows;
 }

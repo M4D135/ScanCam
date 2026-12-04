@@ -1,0 +1,137 @@
+name: Android
+
+# APK Android : le lecteur compilé (dist/ScanCam.html) dans la coque native android/.
+#
+# ScanCam-x.y.z.apk : l'application ScanCam (fr.estrasse.scancam), compilation finale,
+# non débogable, signée avec la clé du projet rangée dans ce dépôt privé
+# (android/signing/release.p12 et release.properties, exclues du pack DEV). Avant
+# publication, l'APK est vérifié puis lancé deux fois dans un émulateur Android 14.
+# Branches : préversion android-preview. Tags v* : APK attaché à la release.
+
+on:
+  push:
+    branches: [main, android]
+    tags: ['v*']
+    # L'app iOS a son propre flux (ios.yml).
+    paths-ignore: ['ios/**', '.github/workflows/ios.yml', '.github/scripts/ios-smoke.sh', 'docs/IOS.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Une seule exécution à la fois : la clé ne peut pas être créée deux fois.
+concurrency:
+  group: android-apk
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Lecteur web (tests et compilation)
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: JDK 21 et SDK Android 36
+        run: |
+          set -euo pipefail
+          echo "JAVA_HOME=${JAVA_HOME_21_X64:-${JAVA_HOME_17_X64:?aucun JDK 17 ou 21 sur le runner}}" >> "$GITHUB_ENV"
+          # « yes » s'arrête sur SIGPIPE quand sdkmanager a fini : sans effet avec pipefail.
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0" > /tmp/sdkmanager.log \
+            || { tail -n 40 /tmp/sdkmanager.log; exit 1; }
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Clé de signature
+        run: |
+          set -euo pipefail
+          for file in android/signing/release.p12 android/signing/release.properties; do
+            [ -f "$file" ] || { echo "::error::$file manque : la clé de ScanCam est rangée dans le dépôt."; exit 1; }
+          done
+
+      - name: Compilation, tests et lint
+        working-directory: android
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest lintDebug assembleRelease || {
+            cat app/build/reports/lint-results-debug.txt 2>/dev/null || true
+            exit 1
+          }
+
+      - name: Vérification de l'APK
+        id: apk
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir -p out
+          apk="out/ScanCam-$version.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+          badging=$("$tools/aapt2" dump badging "$apk")
+          grep -q "^package: name='fr.estrasse.scancam' " <<< "$badging" || { echo "::error::Paquet inattendu dans $apk."; exit 1; }
+          if grep -q "^application-debuggable" <<< "$badging"; then echo "::error::$apk est débogable."; exit 1; fi
+          signer=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          if [ "$signer" != "fca795e784bb16ecab133f6f976d6f3dfac0636ef5e42a364bfc191dc23aa786" ]; then
+            echo "::error::$apk n'est pas signé avec la clé de ScanCam ($signer)."
+            exit 1
+          fi
+          echo "== $apk ($(stat -c %s "$apk") octets)"
+          "$tools/apksigner" verify --print-certs "$apk" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission|application-label|launchable-activity):" <<< "$badging" || true
+          (cd out && sha256sum *.apk | tee SHA256SUMS.txt)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+
+      - name: KVM pour l'émulateur
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Lancement dans un émulateur Android 14
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: bash .github/scripts/android-smoke.sh "${{ steps.apk.outputs.apk }}" smoke/ScanCam-${{ steps.apk.outputs.version }}-lancement.png
+
+      - name: Publication
+        run: |
+          set -euo pipefail
+          version="${{ steps.apk.outputs.version }}"
+          apk="${{ steps.apk.outputs.apk }}"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag="${GITHUB_REF#refs/tags/}"
+            gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --verify-tag --title "ScanCam $version" --notes "ScanCam $version."
+            gh release upload "$tag" "$apk" --clobber
+          else
+            notes="ScanCam-$version.apk : l'application ScanCam (fr.estrasse.scancam), compilée depuis ${GITHUB_REF_NAME} (${GITHUB_SHA::7}) ; chaque version s'installe par-dessus la précédente. Lancée deux fois dans un émulateur Android 14 avant publication (capture jointe). Somme SHA-256 dans SHA256SUMS.txt."
+            gh release delete android-preview --cleanup-tag --yes > /dev/null 2>&1 || true
+            gh release create android-preview --prerelease --target "$GITHUB_SHA" \
+              --title "ScanCam Android $version — préversion (${GITHUB_REF_NAME})" --notes "$notes" \
+              "$apk" out/SHA256SUMS.txt $(ls smoke/*.png 2>/dev/null || true)
+          fi

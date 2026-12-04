@@ -1,0 +1,11 @@
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+# ScanCam's key (release.p12 + release.properties) is committed on purpose: the repository is private.
+signing/*.jks
+signing/*.keystore
+!signing/debug.keystore

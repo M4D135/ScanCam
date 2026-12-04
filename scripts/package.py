@@ -18,7 +18,7 @@ GUIDE = f"""SCANCAM {VERSION} — GUIDE D'UTILISATION
 1. Extraire entièrement ce ZIP dans un dossier de votre PC.
 2. Clic droit sur ScanCam.html > Ouvrir avec > Microsoft Edge ou Google Chrome.
 3. Cliquer sur Activer la webcam et autoriser la caméra.
-   Sur mobile, ce bouton s'appelle Caméra.
+   Sur mobile, ce bouton s'appelle Activer la caméra.
 4. Au premier usage, le mode Manuel est sélectionné : viser le code entier
    dans le cadre central, attendre une image nette, puis appuyer sur Scanner.
    Un nouvel appui lance la lecture suivante.
@@ -33,24 +33,40 @@ de Node.js ou serveur local n'est nécessaire pour utiliser ce fichier HTML.
 
 NAVIGATION
 
-L'application reste fixe dans la fenêtre, sans défilement global des pages,
-sur PC comme sur mobile. Sur PC, Scanner affiche l'aperçu et le résultat
-côte à côte. Le nom et la version figurent uniquement dans la colonne latérale.
-Sur mobile, la barre ancrée au bas de l'écran ouvre Scanner, Résultat,
-Historique ou Réglages. La visée ne défile pas sous les gestes du doigt.
+Trois écrans : Scanner, Listes et Réglages. Sur mobile, la barre fixée en bas
+de l'écran les ouvre. L'application reste fixe dans la fenêtre, sans
+défilement global des pages, sur PC comme sur mobile.
+Scanner donne la place à l'aperçu et à un seul gros bouton, toujours au même
+endroit en bas, sous le pouce : Activer la caméra, puis Scanner en Manuel,
+ou Pause / Reprendre en Auto. Les commandes secondaires sont en haut, loin du
+pouce : Manuel / Auto, Image, Lampe et Arrêter. Téléphone en paysage,
+l'aperçu passe à gauche, les commandes et le gros bouton à droite.
+Sur PC, la colonne de droite montre la liste active : ses compteurs, ses
+dernières lectures et Nouvelle liste.
 Réglages se parcourt par catégories : Lecture, Déclenchement, Caméra,
-Commandes, Son, Copie et historique, Interface. Ouvrir une catégorie puis
+Commandes, Son, Copie et listes, Interface. Ouvrir une catégorie puis
 revenir au menu pour en choisir une autre.
-Historique et les commandes caméra utilisent des pages adaptées à la place
-disponible. Résultat propose Contenu et Champs lorsqu'ils sont reconnus.
-Un texte long peut défiler à l'intérieur du champ sans déplacer l'écran.
+Les fenêtres (détails d'un code, choix de liste, confirmations) s'ouvrent en
+bas de l'écran sur mobile et au centre sur PC. Le bouton Retour d'Android ou
+du navigateur les ferme avant de changer d'écran.
 
-Dans Scanner, le bouton caméra devient Arrêter pendant la capture, ou Annuler
-pendant l'ouverture de la caméra et l'import d'images. Un code lu par caméra
-masque le cadre et affiche une petite coche verte pendant 650 ms, sans quitter
-Scanner ni déplacer son contenu. Le résultat reste accessible par son onglet.
-Après un import réussi, Résultat s'ouvre à la fin du lot sur mobile, uniquement
-si Scanner est toujours affiché. Afficher dans l'historique ouvre aussi un résultat.
+SCANNER SANS REGARDER
+
+Appuyer sur Scanner, balayer l'étiquette pendant la recherche, et l'appareil
+répond par un son et, si le navigateur le permet, une vibration :
+- bip montant, vibration courte : nouveau code, ajouté à la liste ;
+- deux bips, deux vibrations : code déjà dans la liste, son compteur augmente ;
+- son grave, vibration longue : aucun code lu.
+Sur iPhone, Safari ne donne pas accès au vibreur et coupe le son en mode
+silencieux. Pendant que la caméra est active, une note inaudible garde la
+sortie audio allumée pour que le premier bip ne soit pas coupé.
+
+Une lecture caméra affiche brièvement une coche verte. Le dernier code lu
+s'affiche en haut de l'aperçu (en bas en paysage) : format, heure, liste qui
+l'a reçu et, pour une relecture, le nombre de lectures (×2, ×3...).
+Annuler retire cette lecture de la liste et du journal. Un appui sur la carte
+ouvre les détails : Contenu / Champs, liste, nombre de lectures, première et
+dernière lecture, Copier, Ouvrir le lien et Retirer de la liste.
 
 VISER ET DÉCLENCHER
 
@@ -66,8 +82,9 @@ retirer : son compteur augmente d'une lecture. Les anciens contours ne restent
 pas sur la vidéo. Avec les animations réduites, la coche reste statique et brève.
 
 Auto lance la lecture continue. Le choix Manuel / Auto est mémorisé.
-Un code restant devant la caméra en Auto ne compte pas à chaque image ;
-le retirer quelques secondes puis le représenter pour le relire.
+Pause suspend la lecture automatique sans couper la caméra ; Reprendre la
+relance. Un code restant devant la caméra en Auto ne compte pas à chaque
+image ; le retirer quelques secondes puis le représenter pour le relire.
 La zone de recherche choisie dans Réglages > Lecture s'applique en Auto.
 Le mode Manuel utilise toujours le cadre central.
 
@@ -81,12 +98,13 @@ Manuel dans Scanner, caméra active, hors des champs et autres commandes.
 Un appui maintenu ne produit pas plusieurs lectures.
 Les boutons Volume du téléphone restent souvent réservés au système.
 Leur fonctionnement dans une page web n'est pas garanti : effectuer le test
-sur l'appareil concerné. Utiliser Scanner ou une télécommande transmettant
-une touche reconnue si le navigateur ne reçoit aucun événement.
+sur l'appareil concerné. L'application Android, elle, les utilise pour
+déclencher la lecture. Dans l'application iPhone, ce réglage n'est pas
+affiché : le bouton Scanner est le seul déclencheur.
 
 LAMPE ET CAMÉRA
 
-Le bouton Lampe dans Scanner est disponible seulement si la caméra et
+Le bouton Lampe, en haut de Scanner, est disponible seulement si la caméra et
 le navigateur exposent une commande utilisable. Son état suit les valeurs
 confirmées ; une commande refusée ou ignorée est signalée. Attendre la fin
 d'une recherche manuelle ou d'un réglage en cours pour le basculer.
@@ -114,61 +132,100 @@ analysés en entier.
 
 Dans Réglages > Son, ajuster Volume du bip entre 0 et 100 %, puis Tester le son.
 À 0 %, le bip est muet. Le niveau dépend aussi du volume du système et des enceintes.
-Le bouton de thème permet de choisir clair ou sombre. Dans Réglages > Interface,
+Le bouton Changer de thème choisit clair ou sombre. Dans Réglages > Interface,
 choisir la taille 100 à 200 %, la densité Confortable/Compacte et les animations :
 Suivre l'appareil, Expressives ou Réduites. Les préférences sont mémorisées
 dans ce navigateur ; la densité compacte concerne surtout le PC.
 
-COPIE ET HISTORIQUE
+LISTES
 
-Dans Réglages > Copie et historique, Contenu à copier permet de choisir
-le contenu complet, le numéro de série ou la référence produit.
-Les champs nommés (S/N, P/N, serial, product...) et certaines paires structurées
-sont reconnus sans supposer une marque. Sinon le contenu complet est conservé.
-Le lecteur copie dans le presse-papiers ; coller avec Ctrl+V dans le logiciel cible.
+Chaque lecture est rangée dans la liste active, affichée en haut de l'écran
+Scanner sur mobile et dans la colonne de droite sur PC. La toucher (Changer
+sur PC) pour choisir une autre liste, la renommer avec le crayon ou en créer
+une, qui devient aussitôt active. Au premier lancement, la liste s'appelle
+« Liste 1 » ; l'historique d'une version précédente y est repris, avec ses
+dates et ses compteurs.
+Une liste contient au plus 2 000 codes distincts, identifiés par leur format
+et leur contenu ; l'application garde au plus 100 listes. Relire un code déjà
+présent n'ajoute pas de ligne : son compteur augmente, sa date de dernière
+lecture change et il remonte en tête. Une liste pleine refuse les nouveaux
+codes et propose Nouvelle liste ; aucune lecture n'est effacée pour faire de
+la place.
 
-L'historique reste en mémoire pendant la session. Conserver l'historique,
-dans la même catégorie, l'enregistre dans ce navigateur ; désactiver l'option
-supprime la copie enregistrée mais conserve la liste de la session ouverte.
-Les réglages et l'historique enregistré restent accessibles à la même adresse,
-dans le même profil de navigateur, y compris après le renommage en ScanCam.
-Chaque ligne regroupe un même format et contenu, avec son compteur de relectures
-(maximum 500 codes distincts). Date et heure indique la dernière lecture : date
-locale, secondes et millisecondes, fuseau du navigateur dans l'en-tête du tableau.
+L'écran Listes montre une carte par liste : nombre de codes et de lectures,
+date de la dernière lecture. Le menu ⋯ d'une carte propose Ouvrir, Utiliser
+pour les lectures, Renommer, Exporter en CSV, Vider la liste et Supprimer la
+liste. Vider et supprimer demandent confirmation ; la dernière liste ne peut
+pas être supprimée. Nouvelle liste crée une liste vide et l'active. Importer
+lit un CSV de ScanCam, de n'importe quelle version, et en fait de nouvelles
+listes. Tout exporter réunit toutes les listes dans un seul fichier.
 
-Les flèches de l'historique changent de page. Cocher plusieurs lignes pour
-les Copier, les Exporter ou les Supprimer ensemble. Tout sélectionner agit
-sur tout l'historique. Avec une recherche, Sélectionner les résultats agit
-sur TOUS les résultats du filtre, sur toutes les pages.
-La sélection reste active en changeant de page ou de filtre. Le nombre de scans
-cochés sur d'autres pages ou masqués par le filtre est indiqué par « non affichés ».
-La croix Tout désélectionner retire toute la sélection.
-Copier réunit les contenus cochés, séparés par un retour à la ligne, selon
-Contenu à copier. Supprimer demande confirmation du nombre de scans, en indiquant
-ceux qui ne sont pas affichés sur la page courante.
-La corbeille de chaque ligne retire un seul code après confirmation intégrée.
-Annuler ou Échap conserve les entrées. Une suppression retire aussi les relectures
-regroupées et actualise les compteurs, les lectures récentes et la copie enregistrée.
-Vider demande confirmation dans l'écran Historique ; Annuler garde les données.
-Avec des lignes cochées, Exporter la sélection contient seulement ces lignes,
-y compris celles sur d'autres pages ou masquées par le filtre. Sans sélection,
-Exporter CSV contient tout l'historique, quelle que soit la page ou la recherche.
-Les dates du CSV restent au format ISO en UTC avec millisecondes.
+Une liste s'affiche en tableau compact : case à cocher, contenu, format et
+date de la dernière lecture (heure locale, fuseau dans l'en-tête), sans
+bouton dans la ligne ; les actions sont dans la barre du haut. Toucher une
+ligne ouvre ses détails ; dès qu'une case est cochée, toucher une ligne la
+coche ou la décoche. Tout sélectionner agit sur toute la liste ; avec une
+recherche, Sélectionner les résultats agit sur TOUS les résultats du filtre,
+sur toutes les pages. La sélection reste active en changeant de page ou de
+filtre ; les scans cochés hors de la page ou du filtre sont indiqués par
+« non affichés ». La croix Tout désélectionner retire toute la sélection.
+Vers une liste déplace les scans cochés dans une autre liste, ou les y copie
+avec Garder aussi dans la liste actuelle. Supprimer demande confirmation du
+nombre de scans. Avec des lignes cochées, Exporter la sélection contient
+seulement ces lignes ; sans sélection, Exporter CSV contient toute la liste,
+quelle que soit la page ou la recherche.
+Le CSV est en UTF-8, séparé par ; avec les colonnes Liste, Date (ISO, en UTC,
+avec millisecondes), Format, Contenu, Numéro de série, Référence produit et
+Lectures.
+
+JOURNAL
+
+Le journal, en bas de l'écran Listes, garde les 1 000 dernières lectures,
+toutes listes confondues, la plus récente en premier, avec la liste qui les a
+reçues. Il se recherche, s'exporte en CSV et s'efface après confirmation.
+Supprimer un code d'une liste, ou une liste entière, ne l'efface pas du journal.
+
+MÉMORISATION
+
+Dans le navigateur, listes et journal restent par défaut en mémoire pendant
+la session. L'écran Listes propose Mémoriser sur cet appareil, qui active
+Mémoriser les listes dans Réglages > Copie et listes. Désactiver cette option
+supprime la copie enregistrée et garde la session ouverte. Les réglages et les
+listes enregistrés restent accessibles à la même adresse, dans le même profil
+de navigateur.
+
+COPIE
+
+La copie sert surtout sur PC, pour coller un code dans un autre logiciel.
+Le bouton Copier est dans les détails d'un code. Dans Réglages > Copie et
+listes, Contenu à copier choisit le contenu complet, le numéro de série ou la
+référence produit. Les champs nommés (S/N, P/N, serial, product...) et
+certaines paires structurées sont reconnus sans supposer une marque ; sinon
+le contenu complet est copié. Copie automatique met chaque nouveau résultat
+dans le presse-papiers. Coller avec Ctrl+V dans le logiciel cible.
 
 RACCOURCIS ET REPRISE
 
 Ctrl+O : ouvrir une image. Ctrl+V : coller une capture.
 Échap pendant une recherche manuelle annule la tentative et conserve l'aperçu ;
 hors recherche, il arrête la caméra. Arrêter libère toujours la webcam.
-La caméra s'arrête dans Historique, dans Résultat sur mobile et quand l'onglet
-passe en arrière-plan. Revenir dans Scanner et la réactiver pour reprendre.
-Elle reste active dans Réglages pour observer les ajustements, mais quitter
-Scanner annule une tentative manuelle en cours.
+La caméra s'arrête dans Listes et quand l'onglet passe en arrière-plan.
+Revenir dans Scanner et la réactiver pour reprendre. Elle reste active dans
+Réglages pour observer les ajustements, mais quitter Scanner annule une
+tentative manuelle en cours.
 Si la webcam est occupée, fermer Caméra Windows, Teams ou l'autre application.
 Si le code reste flou, reculer légèrement ; éviter les reflets sur le métal.
 Le dossier examples contient trois images synthétiques pour essayer le lecteur.
 
-Cette version utilise le navigateur. Ce pack ne contient pas d'exécutable EXE.
+APPLICATIONS ANDROID ET IPHONE
+
+Le même lecteur existe en application Android (ScanCam-{VERSION}.apk :
+boutons Volume, CSV enregistré sur le téléphone, aucun accès Internet) et
+iPhone (ScanCam-{VERSION}-ios-xcode.zip, projet à ouvrir dans Xcode sur un
+Mac : vibrations, bips même en mode silencieux). Les deux sont dans les
+Releases du projet.
+
+Ce pack utilise le navigateur et ne contient pas d'exécutable EXE.
 L'image est analysée sur l'appareil ; aucun fichier n'est envoyé à un serveur.
 Un lien détecté ne s'ouvre que sur une action explicite de votre part.
 
@@ -185,6 +242,32 @@ Licence du projet : MIT. Licences du moteur : THIRD_PARTY_NOTICES.txt.
 
 def files_in(relative):
     return sorted(path for path in (ROOT / relative).rglob("*") if path.is_file())
+
+
+# Android sources only: no build output, no local SDK path, no production key.
+ANDROID_EXCLUDED = {".gradle", ".kotlin", "build", ".idea"}
+
+
+def android_sources():
+    for path in files_in("android"):
+        parts = path.relative_to(ROOT / "android").parts
+        if ANDROID_EXCLUDED.intersection(parts) or path.name == "local.properties":
+            continue
+        if parts[0] == "signing" and path.name != "debug.keystore":
+            continue
+        yield path
+
+
+# iPhone sources only: the Xcode project and Web/index.html are generated (ios/.gitignore).
+IOS_EXCLUDED = {"ScanCam.xcodeproj", "build", "DerivedData", "xcuserdata"}
+
+
+def ios_sources():
+    for path in files_in("ios"):
+        parts = path.relative_to(ROOT / "ios").parts
+        if IOS_EXCLUDED.intersection(parts) or parts[:2] == ("ScanCam", "Web") or path.name == ".DS_Store":
+            continue
+        yield path
 
 
 prod = OUTPUT / f"ScanCam-{VERSION}-PROD.zip"
@@ -204,6 +287,8 @@ with ZipFile(dev, "w", ZIP_DEFLATED, compresslevel=9) as archive:
     for folder in ("src", "scripts", "tests", "docs", "licenses", "examples", "deploy", ".github"):
         for path in files_in(folder):
             archive.write(path, f"ScanCam-DEV/{path.relative_to(ROOT).as_posix()}")
+    for path in (*android_sources(), *ios_sources()):
+        archive.write(path, f"ScanCam-DEV/{path.relative_to(ROOT).as_posix()}")
     archive.write(READER, "ScanCam-DEV/dist/ScanCam.html")
 
 checksums = OUTPUT / "SHA256SUMS.txt"

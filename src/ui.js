@@ -1,31 +1,53 @@
-const SCREENS = new Set(['scanner', 'result', 'history', 'settings']);
+const SCREENS = new Set(['scanner', 'lists', 'settings']);
 const SETTINGS_PAGES = {
   home: 'Réglages', reading: 'Lecture', trigger: 'Déclenchement', camera: 'Caméra',
-  hardware: 'Commandes caméra', sound: 'Son', data: 'Copie et historique', appearance: 'Interface',
+  hardware: 'Commandes caméra', sound: 'Son', data: 'Copie et listes', appearance: 'Interface',
 };
 const SCREEN_COPY = {
   scanner: { title: 'Scanner', subtitle: 'Caméra ou image' },
-  result: { title: 'Résultat', subtitle: 'Contenu du dernier code' },
-  history: { title: 'Historique', subtitle: 'Codes lus' },
+  lists: { title: 'Listes', subtitle: 'Codes lus, rangés par liste' },
   settings: { title: 'Réglages', subtitle: 'Caméra, son et affichage' },
 };
+// Former screens: « Résultat » is now part of the scanner, « Historique » became the lists.
 const LEGACY_ROUTES = {
-  main: 'scanner', scannerPanel: 'scanner', resultPanel: 'result',
-  historyPanel: 'history', cameraSettings: 'settings', settingsPanel: 'settings',
+  main: 'scanner', scannerPanel: 'scanner', result: 'scanner', resultPanel: 'scanner',
+  history: 'lists', historyPanel: 'lists', cameraSettings: 'settings', settingsPanel: 'settings',
 };
+// A list page is « home », « journal » or the identifier of one list.
+const LIST_PAGE = /^[A-Za-z0-9_-]{1,40}$/u;
+// Address fragments are French, like the interface. A bare « #settings » is
+// avoided: pages shown inside another app may have that name reserved.
+// The English names of ScanCam 1.5 and 1.6 previews are still understood.
+const ROUTES = { scanner: 'scanner', lists: 'listes', settings: 'reglages' };
+const ROUTE_SCREENS = { scanner: 'scanner', listes: 'lists', lists: 'lists', reglages: 'settings', settings: 'settings' };
 
-function screenFromHash(hash) {
+function readRoute(hash) {
   let value;
   try { value = decodeURIComponent(String(hash || '').replace(/^#/, '')); }
-  catch { return null; }
-  if (value.startsWith('settings/') && Object.hasOwn(SETTINGS_PAGES, value.slice(9))) return 'settings';
-  return SCREENS.has(value) ? value : Object.hasOwn(LEGACY_ROUTES, value) ? LEGACY_ROUTES[value] : null;
+  catch { return { screen: null, page: '' }; }
+  const slash = value.indexOf('/');
+  const head = slash < 0 ? value : value.slice(0, slash);
+  const page = slash < 0 ? '' : value.slice(slash + 1);
+  const screen = Object.hasOwn(ROUTE_SCREENS, head) ? ROUTE_SCREENS[head] : null;
+  if (slash < 0) return { screen: screen ?? (Object.hasOwn(LEGACY_ROUTES, head) ? LEGACY_ROUTES[head] : null), page: '' };
+  if (screen === 'settings' && Object.hasOwn(SETTINGS_PAGES, page)) return { screen, page };
+  if (screen === 'lists' && LIST_PAGE.test(page)) return { screen, page };
+  return { screen: null, page: '' };
+}
+
+function screenFromHash(hash) {
+  return readRoute(hash).screen;
+}
+
+function listsFromHash(hash) {
+  const route = readRoute(hash);
+  return route.screen === 'lists' && route.page ? route.page : 'home';
 }
 
 function settingsFromHash(hash) {
   if (hash === '#cameraSettings') return 'hardware';
-  const name = String(hash || '').replace(/^#settings\/?/, '');
-  return Object.hasOwn(SETTINGS_PAGES, name) ? name : 'home';
+  const route = readRoute(hash);
+  return route.screen === 'settings' && route.page ? route.page : 'home';
 }
 
 function countText(value) {
@@ -52,12 +74,14 @@ export function createWorkspaceUI({ onScreenChange } = {}) {
   const cameraPreviewSlot = byId('cameraPreviewSlot');
   const hardwarePreviewSlot = byId('hardwarePreviewSlot');
   const settingsPanels = [...byId('settingsPanel').querySelectorAll('[data-settings-page]')];
+  const listsViews = [...document.querySelectorAll('[data-lists-view]')];
   const scrollPositions = new Map();
   const focusPositions = new Map();
   const removers = [];
   const originalScrollRestoration = window.history.scrollRestoration;
   let current = screenFromHash(window.location.hash) || 'scanner';
   let settingsPage = settingsFromHash(window.location.hash);
+  let listsPage = listsFromHash(window.location.hash);
   let resultPage = 'raw';
   let helpPage = 0;
   let mobile = mobileQuery.matches;
@@ -90,7 +114,11 @@ export function createWorkspaceUI({ onScreenChange } = {}) {
   }
 
   function groupFor(screen) {
-    return screen === 'scanner' || screen === 'result' ? 'reader' : screen;
+    return screen === 'scanner' ? 'reader' : screen;
+  }
+
+  function listsView(page = listsPage) {
+    return page === 'home' || page === 'journal' ? page : 'detail';
   }
 
   function positionKey(screen = current, isMobile = mobile) {
@@ -98,7 +126,8 @@ export function createWorkspaceUI({ onScreenChange } = {}) {
   }
 
   function focusKey(screen = current, isMobile = mobile) {
-    return `${isMobile ? 'mobile' : 'desktop'}:${screen}${screen === 'settings' ? `:${settingsPage}` : ''}`;
+    const page = screen === 'settings' ? `:${settingsPage}` : screen === 'lists' ? `:${listsView()}` : '';
+    return `${isMobile ? 'mobile' : 'desktop'}:${screen}${page}`;
   }
 
   function visible(element) {
@@ -107,7 +136,9 @@ export function createWorkspaceUI({ onScreenChange } = {}) {
   }
 
   function screenHeading() {
-    const id = { scanner: 'scannerTitle', result: 'resultTitle', history: 'historyTitle', settings: 'pageTitle' }[current];
+    const id = current === 'lists'
+      ? { home: 'listsTitle', journal: 'journalTitle', detail: 'historyTitle' }[listsView()]
+      : { scanner: 'scannerTitle', settings: 'pageTitle' }[current];
     return [byId(id), byId('pageTitle')].find(visible) || null;
   }
 
@@ -133,7 +164,10 @@ export function createWorkspaceUI({ onScreenChange } = {}) {
       const state = oldState && typeof oldState === 'object' && !Array.isArray(oldState) ? { ...oldState } : {};
       state.scanlibreScreen = screen;
       state.scancamSettingsPage = settingsPage;
-      const route = screen === 'settings' && settingsPage !== 'home' ? `settings/${settingsPage}` : screen;
+      state.scancamListsPage = listsPage;
+      const base = ROUTES[screen] || screen;
+      const route = screen === 'settings' && settingsPage !== 'home' ? `${base}/${settingsPage}`
+        : screen === 'lists' && listsPage !== 'home' ? `${base}/${listsPage}` : base;
       window.history[replace ? 'replaceState' : 'pushState'](state, '', `#${route}`);
     } catch { /* Screen navigation remains usable when history writes are blocked. */ }
   }
@@ -194,7 +228,7 @@ export function createWorkspaceUI({ onScreenChange } = {}) {
 
   function paint({ reason, previous, focus = false, restore = false }) {
     if (disposed) return;
-    if (reason === 'navigation' || reason === 'history' || reason === 'settings-page') clearScanConfirmation();
+    if (reason === 'navigation' || reason === 'history' || reason === 'settings-page' || reason === 'lists-page') clearScanConfirmation();
     const revision = ++navigationRevision;
     cancelAnimationFrame(navigationFrame);
     const focusedBefore = document.activeElement;
@@ -203,8 +237,10 @@ export function createWorkspaceUI({ onScreenChange } = {}) {
     root.dataset.screen = current;
     root.dataset.layout = mobile ? 'mobile' : 'desktop';
     root.dataset.settingsPage = settingsPage;
+    root.dataset.listsPage = listsView();
     byId('settingsBack').hidden = current !== 'settings' || settingsPage === 'home';
     for (const panel of settingsPanels) panel.hidden = panel.dataset.settingsPage !== settingsPage;
+    for (const view of listsViews) view.hidden = view.dataset.listsView !== listsView();
 
     // Keep the exact same video/canvas nodes, stream and decoded image when the
     // user opens camera settings. Nothing is copied or decoded a second time.
@@ -217,10 +253,10 @@ export function createWorkspaceUI({ onScreenChange } = {}) {
     activeSurface = mobile && group === 'reader'
       ? readerPanels.find((panel) => panel.dataset.mobilePanel === current)
       : current === 'settings' ? settingsPanels.find((panel) => panel.dataset.settingsPage === settingsPage)
-        : panels.find((panel) => panel.dataset.screenPanel === group);
+        : current === 'lists' ? listsViews.find((view) => view.dataset.listsView === listsView())
+          : panels.find((panel) => panel.dataset.screenPanel === group);
 
-    // On desktop both reader panels share the same workspace and navigation item.
-    const activeNav = !mobile && current === 'result' ? 'scanner' : current;
+    const activeNav = current;
     for (const item of document.querySelectorAll('[data-nav]')) {
       const active = item.dataset.nav === activeNav;
       if (active) item.setAttribute('aria-current', 'page');
@@ -233,12 +269,12 @@ export function createWorkspaceUI({ onScreenChange } = {}) {
     if (byId('pageSubtitle')) byId('pageSubtitle').textContent = copy.subtitle;
     document.title = `ScanCam — ${title}`;
 
-    if (current === 'result' || (!mobile && group === 'reader')) unreadResult = false;
+    if (group === 'reader') unreadResult = false;
     updateResultIndicator();
 
     if (oldSurface !== activeSurface) {
       clearTimeout(entryTimer);
-      for (const panel of [...panels, ...readerPanels, ...settingsPanels]) panel.classList.remove('screen-enter');
+      for (const panel of [...panels, ...readerPanels, ...settingsPanels, ...listsViews]) panel.classList.remove('screen-enter');
       if (root.dataset.motion === 'full' && reason !== 'layout' && activeSurface) {
         const entering = activeSurface;
         entering.classList.add('screen-enter');
@@ -246,7 +282,7 @@ export function createWorkspaceUI({ onScreenChange } = {}) {
       }
     }
 
-    onScreenChange?.({ screen: current, previous, isMobile: mobile, reason, settingsPage });
+    onScreenChange?.({ screen: current, previous, isMobile: mobile, reason, settingsPage, listsPage });
 
     navigationFrame = requestAnimationFrame(() => {
       if (disposed || revision !== navigationRevision) return;
@@ -263,7 +299,6 @@ export function createWorkspaceUI({ onScreenChange } = {}) {
         if (target && visible(target)) {
           if (target === heading && !target.hasAttribute('tabindex')) target.tabIndex = -1;
           target.focus({ preventScroll: true });
-          if (!mobile && current === 'result') target.scrollIntoView({ block: 'nearest', behavior: 'auto' });
         }
       }
     });
@@ -274,10 +309,12 @@ export function createWorkspaceUI({ onScreenChange } = {}) {
     const previous = current;
     const changed = screen !== current;
     const settingsChanged = screen === 'settings' && settingsPage !== 'home';
-    if (changed || settingsChanged) rememberPosition();
+    const listsChanged = screen === 'lists' && listsPage !== 'home';
+    if (changed || settingsChanged || listsChanged) rememberPosition();
     current = screen;
     if (screen === 'settings') settingsPage = 'home';
-    if (changed || settingsChanged || replace) writeRoute(screen, replace);
+    if (screen === 'lists') listsPage = 'home';
+    if (changed || settingsChanged || listsChanged || replace) writeRoute(screen, replace);
     paint({ reason: 'navigation', previous, focus, restore: changed });
     return true;
   }
@@ -290,6 +327,18 @@ export function createWorkspaceUI({ onScreenChange } = {}) {
     settingsPage = page;
     writeRoute(current);
     paint({ reason: 'settings-page', previous, focus: true });
+    return true;
+  }
+
+  /** « home », « journal » or a list identifier; the page stays in the address for Back. */
+  function navigateLists(page, { replace = false } = {}) {
+    if (disposed || !LIST_PAGE.test(page)) return false;
+    const previous = current;
+    if (previous !== 'lists' || page !== listsPage) rememberPosition();
+    current = 'lists';
+    listsPage = page;
+    writeRoute(current, replace);
+    paint({ reason: 'lists-page', previous, focus: true });
     return true;
   }
 
@@ -314,7 +363,7 @@ export function createWorkspaceUI({ onScreenChange } = {}) {
     if (disposed || !record || typeof record.text !== 'string') return;
     hasResult = true;
     paintResultPage('raw');
-    if (announce) unreadResult = !(current === 'result' || (!mobile && groupFor(current) === 'reader'));
+    if (announce) unreadResult = groupFor(current) !== 'reader';
     updateResultIndicator();
   }
 
@@ -392,7 +441,8 @@ export function createWorkspaceUI({ onScreenChange } = {}) {
     const delta = touchY == null ? 0 : y - touchY;
     touchY = y;
     if (event.target?.closest?.('input[type="range"], textarea, select')) return;
-    const boundary = event.target?.closest?.('#helpPanel, #appMessage');
+    // Long lists, the journal and dialogs scroll by themselves; the page never does.
+    const boundary = event.target?.closest?.('#helpPanel, #appMessage, [data-scroll-area], dialog[open]');
     if (boundary && !boundary.hidden) {
       let element = event.target;
       while (element && boundary.contains(element)) {
@@ -411,11 +461,14 @@ export function createWorkspaceUI({ onScreenChange } = {}) {
   function restoreRoute() {
     const target = screenFromHash(window.location.hash) || 'scanner';
     const targetSettings = settingsFromHash(window.location.hash);
-    if (target === current && (target !== 'settings' || targetSettings === settingsPage)) return;
+    const targetLists = listsFromHash(window.location.hash);
+    if (target === current && (target !== 'settings' || targetSettings === settingsPage) &&
+        (target !== 'lists' || targetLists === listsPage)) return;
     const previous = current;
     rememberPosition();
     current = target;
     settingsPage = targetSettings;
+    listsPage = targetLists;
     if (window.location.hash === '#cameraSettings' && byId('cameraSettings')) byId('cameraSettings').open = true;
     paint({ reason: 'history', previous, focus: true, restore: true });
   }
@@ -441,10 +494,11 @@ export function createWorkspaceUI({ onScreenChange } = {}) {
   paint({ reason: 'init', previous: null });
 
   return {
-    navigate, navigateSettings, notifyResult, clearResult, confirmScan, clearScanConfirmation,
+    navigate, navigateSettings, navigateLists, notifyResult, clearResult, confirmScan, clearScanConfirmation,
     syncHistory, setActivity, applyMotion, applyDensity,
     get screen() { return current; },
     get settingsPage() { return settingsPage; },
+    get listsPage() { return listsPage; },
     get isMobile() { return mobile; },
     get isScanConfirming() { return Boolean(scanConfirmation && !scanConfirmation.hidden); },
     destroy() {

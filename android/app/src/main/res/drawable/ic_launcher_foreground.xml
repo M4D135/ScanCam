@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same glyph as the web reader's brand mark (32 × 32 grid), centred in the
+     66 dp safe zone of an adaptive icon. Also used as the monochrome icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="1.6"
+        android:scaleY="1.6"
+        android:translateX="28.4"
+        android:translateY="28.4">
+        <path
+            android:pathData="M11,5H5v6M21,5h6v6M27,21v6h-6M11,27H5v-6"
+            android:strokeWidth="2.1"
+            android:strokeColor="@color/scancam_glyph"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:fillColor="@color/scancam_glyph"
+            android:pathData="M10,10h5v5h-5zM18,10h4v4h-4zM10,18h4v4h-4zM18,18h4v4h-4z" />
+    </group>
+</vector>
