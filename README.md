@@ -137,6 +137,10 @@ Dans **Réglages → Déclenchement**, choisir **Bouton à l’écran uniquement
 
 Le bouton **Lampe** dans Scanner agit sur l’éclairage de la caméra active. Il est disponible uniquement lorsque le navigateur expose une commande utilisable, et son état reflète les valeurs confirmées par le matériel. Un refus ou une commande ignorée est signalé. Le bouton est désactivé pendant une lecture manuelle ou l’application d’un réglage ; attendre la fin de cette opération pour le basculer. Arrêter ou remplacer la caméra libère sa piste vidéo et son éclairage. La présence d’un flash sur le téléphone ne suffit pas à garantir que le navigateur permette de le piloter.
 
+### Zoomer pour viser
+
+Écarter deux doigts sur l’aperçu de la caméra zoome, les rapprocher dézoome ; sur PC, le pincement du pavé tactile fait de même. ScanCam utilise le zoom de la caméra quand le navigateur l’expose : la lecture profite alors de tous les pixels du capteur, et le réglage **Zoom de la caméra** de **Réglages → Commandes** suit le geste. Sinon, ou si la caméra ignore la demande, l’image est agrandie à l’écran jusqu’à ×4 et seule la partie visible est analysée : un code hors de l’écran n’est pas lu, un petit code au centre reçoit plus de pixels d’analyse. Le cadre de visée suit la zone réellement analysée. Une pastille **×2,0** indique le zoom ; la toucher revient à la vue entière. Arrêter ou changer de caméra remet le zoom à ×1.
+
 ### Régler la caméra et améliorer la lecture
 
 Dans **Réglages → Caméra**, la définition préférée est **Full HD**. Le menu propose aussi une sélection automatique, **HD** et **Ultra HD**, ainsi que 15 ou 30 images/s. Ce sont des préférences : la définition et la cadence réellement obtenues sont affichées sous l’aperçu de cette section. Changer ces menus pendant la lecture relance proprement la caméra.

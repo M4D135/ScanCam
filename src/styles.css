@@ -173,6 +173,11 @@ option { color: var(--text); background: var(--surface-raised); }
 .viewport-notice { position: absolute; top: .85rem; left: .85rem; right: .85rem; z-index: 6; display: flex; align-items: flex-start; justify-content: space-between; gap: .6rem; pointer-events: none; }
 .scan-status { display: inline-flex; align-items: center; gap: .45rem; min-height: 1.85rem; max-width: 72%; padding: .35rem .65rem; color: #dce8ff; background: rgba(12, 22, 40, .92); border: 1px solid rgba(160, 183, 222, .2); border-radius: .5rem; font-size: .69rem; line-height: 1.4; overflow-wrap: anywhere; }
 .scan-status[data-state="idle"] { display: none; }
+/* Shown only while zoomed in; a tap returns to the whole picture. */
+.zoom-badge { pointer-events: auto; flex: 0 0 auto; margin-left: auto; min-width: 3.4rem; min-height: 2.2rem; padding: .3rem .65rem; color: #eef4ff; background: rgba(12, 22, 40, .92); border: 1px solid rgba(160, 183, 222, .3); border-radius: .5rem; font-size: .78rem; font-weight: 650; font-variant-numeric: tabular-nums; cursor: pointer; }
+.zoom-badge:hover { background: rgba(28, 44, 72, .95); }
+/* Two fingers on the camera picture zoom it instead of the page. */
+.viewport[data-zoomable] { touch-action: none; }
 /* The camera picture stays clear: these states are only announced to screen readers. */
 .scan-status:is([data-state="scanning"], [data-state="aiming"], [data-state="success"]) { position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .scan-status[data-state="success"] { color: #a2edd6; border-color: rgba(87, 204, 166, .45); }
@@ -678,6 +683,7 @@ kbd { display: inline-block; padding: .04rem .3rem; color: var(--muted); backgro
   .viewport-notice { inset: 12px 12px auto; gap: 8px; }
   :root[data-result-position="top"] .viewport-notice { inset: auto 12px 12px; }
   .scan-status { min-height: 26px; padding: 4px 8px; font-size: .67rem; max-width: 72%; }
+  .zoom-badge { min-width: 56px; min-height: 40px; padding: 4px 10px; font-size: 14px; border-radius: 12px; }
   .viewport-corner { width: 18px; height: 18px; }
   .corner-tl, .corner-tr { top: 16px; }
   .empty-state { padding: 24px 16px; }

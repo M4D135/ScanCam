@@ -112,6 +112,11 @@ d'une recherche manuelle ou d'un réglage en cours pour le basculer.
 Arrêter ou remplacer la caméra libère sa piste vidéo et son éclairage.
 Un flash physique ne garantit pas que le navigateur puisse le commander.
 
+Écarter deux doigts sur l'aperçu zoome (pincement du pavé tactile sur PC).
+Le zoom de la caméra est utilisé quand le navigateur l'expose ; sinon l'image
+est agrandie à l'écran jusqu'à ×4 et seule la partie visible est analysée.
+La pastille ×2,0 indique le zoom ; la toucher revient à la vue entière.
+
 Réglages > Caméra permet de choisir la source vidéo, la résolution et la
 cadence. Full HD est proposé au départ. Les informations de capture indiquent
 les valeurs réellement obtenues. Dernière analyse indique la définition
