@@ -1,10 +1,16 @@
-# Validation de ScanCam 1.7.1
+# Validation de ScanCam 1.7.2
 
-État de qualification du **4 décembre 2026** (1.7.1). Le dernier code lu quitte l’aperçu et se place sous le gros bouton ; la pastille de liste disparaît de Scanner sur téléphone ; les grands téléphones en paysage prennent la mise en page de téléphone ; les fenêtres du bas remontent au-dessus du clavier. Voir la première section.
+État de qualification du **4 décembre 2026** (1.7.2). Sur téléphone, l’écran Scanner prend un aspect de verre translucide, le gros bouton est moins haut et l’aperçu plus grand ; sur iPhone, l’image de la caméra est redessinée à pleine taille quand l’aperçu ou le flux change de taille. Voir la première section.
 
 État de qualification du **4 décembre 2026**. La version 1.7.0 ajoute le zoom au pincement sur l’aperçu et place le dernier code lu en bas de l’aperçu, ou en haut au choix ; voir sa section. Les sections suivantes reprennent les qualifications précédentes.
 
 État de qualification du **3 décembre 2026**. La version 1.6.0 remplace l’historique par des listes et un journal, et affiche le résultat sous l’aperçu au lieu d’un écran séparé. Cette qualification porte sur le **lecteur web** ; l’APK 1.6.0 sera compilé et qualifié après la revue de la maquette. Les qualifications antérieures ci-dessous restent attachées à leur version et à leur date.
+
+## Qualification 1.7.2 (lecteur web et iPhone) — 4 décembre 2026
+
+- `npm test` : 125 tests réussis, 1 ignoré.
+- Mesure dans Chromium, caméra simulée, en mode Auto avec lecture : à 390 × 844, 402 × 874, 320 × 568, 667 × 375 et 932 × 430, et à 150 % et 200 %, aucun chevauchement entre en-tête, commandes, aperçu, bouton, dernier code et onglets ; rien ne sort de l’écran ; aucun libellé coupé. À 390 × 844, l’aperçu fait 523 px de haut (489 en 1.7.1), le bouton 64 px.
+- iPhone réel : installation de la version (build 10704). L’image petite au milieu de l’aperçu n’est pas reproductible sans caméra dans le simulateur ; le correctif force une nouvelle mise en page de la vidéo sur les événements `loadedmetadata`, `resize` et `playing`, et quand l’aperçu change de taille. À confirmer à l’usage.
 
 ## Qualification 1.7.1 (lecteur web et iPhone simulé) — 4 décembre 2026
 
