@@ -40,7 +40,7 @@ Scanner donne la place à l'aperçu et à un seul gros bouton, toujours au même
 endroit en bas, sous le pouce : Activer la caméra, puis Scanner en Manuel,
 ou Pause / Reprendre en Auto. Les commandes secondaires sont en haut, loin du
 pouce : Manuel / Auto, Image, Lampe et Arrêter. Sous le gros bouton :
-la liste active, puis le dernier code lu. Téléphone en paysage (grands
+le dernier code lu et sa liste. Téléphone en paysage (grands
 téléphones compris), l'aperçu passe à gauche, les commandes sur une ligne
 et le gros bouton à droite.
 Sur PC, la colonne de droite montre la liste active : ses compteurs, ses
@@ -65,7 +65,7 @@ silencieux. Pendant que la caméra est active, une note inaudible garde la
 sortie audio allumée pour que le premier bip ne soit pas coupé.
 
 Une lecture caméra affiche brièvement une coche verte. Le dernier code lu
-s'affiche sous le gros bouton, sous la liste active :
+s'affiche sous le gros bouton :
 format, heure, liste qui l'a reçu et, pour une relecture, le nombre de
 lectures (×2, ×3...).
 Annuler retire cette lecture de la liste et du journal. Un appui sur la carte
@@ -149,10 +149,11 @@ dans ce navigateur ; la densité compacte concerne surtout le PC.
 
 LISTES
 
-Chaque lecture est rangée dans la liste active, affichée sous le bouton de
-l'écran Scanner sur mobile et dans la colonne de droite sur PC. La toucher (Changer
-sur PC) pour choisir une autre liste, la renommer avec le crayon ou en créer
-une, qui devient aussitôt active. Au premier lancement, la liste s'appelle
+Chaque lecture est rangée dans la liste active, nommée dans la carte du
+dernier code lu. Sur mobile, l'onglet Listes la change : Utiliser pour les
+lectures dans le menu ⋯ d'une liste, ou Nouvelle liste, aussitôt active.
+Sur PC, la colonne de droite la montre ; Changer permet d'en choisir une
+autre, d'en renommer une avec le crayon ou d'en créer une. Au premier lancement, la liste s'appelle
 « Liste 1 » ; l'historique d'une version précédente y est repris, avec ses
 dates et ses compteurs.
 Une liste contient au plus 2 000 codes distincts, identifiés par leur format
