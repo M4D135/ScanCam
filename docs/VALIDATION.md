@@ -1,8 +1,21 @@
-# Validation de ScanCam 1.7.0
+# Validation de ScanCam 1.7.1
 
-État de qualification du **4 décembre 2026**. La version 1.7.0 ajoute le zoom au pincement sur l’aperçu et place le dernier code lu en bas de l’aperçu, ou en haut au choix ; voir la première section. Les sections suivantes reprennent les qualifications précédentes.
+État de qualification du **4 décembre 2026** (1.7.1). Le dernier code lu quitte l’aperçu pour une barre au-dessus des commandes, à côté de la liste active ; les fenêtres du bas remontent au-dessus du clavier. Voir la première section.
+
+État de qualification du **4 décembre 2026**. La version 1.7.0 ajoute le zoom au pincement sur l’aperçu et place le dernier code lu en bas de l’aperçu, ou en haut au choix ; voir sa section. Les sections suivantes reprennent les qualifications précédentes.
 
 État de qualification du **3 décembre 2026**. La version 1.6.0 remplace l’historique par des listes et un journal, et affiche le résultat sous l’aperçu au lieu d’un écran séparé. Cette qualification porte sur le **lecteur web** ; l’APK 1.6.0 sera compilé et qualifié après la revue de la maquette. Les qualifications antérieures ci-dessous restent attachées à leur version et à leur date.
+
+## Qualification 1.7.1 (lecteur web et iPhone simulé) — 4 décembre 2026
+
+Contrôlés dans **Chrome sans écran (macOS)** avec la vidéo synthétique de 1.7.0, et dans l’**app iPhone compilée pour le simulateur iOS** (iPhone 17 Pro, clavier logiciel). Aucun essai sur téléphone physique n’est revendiqué.
+
+| Périmètre | Résultat | Portée |
+| --- | --- | --- |
+| Tests automatisés | **125 réussis, 1 ignoré, aucun échec** | Mêmes 126 tests qu’en 1.7.0. |
+| Barre liste + dernier code | **Contrôlée** | Pastille de la liste active à gauche, dernier code (ou « Aucun code lu pour l’instant ») à droite avec **Annuler** ; aperçu sans carte par-dessus. De 320 px de large au PC, en paysage, aux tailles 150 et 200 % et en thème clair. Sur PC, la barre ne montre que le code. Le réglage « place du dernier code lu » n’existe plus. |
+| Clavier sur une fenêtre du bas | **Contrôlé** | Chrome, clavier simulé de 340 px à 390 × 844 : le choix de liste passe de 554–844 à 214–504 px, puis revient en bas à la fermeture du clavier. Simulateur iOS : le crayon ouvre le champ « Liste 1 » au-dessus du clavier (fenêtre 147–471 pt, clavier à partir de 471 pt), renommage validé, fenêtre revenue en bas. |
+| Correctif WebKit | **Contrôlé** | Dans l’app iPhone, une hauteur maximale en pourcentage écrasait le choix de liste à 67 pt ; la règle n’utilise plus de pourcentage et la fenêtre fait 324 pt. |
 
 ## Qualification 1.7.0 (lecteur web) — 4 décembre 2026
 
