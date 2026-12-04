@@ -27,7 +27,7 @@ const PREFS_KEY = 'scanlibre.preferences.v1';
 const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
 const MAX_CSV_BYTES = 5 * 1024 * 1024;
 const ui = Object.fromEntries([
-  'cameraSelect', 'formatSelect', 'startCamera', 'stopCamera', 'imageInput',
+  'cameraSelect', 'formatSelect', 'startCamera', 'cameraToggle', 'imageInput',
   'importImage', 'video', 'previewCanvas', 'overlayCanvas', 'viewport', 'zoomReset',
   'emptyState', 'scanStatus', 'engineStatus', 'resultText', 'detectedFormat',
   'resultTime', 'fieldCards', 'copyResult', 'openLink', 'autoCopy', 'copyMode',
@@ -40,7 +40,7 @@ const ui = Object.fromEntries([
   'beepVolume', 'beepVolumeValue', 'testSound', 'uiScale',
   'motionPreference', 'densityPreference', 'resultContent',
   'recentReads', 'emptyRecent',
-  'closeHelp', 'stopCameraLabel',
+  'closeHelp', 'cameraToggleLabel',
   'historySelection', 'selectAllHistory', 'selectAllHistoryLabel', 'selectionSummary',
   'clearSelection', 'moveSelection', 'deleteSelection', 'deleteSelectionConfirm',
   'deleteSelectionTitle', 'deleteSelectionHint', 'cancelDeleteSelection', 'confirmDeleteSelection', 'historyTimezone',
@@ -169,18 +169,30 @@ function status(text, kind = 'idle') {
   if (ui.viewport.dataset.state !== kind) ui.viewport.dataset.state = kind;
 }
 
+/** The camera is opening or running, or images are being imported: the camera button stops or cancels. */
+function captureActive() {
+  return state.starting || state.running || state.importing;
+}
+
+/** The camera button never leaves its place: it starts the camera, or stops and cancels what is under way. */
+function toggleCamera() {
+  if (captureActive()) stopAll();
+  else ui.startCamera.click();
+}
+
 function setControls() {
   const focused = document.activeElement;
-  const active = state.starting || state.running || state.importing;
+  const active = captureActive();
   ui.startCamera.disabled = !state.ready || state.starting || state.running || state.importing;
-  ui.stopCamera.disabled = !active;
   ui.startCamera.hidden = active;
-  ui.stopCamera.hidden = !active;
-  ui.stopCameraLabel.textContent = state.running ? 'Arrêter' : 'Annuler';
-  const stopLabel = state.importing ? 'Annuler l’import d’images'
+  // Always shown, so the top row never shifts: play while the camera is off.
+  ui.cameraToggle.dataset.camera = active ? 'on' : 'off';
+  ui.cameraToggle.disabled = !active && ui.startCamera.disabled;
+  ui.cameraToggleLabel.textContent = !active ? 'Activer' : state.running ? 'Arrêter' : 'Annuler';
+  const toggleLabel = !active ? 'Activer la caméra' : state.importing ? 'Annuler l’import d’images'
     : state.starting ? 'Annuler l’ouverture de la caméra' : 'Arrêter la caméra';
-  ui.stopCamera.setAttribute('aria-label', stopLabel);
-  ui.stopCamera.title = stopLabel;
+  ui.cameraToggle.setAttribute('aria-label', toggleLabel);
+  ui.cameraToggle.title = toggleLabel;
   ui.importImage.disabled = !state.ready || state.importing || state.starting;
   ui.cameraSelect.disabled = state.starting || state.importing;
   ui.formatSelect.disabled = state.importing;
@@ -217,18 +229,14 @@ function setControls() {
   ui.viewport.toggleAttribute('data-zoomable', state.running);
   syncCameraZoom();
   for (const button of document.querySelectorAll('[data-action]')) {
-    const control = { 'start-camera': ui.startCamera, 'stop-camera': ui.stopCamera, 'import-image': ui.importImage }[button.dataset.action];
-    if (control) button.disabled = control.disabled;
+    const disabled = { 'start-camera': ui.startCamera.disabled, 'stop-camera': !active, 'import-image': ui.importImage.disabled }[button.dataset.action];
+    if (disabled !== undefined) button.disabled = disabled;
   }
   workspace?.setActivity({ running: state.running, starting: state.starting, importing: state.importing });
-  const nextFocus = focused === ui.startCamera && active ? (state.running && manual ? ui.manualScan : ui.stopCamera)
-    : focused === ui.stopCamera && !active ? ui.startCamera : null;
+  // The big button hides once the camera opens: keep the focus nearby.
+  const nextFocus = focused === ui.startCamera && active ? (state.running && manual ? ui.manualScan : ui.cameraToggle) : null;
   if (nextFocus && !nextFocus.disabled && nextFocus.getClientRects().length) nextFocus.focus({ preventScroll: true });
   syncHost();
-}
-
-function cssColor(element, property = 'background-color') {
-  return element ? getComputedStyle(element).getPropertyValue(property).trim() : '';
 }
 
 /**
@@ -246,18 +254,15 @@ function syncHost() {
     !document.hidden && ui.helpPanel.hidden;
   const keys = learning ? [...HARDWARE_KEYS] : aiming ? triggerKeys : [];
   const page = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
-  const mobile = workspace.isMobile;
   host.setState({
     // Only these keys leave their system role (volume, camera app).
     armed: keys.length > 0,
     keys,
     camera: state.running || state.starting,
     light: document.documentElement.dataset.theme === 'light',
-    colors: {
-      page,
-      top: mobile ? cssColor(document.querySelector('.app-topbar')) || page : page,
-      bottom: mobile ? cssColor(document.querySelector('.workspace-nav')) || page : page,
-    },
+    // The header is see-through and the mobile tab bar floats above the
+    // bottom edge: the page colour fills the system bar bands on both sides.
+    colors: { page, top: page, bottom: page },
   });
 }
 
@@ -1065,7 +1070,7 @@ function undoLastRead() {
   refreshVisibleLists();
   persist();
   toast(result.undone ? 'Lecture annulée' : 'Ce code n’est plus dans la liste');
-  (ui.manualScan.hidden ? ui.startCamera.hidden ? ui.stopCamera : ui.startCamera : ui.manualScan).focus({ preventScroll: true });
+  (ui.manualScan.hidden ? ui.startCamera.hidden ? ui.cameraToggle : ui.startCamera : ui.manualScan).focus({ preventScroll: true });
 }
 
 function confirmCameraScan() {
@@ -1341,7 +1346,7 @@ function beginCameraReading() {
   updateScanGuide();
   setControls();
   if (ui.scanMode.value !== 'auto' && isScannerSurface() &&
-      [ui.startCamera, ui.stopCamera, ui.scanModeManual, ui.scanModeAuto].includes(document.activeElement) && !ui.manualScan.disabled) {
+      [ui.startCamera, ui.cameraToggle, ui.scanModeManual, ui.scanModeAuto].includes(document.activeElement) && !ui.manualScan.disabled) {
     ui.manualScan.focus({ preventScroll: true });
   }
 }
@@ -2345,12 +2350,16 @@ function bindEvents() {
   document.addEventListener('click', (event) => {
     const button = event.target.closest('[data-action]');
     if (!button || button.disabled) return;
-    const control = { 'start-camera': ui.startCamera, 'stop-camera': ui.stopCamera, 'import-image': ui.importImage }[button.dataset.action];
+    if (button.dataset.action === 'stop-camera') {
+      if (captureActive()) stopAll();
+      return;
+    }
+    const control = { 'start-camera': ui.startCamera, 'import-image': ui.importImage }[button.dataset.action];
     if (control && !control.disabled) control.click();
   });
   ui.startCamera.addEventListener('click', () => { void prepareSound(); void startCamera(); });
   ui.autoPause.addEventListener('click', toggleAutoPause);
-  ui.stopCamera.addEventListener('click', stopAll);
+  ui.cameraToggle.addEventListener('click', toggleCamera);
   ui.manualScan.addEventListener('click', triggerManualScan);
   ui.scanModeManual.addEventListener('click', () => changeScanMode('manual'));
   ui.scanModeAuto.addEventListener('click', () => changeScanMode('auto'));

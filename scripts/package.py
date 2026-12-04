@@ -39,8 +39,9 @@ défilement global des pages, sur PC comme sur mobile.
 Scanner donne la place à l'aperçu et à un seul gros bouton, toujours au même
 endroit en bas, sous le pouce : Activer la caméra, puis Scanner en Manuel,
 ou Pause / Reprendre en Auto. Les commandes secondaires sont en haut, loin du
-pouce : Manuel / Auto, Image, Lampe et Arrêter. Sous le gros bouton :
-le dernier code lu et sa liste. Téléphone en paysage (grands
+pouce, et ne bougent pas : Manuel / Auto, Image, le bouton caméra (lecture
+caméra éteinte, Arrêter quand elle tourne) et, dans le coin, Lampe. Sous le
+gros bouton : le dernier code lu et sa liste. Téléphone en paysage (grands
 téléphones compris), l'aperçu passe à gauche, les commandes sur une ligne
 et le gros bouton à droite.
 Sur PC, la colonne de droite montre la liste active : ses compteurs, ses
