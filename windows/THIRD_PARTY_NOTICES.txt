@@ -1,0 +1,32 @@
+ScanCam Windows host — additional components
+
+ScanCam remains under the repository's MIT license. The shared barcode engine
+notices remain in THIRD_PARTY_NOTICES.txt and in the embedded ScanCam.html.
+
+Microsoft.Web.WebView2 SDK, pinned at 1.0.4370.26
+Copyright Microsoft Corporation. The package's redistribution conditions and
+disclaimer are copied verbatim from the restored package into licenses/ by
+windows/build.ps1. The packaging script fails if those terms are missing.
+Official package and license:
+https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26
+https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26/License
+
+Microsoft .NET 10 and Windows Presentation Foundation
+MIT-licensed projects; runtime components and third-party notices shipped with
+the self-contained build are copied from restored runtime packs into licenses/.
+https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
+https://github.com/dotnet/wpf/blob/main/LICENSE.TXT
+
+Microsoft Edge WebView2 Runtime
+The browser runtime is installed and maintained separately by Microsoft. ScanCam
+does not redistribute a fixed browser engine. Its installation/update terms and
+diagnostic behavior are Microsoft's; the app does not claim that all runtime
+communications cease when a local document is open.
+https://developer.microsoft.com/microsoft-edge/webview2/
+
+Windows OCR and Microsoft Store
+Windows.Media.Ocr and Windows.Services.Store are operating-system APIs. No OCR
+model, recognition server or separate commercial OCR library is bundled here.
+OCR requires a package identity and an already-installed supported OCR language.
+Store operations use Microsoft Store services; captured business data remains
+in the application profile or in files explicitly saved by the user.

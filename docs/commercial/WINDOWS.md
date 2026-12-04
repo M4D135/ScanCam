@@ -1,0 +1,218 @@
+# ScanCam — candidat Windows
+
+## État vérifiable
+
+La branche commerciale ajoute un hôte C# WPF avec WebView2 dans `windows/`.
+Il embarque le même `dist/ScanCam.html` que les autres éditions. Le projet
+cible .NET 10 LTS et Windows 10 version 2004 ou ultérieure, x64 ou ARM64.
+Cette cible de compilation n'est pas une qualification matérielle.
+
+Au début de ce lot, l'environnement Linux ne possédait ni .NET, ni Windows,
+ni WebView2, ni les outils de signature Windows. Les résultats effectivement
+obtenus après préparation de l'outillage sont consignés dans la section
+« Validation » ci-dessous ; aucun test de webcam, OCR Windows ou achat n'est
+présenté comme réalisé par la seule inspection du code.
+
+| Capacité | Archive libre sans identité MSIX | Paquet avec identité réelle |
+| --- | --- | --- |
+| Scanner commun, listes, CSV/XLSX/JSON | Développé, suit le cœur web | Identique |
+| Caméra | WebView2 HTTPS local ; essai Windows requis | Identique |
+| Enregistrement natif | Sélecteur Windows, binaire, confirmation après écriture | Identique |
+| Partage natif | Indisponible ; l'interface doit proposer Enregistrer | Indisponible ; Enregistrer reste disponible |
+| OCR | Indisponible ; saisie manuelle | Disponible uniquement si Windows possède une langue OCR adaptée |
+| Achat | Indisponible, édition gratuite | API développée ; association Partner Center et produit durable requis |
+
+## Origine, données et navigation
+
+L'origine est fixée à `https://app.scancam.invalid/ScanCam.html` par
+`SetVirtualHostNameToFolderMapping`. Le nom ne désigne pas un serveur réseau.
+Le profil est fixé au dossier `ScanCam/WebView2` du `LocalApplicationData`
+de l'utilisateur, avec la redirection de paquet appliquée par Windows pour
+une application installée. Une mise à jour doit conserver cette origine,
+ce chemin et l'identité MSIX. Le passage d'une archive libre à un MSIX utilise
+des conteneurs distincts : l'export/restauration JSON du cœur est le chemin
+de transfert, sans promesse de reprise automatique.
+
+Les navigations de premier niveau sont limitées au document embarqué ; les
+cadres sont bloqués. Chaque message doit venir de ce document, avec la bonne
+origine, le schéma et les limites attendues. Les objets hôtes génériques
+WebView2 sont désactivés. Les liens HTTP(S) explicitement ouverts sortent
+dans le navigateur système. Les requêtes HTTP(S) du lecteur vers d'autres
+origines sont refusées. Ces restrictions ne bloquent pas les API natives
+du magasin ni les mises à jour du runtime Microsoft.
+
+Une seule instance écrit dans le profil. Le passage à une autre application,
+la minimisation, le verrouillage de session et la fermeture notifient le
+cœur pour libérer la caméra ; les opérations de reconnaissance en attente
+sont annulées. Les dialogues de fichier ou du magasin font partie de
+l'opération en cours. Leur ouverture ne doit pas annuler leur propre action.
+
+## Protocole natif v2
+
+Le bootstrap annonce `platform: 'windows'` et `protocolVersion: 2`.
+Les requêtes prennent la forme `{v:2,type:'request',id,action,...}` ; les
+identifiants suivent `[A-Za-z0-9._:-]{1,64}`. Les réponses sont corrélées :
+`{v:2,type:'response',id,status,...}`. Les statuts sont `ok`, `cancelled`,
+`unavailable` et `failed`. `cancel` cible un identifiant. Les doublons,
+propriétés JSON ambiguës, schémas inconnus et messages trop grands sont
+refusés. Il n'y a pas d'exécution de code fourni par une étiquette.
+
+Les capacités fournissent les MIME CSV, JSON et XLSX réellement acceptés,
+une limite fichier de 16 Mio, une limite image de 4 Mio et de 4 millions
+de pixels. L'image OCR doit être un JPEG ou PNG cohérent avec le MIME.
+La vérification des dimensions intervient avant la conversion en bitmap.
+La reconnaissance a une limite de temps de 15 secondes ; le changement de
+document empêche une réponse ancienne d'être livrée à la nouvelle page.
+Une annulation termine l'attente de l'appelant ; le créneau du moteur natif
+reste occupé jusqu'à sa fin effective, même si Windows ne l'interrompt pas
+immédiatement. Une nouvelle image est alors refusée comme occupée, afin de
+ne pas accumuler les opérations ni libérer un bitmap encore utilisé.
+
+Pour un fichier, le JavaScript fournit uniquement un nom, un MIME admis et
+du base64. Le chemin vient du sélecteur Windows. L'extension découle du MIME,
+les noms réservés sont nettoyés. Une écriture temporaire dans le dossier
+choisi précède le remplacement ; aucun succès n'est annoncé avant la fin.
+Le partage non implémenté répond `unavailable` avec `use-save-file`.
+
+## OCR local et limites
+
+`Windows.Media.Ocr` utilise les composants Windows et les langues déjà
+installées, sans service distant et sans seconde caméra. Le code détecte
+l'identité MSIX et la disponibilité d'un moteur correspondant aux langues
+de l'utilisateur avant d'annoncer l'OCR. Une absence de langue n'entraîne
+pas un téléchargement automatique : l'utilisateur peut configurer Windows
+ou utiliser la saisie manuelle.
+
+Le résultat comporte le texte et les lignes, sans score artificiel ni
+remplacement automatique de O/0 ou I/1. La confirmation appartient au cœur
+web. Les images restent temporaires en mémoire. La disponibilité hors réseau
+est celle des composants installés ; le premier usage hors ligne n'est pas
+garanti sur un PC sans langue OCR installée.
+
+## Achat durable
+
+Une archive est gratuite par défaut. La page n'a aucune commande permettant
+de changer l'édition. Le fichier natif `store-config.json` est produit lors
+du build. `-Store` sans `-Package` produit aussi une archive de qualification
+du parcours découverte : l'édition est Store, les achats sont indisponibles
+et aucun droit payé n'est simulé. Pour un paquet commercial, une édition Store exige un nom de paquet, un Publisher et un ID
+de produit durable réels. Le hôte vérifie leur concordance avec le paquet
+Windows en cours ; une configuration invalide conserve l'édition Store
+mais signale le magasin indisponible. Aucun identifiant d'éditeur n'est
+inventé dans le dépôt.
+
+`StoreContext` est lié au HWND WPF avec `InitializeWithWindow`. Le prix
+provient de `StoreProduct.Price.FormattedPrice`. L'achat appelle l'interface
+Microsoft uniquement après une demande explicite ; l'état acheté n'est
+établi qu'après lecture des droits du magasin. La présence du SKU durable
+dans `StoreAppLicense.AddOnLicenses` est la preuve native retenue.
+`StoreLicense.IsActive` n'est pas utilisé : sa documentation précise qu'il
+renvoie toujours vrai et que la collection décrit les droits valides.
+
+`GetAppLicenseAsync` utilise le cache de licences Windows hors connexion.
+Une panne de requête ne transforme pas un droit positif connu en absence
+de droit. Une actualisation réussie sans le droit antérieurement présent
+annonce `revoked`. Les changements de licences déclenchent une actualisation.
+Une restauration relit les droits ; elle ne consomme aucun produit. La
+validation reste celle du client natif et de Microsoft Store, sans serveur
+métier. Elle n'est pas présentée comme inviolable dans un projet public.
+
+Les achats réels exigent une association Partner Center, une application
+et un add-on durable configurés pour le test, un compte de test et le paquet
+correspondant. Leur absence constitue un blocage de qualification, jamais
+une permission de simuler un achat réussi en production.
+
+## Construire
+
+Prérequis de construction : Node 24+, .NET 10 SDK, Windows avec PowerShell,
+et Windows SDK pour MSIX. Le runtime WebView2 Evergreen est requis sur le
+poste utilisateur. Un écran FR/EN explique son absence et propose le lien
+Microsoft sans téléchargement ou installation automatique.
+
+Depuis la racine :
+
+```powershell
+npm ci
+npm test
+npm run build
+dotnet run --project windows/ScanCam.ProtocolTests --configuration Release
+pwsh -File windows/build.ps1
+pwsh -File windows/build.ps1 -Store
+```
+
+Le script lit la version de `package.json`, lance les tests de protocole,
+publie une application autonome .NET et produit l'archive libre, puis
+l'archive de découverte Store si la seconde commande est demandée. La version
+de WebView2 est verrouillée à `1.0.4370.26`. Le fichier NuGet
+`packages.lock.json` généré et vérifié accompagne les sources ; le script
+de construction impose `RestoreLockedMode=true`.
+
+Pour un paquet, fournir les valeurs réellement réservées dans Partner
+Center ou celles d'une identité de développement explicitement choisie :
+
+```powershell
+pwsh -File windows/build.ps1 -Package -Store `
+  -IdentityName $scancamIdentityName `
+  -Publisher $scancamPublisher `
+  -PublisherDisplayName $scancamPublisherDisplayName `
+  -ProductStoreId $scancamDurableProductId
+```
+
+Les variables représentent des valeurs existantes ; ce ne sont pas des
+identités de démonstration à publier. Ajouter `-Runtime win-arm64` pour la
+seconde architecture. Le script crée les tailles d'icône nécessaires à
+partir de l'icône du projet, valide le manifeste avec MakeAppx et produit
+un **MSIX non signé**. Il ne crée ni certificat, ni achat, ni soumission,
+ni release. Le répertoire de disposition du paquet est conservé pour
+l'enregistrement de développement autorisé et les essais OCR.
+
+## Validation
+
+Exécution locale effectuée sur Linux Debian 13, SDK .NET 10.0.404 et runtime
+10.0.15, sources de la branche commerciale basées sur `632ba88` : **46
+contrôles du protocole réussis**. Les manifestes/projets XAML sont également
+analysés comme XML valide. Le SDK a été téléchargé depuis la source officielle
+et son SHA-512 vérifié.
+
+La compilation WPF vers `net10.0-windows10.0.19041.0/win-x64` a réussi
+avec **zéro avertissement et zéro erreur**. La publication autonome x64 et
+le script `windows/build.ps1 -Store` ont également été exécutés, avec le
+verrouillage NuGet activé et PowerShell 7.7.0 installé temporairement depuis
+sa distribution officielle vérifiée par SHA-256. L'archive produite contient
+un exécutable PE x64, le lecteur HTML, les ressources .NET/WebView2, la
+configuration de découverte Store et les notices de redistribution.
+
+Il s'agit d'une construction croisée sur Linux, **pas d'une exécution Windows**.
+Le navigateur, la caméra, l'OCR, les dialogues et les achats n'ont pas été
+qualifiés sur Windows. Le MSIX n'est pas construit : l'identité réelle et
+les informations Partner Center ne sont pas fournies. Les archives finales
+doivent être régénérées après le dernier build du cœur partagé et reliées
+au commit intégré dans `docs/commercial/VALIDATION.md`.
+
+La suite porte sur les origines, URI externes, versions,
+identifiants, tailles, propriétés JSON dupliquées, base64, conservation
+des identifiants texte et noms de fichiers Windows. Ces essais ne couvrent
+pas un moteur WebView2, une webcam, le sélecteur système ou le magasin.
+
+Recette physique à effectuer avec le candidat construit : installation
+et mise à jour ; refus puis acceptation caméra ; caméra occupée ; webcam
+intégrée et USB ; bascule/fenêtre réduite/verrouillage ; export rouvert
+CSV/XLSX/JSON ; annulation du sélecteur ; stockage plein ; reprise après
+fermeture ; OCR avec/sans langue ; hors réseau ; achat/restauration/retour
+du magasin avec compte de test ; droit conservé hors réseau ; révocation ;
+clavier, thème et texte agrandi. Un résultat doit préciser appareil,
+Windows/runtime, paquet et commit.
+
+## Sources primaires consultées le 4 décembre 2026
+
+- [Contenu local WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/working-with-local-content)
+- [Sécurité WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/security)
+- [OCR Windows et identité de paquet](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr)
+- [Langues OCR installées](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine.availablerecognizerlanguages)
+- [StoreContext dans une application de bureau](https://learn.microsoft.com/en-us/windows/uwp/monetize/in-app-purchases-and-trials)
+- [Licences hors connexion](https://learn.microsoft.com/en-us/uwp/api/windows.services.store.storecontext.getapplicenseasync)
+- [Droits durables valides](https://learn.microsoft.com/en-us/uwp/api/windows.services.store.storeapplicense.addonlicenses)
+- [Limite de StoreLicense.IsActive](https://learn.microsoft.com/en-us/uwp/api/windows.services.store.storelicense.isactive)
+- [Construction MSIX manuelle](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-manual-conversion)
+- [.NET 10 LTS](https://dotnet.microsoft.com/en-us/platform/support/policy)
+- [WebView2 1.0.4370.26 et licence](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26/License)

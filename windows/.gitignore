@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+output/
+store-config.json
+*.pfx
+*.p12
+*.cer
+*.msix
+*.msixbundle
+
