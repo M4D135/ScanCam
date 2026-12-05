@@ -152,7 +152,7 @@ def verify_archive(download, work, output, report):
     return result
 
 
-def tool(name, command, work, report, timeout=60, cap=65536):
+def tool(name, command, work, report, timeout=60, cap=65536, expected_codes=(0,)):
     out, err = work / f"{name}.stdout", work / f"{name}.stderr"
     started = time.monotonic()
     with out.open("wb") as stdout, err.open("wb") as stderr:
@@ -171,7 +171,7 @@ def tool(name, command, work, report, timeout=60, cap=65536):
     report["tools"].append({"name": name, "returnCode": process.returncode,
                             "stdoutBytes": out.stat().st_size, "stdoutSha256": digest(out),
                             "stderr": clipped(err.read_text(errors="replace"))})
-    require(process.returncode == 0, f"{name} failed with code {process.returncode}")
+    require(process.returncode in expected_codes, f"{name} failed with code {process.returncode}")
     return out, err
 
 
@@ -221,12 +221,14 @@ def inspect(args, output):
         require("Xcode 26.2" in report["xcode"] and "17C52" in report["xcode"], "Expected the CI12 Xcode version")
         help_dir = output / "tool-help"
         help_dir.mkdir()
-        for name, command, flags in [
+        for name, command, flags, expected_codes in [
                 ("xcresult-export", ["xcrun", "xcresulttool", "help", "export", "diagnostics"],
-                 ("--path", "--output-path")),
+                 ("--path", "--output-path"), (0,)),
                 ("log-show", ["/usr/bin/log", "help", "show"],
-                 ("--archive", "--start", "--end", "--predicate", "--style", "--timezone", "--info", "--debug"))]:
-            out, err = tool(f"{name}-help", command, work, report)
+                 ("usage: log show [options] <archive>", "--start", "--end", "--predicate", "--style",
+                  "--timezone", "--[no-]info", "--[no-]debug"), (0, 64))]:
+            # macOS log's help returns EX_USAGE (64); actual decoding still requires 0.
+            out, err = tool(f"{name}-help", command, work, report, expected_codes=expected_codes)
             help_text = out.read_text() + err.read_text()
             require(all(flag in help_text for flag in flags), f"Required Apple CLI option missing for {name}")
             (help_dir / f"{name}.txt").write_text(help_text)
@@ -243,9 +245,9 @@ def inspect(args, output):
         events = []
         for index, archive in enumerate(archives):
             raw, _ = tool(f"log-show-{index}", [
-                "/usr/bin/log", "show", "--archive", str(archive), "--style", "json",
+                "/usr/bin/log", "show", "--style", "json",
                 "--start", START, "--end", END, "--timezone", "UTC", "--info", "--debug",
-                "--predicate", PREDICATE], work, report, timeout=90, cap=32 * 1024 * 1024)
+                "--predicate", PREDICATE, str(archive)], work, report, timeout=90, cap=32 * 1024 * 1024)
             events.extend(read_events(raw, archive.relative_to(exported).as_posix(), report))
         events.sort(key=lambda event: (event["timestampUTC"], event["archive"]))
         total = len(events)

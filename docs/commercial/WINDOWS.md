@@ -7,13 +7,13 @@ Il embarque le même `dist/ScanCam.html` que les autres éditions. Le projet
 cible .NET 10 LTS et Windows 10 version 2004 ou ultérieure, x64 ou ARM64.
 Cette cible de compilation n'est pas une qualification matérielle.
 
-Au onzième passage CI, les deux véritables applications WPF ont démarré
+Au treizième passage CI, les deux véritables applications WPF ont démarré
 sous un jeton standard vérifié, avec WebView2 **158.0.4370.45**, un profil
 temporaire effectif et un port de diagnostic exclusivement loopback.
 **Quatre contrôles sur huit ont réussi par édition** : environnement,
 lancement, document/pont natif réel et collecte manuelle avec relecture.
-Le cinquième atteint le vrai sélecteur Windows, puis le pilote échoue à
-identifier son bouton Annuler. L'annulation, l'export et la persistance
+Le cinquième atteint le vrai sélecteur Windows, mais le client UI Automation
+n'expose pas ses contrôles Win32 Save/Cancel/nom de fichier. L'annulation, l'export et la persistance
 ne sont donc pas encore qualifiés. Les fenêtres sont désormais capturées
 en entier à **1008 × 704**, sans redimensionnement de pixels ; ce n'est pas
 une preuve de capture au format 1366 × 768.
@@ -282,8 +282,7 @@ réexécute pas de `fetch` dans la page : la politique livrée
 
 Après l'échec UI Automation de CI11, le pilote consigne les propriétés
 d'au plus 128 boutons, éditeurs et listes combinées du seul dialogue natif
-de ce processus. Il ne relève pas les éléments de la liste de fichiers ou
-les valeurs des champs. Le ciblage exige un contrôle unique, visible et
+de ce processus. Les valeurs des champs ne sont pas relevées. Le ciblage exige un contrôle unique, visible et
 activé, par identifiant ou par libellé exact déjà observé (`Save`, `Cancel`,
 `File name:`). Le nom de fichier peut aussi être le seul éditeur du conteneur
 `FileNameControlHost`. Le processus et, lorsqu'il existe, le HWND enfant
@@ -292,7 +291,21 @@ pour les boutons, et le champ de nom doit offrir un `ValuePattern` modifiable :
 après saisie, le chemin relu doit être la destination neuve autorisée dans le
 dossier du test. Aucun clic global, raccourci clavier ou appel simulant le
 résultat du sélecteur n'est utilisé. Un diagnostic JSON borné accompagne
-la capture même si la sélection échoue ; cette reprise attend sa relance.
+la capture même si la sélection échoue ; les traces de CI13 en décrivent
+le résultat ci-dessous.
+
+La reprise après CI13 charge explicitement l'assembly Microsoft
+`UIAutomationClientsideProviders` de .NET Framework et l'enregistre avec
+`ClientSettings.RegisterClientSideProviderAssembly`, uniquement dans le
+processus externe du pilote. Le nom attendu de l'assembly est vérifié ;
+sa version et son jeton public doivent correspondre à ceux du client UIA
+Microsoft installé.
+Une méthode C# ordinaire appelle cette API ; l'initialisation automatique
+des proxys inspecte la pile appelante et ne réessaie pas après un échec.
+Le rapport conserve l'identité, l'emplacement et le résultat effectif de
+l'enregistrement. Il n'y a pas de fournisseur maison ni de repli par clic,
+message Win32, registre, élévation ou modification du code produit.
+Cette correction du client de test attend sa qualification en CI.
 
 Les rapports se trouvent dans `windows/output/integration/`, avec un
 `summary.json` par édition, les versions observées, empreintes, réponses
@@ -417,6 +430,31 @@ inventaire et état d'échec en vues WebView2/fenêtre, ainsi que le dialogue
 natif. Les résultats restent ceux d'une VM Windows Server 2025, sans caméra
 physique ni magasin associé.
 
+CI13 reproduit les quatre réussites des deux éditions avec le HTML commun
+actualisé : **1 770 182 octets**, SHA-256
+`143e900c31dfd2424ab9bd8f35e3022930885eaa3489e91109571d0bc032c49e`.
+Les diagnostics UIA du dialogue sont cette fois conservés. Ils montrent
+**34 contrôles par édition** : neuf boutons du contenu DirectUI et
+25 éditeurs de propriétés de colonnes ou de recherche. Aucun ne représente
+Save, Cancel ou le champ de nom de fichier, bien que leurs images montrent
+ces contrôles visibles. Aucun candidat n'a donc été rejeté à cause du
+libellé ou de l'unicité. Ce résultat soutient la piste d'un fournisseur
+client Win32 manquant ; il ne mesure pas à lui seul le chargement effectif
+de l'assembly. La reprise décrite plus haut rend cet enregistrement explicite
+et observable. Les captures du sélecteur mesurent **625 × 480**, sans
+troncature ; les autres dimensions et l'isolation restent conformes à CI11.
+
+| Contrôle CI13 | Gratuit | Découverte Store |
+| --- | --- | --- |
+| Environnement et distribution publiée | Réussi | Réussi |
+| WPF réel, jeton standard, profil et port vérifiés | Réussi | Réussi |
+| Document, version, pont, capacités et droits réels | Réussi | Réussi |
+| Collecte manuelle puis relecture | Réussi | Réussi |
+| Annulation du sélecteur natif | Échec du client UIA | Échec du client UIA |
+| Export JSON natif et relecture du fichier | Non atteint | Non atteint |
+| Fermeture et relance avec persistance | Non atteint | Non atteint |
+| Absence d'erreur de page et fermeture finale | Non atteint | Non atteint |
+
 Un échec du lancement, de l'isolation, du pont, du sélecteur ou de la
 persistance donne un code de sortie non nul. Les artefacts sont à récupérer
 même en cas d'échec.
@@ -450,6 +488,9 @@ et [zone de travail Windows](https://learn.microsoft.com/en-us/dotnet/api/system
 Pour le ciblage du dialogue : [portée des AutomationId](https://learn.microsoft.com/en-us/dotnet/framework/ui-automation/use-the-automationid-property),
 [TryGetCurrentPattern](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.trygetcurrentpattern)
 et [IsChild](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-ischild).
+Pour les fournisseurs Win32 : [support Microsoft des contrôles standard](https://learn.microsoft.com/en-us/dotnet/framework/ui-automation/ui-automation-support-for-standard-controls),
+[RegisterClientSideProviderAssembly](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.clientsettings.registerclientsideproviderassembly)
+et [implémentation officielle du chargement des proxys](https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/UIAutomation/UIAutomationClient/MS/Internal/Automation/ProxyManager.cs).
 
 ## Validation
 
@@ -567,6 +608,20 @@ Les diagnostics et les dix PNG sont dans `artifacts/ci11-windows/`. Le HTML
 rouvert dans les deux publications reste identique aux **1 769 783 octets**
 et au SHA-256 `362aa8186c202e88c079c48374c1f12d884f39c26a6e0933d468380746c06136`
 attendus, également retrouvés par le contrôle du document exécuté via CDP.
+
+Le [treizième passage CI, exécution 47500141182](https://github.com/M4D135/ScanCam/actions/runs/47500141182),
+au commit `b1d43408c48bca65c635dfc6a5055c7925247cc3`, réussit les builds,
+contrôles du protocole et prérequis, puis son job Windows `145612104795`
+s'arrête au cinquième contrôle comme décrit ci-dessus. L'[artefact 15923889478](https://github.com/M4D135/ScanCam/actions/runs/47500141182/artifacts/15923889478)
+a été vérifié avant extraction bornée : **292 043 706 octets**, SHA-256
+`f427a15078d21cb4af50a4f5304df8bf624e748442f60bec7549dad9a9de6cec`.
+Les diagnostics, les deux JSON UIA et les dix PNG sont dans
+`artifacts/ci13-windows/`. Aucun export n'a été créé. Les deux fichiers HTML rouverts
+dans les publications et les deux documents exécutés via CDP ont les
+**1 770 182 octets** et le SHA-256
+`143e900c31dfd2424ab9bd8f35e3022930885eaa3489e91109571d0bc032c49e`
+attendus. Les profils temporaires ont été supprimés ; aucune donnée d'un
+profil utilisateur existant n'a été utilisée pour ces parcours.
 
 ### Archives locales du candidat, reconstruites le 4 décembre 2026
 

@@ -157,11 +157,16 @@ Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.Windows.Forms
-Add-Type -TypeDefinition @'
+Add-Type -ReferencedAssemblies @([Windows.Automation.AutomationElement].Assembly.Location, [Windows.Automation.AutomationPattern].Assembly.Location) -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
 public static class ScanCamSmokeWindows {
+    // Use a normal managed call frame for the Framework proxy loader. Dynamic
+    // PowerShell call sites are not a reliable place for its caller inspection.
+    public static void RegisterClientProviders(System.Reflection.AssemblyName assembly) {
+        System.Windows.Automation.ClientSettings.RegisterClientSideProviderAssembly(assembly);
+    }
     public delegate bool EnumCallback(IntPtr hwnd, IntPtr state);
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumCallback callback, IntPtr state);
@@ -294,7 +299,8 @@ if ($dialog.Current.ProcessId -ne $TargetProcessId -or [IntPtr]::new($dialog.Cur
 }
 $evidence = [ordered]@{ format = 'scancam-native-file-dialog/v1'; action = $Mode; status = 'observed'
     dialog = @{ name = $dialog.Current.Name; className = $dialog.Current.ClassName; processId = $dialog.Current.ProcessId; nativeHandle = $dialogHandle.ToInt64() }
-    screenshot = (Save-WindowCapture $dialogHandle); controls = @(); selections = @() }
+    screenshot = (Save-WindowCapture $dialogHandle); controls = @(); selections = @()
+    clientProviders = @{ status = 'not-started'; method = 'ClientSettings.RegisterClientSideProviderAssembly' } }
 $script:observedControls = @()
 
 function Describe-Control($element) {
@@ -380,6 +386,20 @@ function Find-FileName {
 }
 
 try {
+    # Register only the Microsoft Framework providers, in this external client
+    # process. No registry, app code, desktop policy or access token is changed.
+    Add-Type -AssemblyName UIAutomationClientsideProviders
+    $providerAssembly = [UIAutomationClientsideProviders.UIAutomationClientSideProviders].Assembly
+    $providerName = $providerAssembly.GetName()
+    $clientName = [Windows.Automation.AutomationElement].Assembly.GetName()
+    $evidence.clientProviders.assembly = $providerName.FullName
+    $evidence.clientProviders.location = $providerAssembly.Location
+    if ($providerName.Name -ine 'UIAutomationClientsideProviders' -or $providerName.Version -ne $clientName.Version -or
+        [Convert]::ToBase64String($providerName.GetPublicKeyToken()) -cne [Convert]::ToBase64String($clientName.GetPublicKeyToken())) {
+        throw 'The Win32 UI Automation providers must match the Microsoft Framework client identity and version.'
+    }
+    [ScanCamSmokeWindows]::RegisterClientProviders($providerName)
+    $evidence.clientProviders.status = 'registered'
     $controlDeadline = [DateTime]::UtcNow.AddSeconds(10)
     $button = $null; $name = $null
     do {
