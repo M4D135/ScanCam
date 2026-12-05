@@ -33,7 +33,8 @@ import WebKit
         self.send = send
         super.init()
         purchases = NativePurchases(legacy: legacy) { [weak self] fields in
-            var event = fields; event["v"] = 2; event["type"] = "entitlement"; self?.send(event)
+            guard let self, !self.closed else { return }
+            var event = fields; event["v"] = 2; event["type"] = "entitlement"; self.send(event)
         }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("exports-v2", isDirectory: true)
         queue.async {

@@ -14,17 +14,30 @@ import StoreKit
     private var observer: Task<Void, Never>?
     private var catalogueTask: Task<Product?, Never>?
     private var catalogueGeneration = 0
+    private var closed = false
+    private let productLoader: @MainActor () async -> Product?
     var configured: Bool { NativeProtocol.storeEdition && !NativeProtocol.productID.isEmpty }
 
-    init(legacy: Bool, changed: @escaping ([String: Any]) -> Void) {
+    init(legacy: Bool, productLoader: @escaping @MainActor () async -> Product? = {
+        let products = try? await Product.products(for: [NativeProtocol.productID])
+        return products?.first { $0.type == .nonConsumable }
+    }, changed: @escaping ([String: Any]) -> Void) {
         self.legacy = legacy
         self.changed = changed
+        self.productLoader = productLoader
         self.state = legacy ? "purchased" : "discovery"
         if NativeProtocol.storeEdition {
             observer = Task { [weak self] in
+                guard !Task.isCancelled else { return }
                 for await result in Transaction.updates {
-                    guard let self, !Task.isCancelled else { break }
+                    guard let self else {
+                        if case .verified(let transaction) = result,
+                           transaction.productID == NativeProtocol.productID,
+                           transaction.productType == .nonConsumable { await transaction.finish() }
+                        break
+                    }
                     await self.receive(result)
+                    if self.closed || Task.isCancelled { break }
                 }
             }
         }
@@ -40,6 +53,7 @@ import StoreKit
     }
 
     private func publish(_ state: String) {
+        guard !closed else { return }
         self.state = state
         changed(snapshot())
     }
@@ -48,6 +62,9 @@ import StoreKit
         switch result {
         case .verified(let transaction):
             guard transaction.productID == NativeProtocol.productID, transaction.productType == .nonConsumable else { return }
+            // A delivered Store result may outlive this service. Acknowledge a
+            // verified transaction without reviving the closed instance.
+            guard !closed else { await transaction.finish(); return }
             generation += 1
             owned = transaction.revocationDate == nil
             publish(owned || legacy ? "purchased" : "revoked")
@@ -59,16 +76,18 @@ import StoreKit
     }
 
     func refresh(restore: Bool = false, loadCatalogue: Bool = true) async -> [String: Any] {
-        guard configured else { return snapshot() }
+        guard !closed, configured else { return snapshot() }
         if restore {
             // Only called by the explicit Restore button; never silently prompts for Store login.
             do { try await AppStore.sync() }
             catch { publish("unavailable"); return snapshot() }
+            guard !closed else { return snapshot() }
         }
         let startedGeneration = generation
         var confirmed = false
         var unverified = false
         for await result in Transaction.currentEntitlements {
+            guard !closed else { return snapshot() }
             switch result {
             case .verified(let transaction):
                 if transaction.productID == NativeProtocol.productID && transaction.productType == .nonConsumable && transaction.revocationDate == nil {
@@ -78,6 +97,7 @@ import StoreKit
                 if transaction.productID == NativeProtocol.productID { unverified = true }
             }
         }
+        guard !closed else { return snapshot() }
         if unverified && !confirmed {
             publish("unavailable")
         } else if startedGeneration == generation {
@@ -90,18 +110,19 @@ import StoreKit
     }
 
     func loadProducts() async {
-        guard configured else { return }
+        guard !closed, configured else { return }
         if catalogueTask == nil {
             catalogueGeneration += 1
+            let load = productLoader
             catalogueTask = Task {
-                let products = try? await Product.products(for: [NativeProtocol.productID])
-                return products?.first { $0.type == .nonConsumable }
+                guard !Task.isCancelled else { return nil }
+                return await load()
             }
         }
         let started = catalogueGeneration
         guard let task = catalogueTask else { return }
         let found = await task.value
-        guard started == catalogueGeneration else { return }
+        guard !closed, started == catalogueGeneration else { return }
         catalogueTask = nil
         product = found
         price = product?.displayPrice
@@ -111,18 +132,28 @@ import StoreKit
     }
 
     func purchase() async -> (String, [String: Any]) {
+        guard !closed else { return ("cancelled", snapshot()) }
         guard configured else { publish("unavailable"); return ("unavailable", snapshot()) }
         if owned || legacy { return ("ok", snapshot()) }
         _ = await refresh()
-        guard !Task.isCancelled else { return ("cancelled", snapshot()) }
+        guard !closed, !Task.isCancelled else { return ("cancelled", snapshot()) }
         if owned || legacy { return ("ok", snapshot()) }
         guard let product else { publish("unavailable"); return ("unavailable", snapshot()) }
         publish("purchasing")
+        guard !closed, !Task.isCancelled else { return ("cancelled", snapshot()) }
         do {
             switch try await product.purchase() {
             case .success(let result):
                 switch result {
                 case .verified(let transaction):
+                    // Finish a late verified purchase even after close. Its
+                    // entitlement will be read by the next live service; this
+                    // closed snapshot and its event stream remain unchanged.
+                    guard !closed else {
+                        if transaction.productID == NativeProtocol.productID,
+                           transaction.productType == .nonConsumable { await transaction.finish() }
+                        return ("cancelled", snapshot())
+                    }
                     guard transaction.productID == NativeProtocol.productID, transaction.productType == .nonConsumable,
                           transaction.revocationDate == nil else {
                         publish("unavailable"); return ("failed", snapshot())
@@ -131,22 +162,29 @@ import StoreKit
                     owned = true
                     publish("purchased")
                     await transaction.finish()
-                    return ("ok", snapshot())
+                    return (closed ? "cancelled" : "ok", snapshot())
                 case .unverified:
-                    publish("unavailable"); return ("failed", snapshot())
+                    publish("unavailable"); return (closed ? "cancelled" : "failed", snapshot())
                 }
             case .pending:
-                publish("pending"); return ("ok", snapshot())
+                publish("pending"); return (closed ? "cancelled" : "ok", snapshot())
             case .userCancelled:
                 publish("cancelled"); return ("cancelled", snapshot())
             @unknown default:
-                publish("unavailable"); return ("unavailable", snapshot())
+                publish("unavailable"); return (closed ? "cancelled" : "unavailable", snapshot())
             }
         } catch {
             publish("unavailable")
-            return (Task.isCancelled ? "cancelled" : "unavailable", snapshot())
+            return (closed || Task.isCancelled ? "cancelled" : "unavailable", snapshot())
         }
     }
 
-    func close() { observer?.cancel(); observer = nil; catalogueTask?.cancel(); catalogueTask = nil }
+    func close() {
+        guard !closed else { return }
+        closed = true
+        generation += 1
+        catalogueGeneration += 1
+        observer?.cancel(); observer = nil
+        catalogueTask?.cancel(); catalogueTask = nil
+    }
 }

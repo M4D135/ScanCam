@@ -36,7 +36,9 @@ final class StoreKitIntegrationTests: XCTestCase {
         session.disableDialogs = true
         trace.capture("local session configured", session: session)
 
-        let first = NativePurchases(legacy: false) { fields in
+        let first = NativePurchases(legacy: false, productLoader: {
+            await Self.readLocalProduct(trace: trace, service: "first")
+        }) { fields in
             trace.record("first service entitlement", fields: fields)
         }
         services.append(first)
@@ -91,14 +93,17 @@ final class StoreKitIntegrationTests: XCTestCase {
         XCTAssertTrue(unfinished.isEmpty, "NativePurchases must finish the successful transaction.")
 
         first.close()
-        let revoked = expectation(description: "The new service receives the local refund")
+        assertEntitlement(first.snapshot(), state: "purchased", owned: true, source: "store")
+        var revoked: XCTestExpectation?
         var receivedRevocation = false
-        let restoredService = NativePurchases(legacy: false) { fields in
+        let restoredService = NativePurchases(legacy: false, productLoader: {
+            await Self.readLocalProduct(trace: trace, service: "restored")
+        }) { fields in
             trace.record("restored service entitlement", fields: fields)
             if fields["state"] as? String == "revoked", fields["owned"] as? Bool == false,
                fields["source"] as? String == "none", !receivedRevocation {
                 receivedRevocation = true
-                revoked.fulfill()
+                revoked?.fulfill()
             }
         }
         services.append(restoredService)
@@ -111,8 +116,10 @@ final class StoreKitIntegrationTests: XCTestCase {
         XCTAssertEqual(session.allTransactions().map(\.identifier), [transaction.identifier],
                        "Restoration must recover the existing purchase without buying again.")
 
+        let refundReceived = expectation(description: "The new service receives the local refund")
+        revoked = refundReceived
         try session.refundTransaction(identifier: transaction.identifier)
-        await fulfillment(of: [revoked], timeout: 15)
+        await fulfillment(of: [refundReceived], timeout: 15)
         trace.capture(receivedRevocation ? "refund received" : "refund callback timeout",
                       session: session, fields: restoredService.snapshot())
         XCTAssertTrue(receivedRevocation)
@@ -130,6 +137,23 @@ final class StoreKitIntegrationTests: XCTestCase {
         evidence.name = "Local StoreKit qualification scope"
         evidence.lifetime = .keepAlways
         add(evidence)
+    }
+
+    /// Calls the real StoreKit catalogue API. These boundaries distinguish a
+    /// catalogue wait from sync/entitlement work without replacing restoration.
+    @MainActor private static func readLocalProduct(trace: LocalStoreKitTrace, service: String) async -> Product? {
+        trace.record("\(service) catalogue: start")
+        do {
+            let products = try await Product.products(for: [NativeProtocol.productID])
+            let product = products.first { $0.type == .nonConsumable }
+            trace.record("\(service) catalogue: complete", fields: ["found": product != nil, "cancelled": Task.isCancelled])
+            return product
+        } catch {
+            let error = error as NSError
+            trace.record("\(service) catalogue: failed", fields: ["errorDomain": error.domain,
+                         "errorCode": error.code, "cancelled": Task.isCancelled])
+            return nil
+        }
     }
 
     @MainActor private func assertEntitlement(_ value: [String: Any], state: String, owned: Bool,

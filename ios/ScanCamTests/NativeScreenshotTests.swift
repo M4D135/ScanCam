@@ -64,26 +64,10 @@ final class NativeScreenshotTests: XCTestCase {
                     captures.append(capture)
                 }
             }
-            _ = try await action(web, name: "export", value: "")
-            var exportSelector: UIDocumentPickerViewController?
-            try await until("Actual native export selector", seconds: 15) {
-                exportSelector = self.windows().compactMap { self.documentPicker($0.rootViewController) }.first
-                guard let selector = exportSelector else { return false }
-                return selector.viewIfLoaded?.window != nil && !selector.isBeingPresented && selector.transitionCoordinator == nil
-            }
-            // Files runs in a remote view service. Controller existence can
-            // precede the end of its presentation and the filename footer.
-            // Preserve the actual UI; allow its initial loading to settle.
-            try await Task.sleep(nanoseconds: 2_000_000_000)
-            let selector = try XCTUnwrap(exportSelector)
-            guard selector.viewIfLoaded?.window != nil, !selector.isBeingPresented, selector.transitionCoordinator == nil else {
-                throw HarnessError.failed("Native export selector presentation did not remain settled")
-            }
-            captures.append(try await checkpoint(output, id: "\(runID)-\(captures.count)",
-                name: "en-native-file-picker", proof: ["language": "en", "nativeDialog": "UIDocumentPickerViewController export selector",
-                    "presentationCompleted": true, "settleMilliseconds": 2000, "saveVerified": false]))
-            // The final selector is left visible until the test host exits. Its
-            // presentation proves no save, user cancellation or Store purchase.
+            // These eight app views remain valid evidence even if the separate
+            // XCUITest cannot obtain a ready remote Files service afterwards.
+            // The ordinary UI test relaunches the same app with its persisted
+            // fictional inventory; no fixture hook is added to production.
             report["screenshots"] = captures
             report["status"] = "passed"
             try write(report, to: output.appendingPathComponent("done.json"))
@@ -136,15 +120,6 @@ final class NativeScreenshotTests: XCTestCase {
     @MainActor private func findWebView(_ view: UIView) -> WKWebView? {
         if let web = view as? WKWebView { return web }
         return view.subviews.lazy.compactMap { self.findWebView($0) }.first
-    }
-    @MainActor private func documentPicker(_ controller: UIViewController?) -> UIDocumentPickerViewController? {
-        guard let controller else { return nil }
-        if let picker = controller as? UIDocumentPickerViewController { return picker }
-        if let picker = documentPicker(controller.presentedViewController) { return picker }
-        for child in controller.children {
-            if let picker = documentPicker(child) { return picker }
-        }
-        return nil
     }
     private func quote(_ value: String) -> String {
         let data = try! JSONSerialization.data(withJSONObject: [value])

@@ -5,7 +5,10 @@ import UIKit
 final class NativeProtocolTests: XCTestCase {
     @MainActor func testVisionRecognizesASyntheticPrintedLabelThroughTheBridge() throws {
         // A simulator test of the actual local Vision path, not physical-camera qualification.
-        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1000, height: 240))
+        // The fixture is defined in pixels, independent of the simulator's Retina scale.
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1000, height: 240), format: format)
         let picture = renderer.image { context in
             UIColor.white.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 1000, height: 240))
@@ -13,6 +16,9 @@ final class NativeProtocolTests: XCTestCase {
                 .font: UIFont.monospacedSystemFont(ofSize: 64, weight: .medium), .foregroundColor: UIColor.black
             ])
         }
+        let image = try XCTUnwrap(picture.cgImage)
+        XCTAssertEqual(image.width, 1000)
+        XCTAssertEqual(image.height, 240)
         let bytes = try XCTUnwrap(picture.pngData())
         let delivered = expectation(description: "Local OCR bridge reply")
         var response: [String: Any]?
@@ -23,12 +29,25 @@ final class NativeProtocolTests: XCTestCase {
                 delivered.fulfill()
             }
         }
+        let started = ProcessInfo.processInfo.systemUptime
         services.request(NativeRequest(id: "ocr-fixture", action: "ocr", name: nil,
             mime: "image/png", base64: bytes.base64EncodedString(), text: nil))
         wait(for: [delivered], timeout: 20)
+        let diagnostics: [String: Any] = [
+            "fixture": "synthetic SCANCAM 123456; no physical camera",
+            "widthPixels": image.width, "heightPixels": image.height, "rendererScale": picture.scale,
+            "pngBytes": bytes.count, "elapsedSeconds": ProcessInfo.processInfo.systemUptime - started,
+            "nativeOCRTimeoutSeconds": 15, "nativeResponse": response ?? [:]
+        ]
+        let diagnosticJSON = String(data: try JSONSerialization.data(withJSONObject: diagnostics, options: [.sortedKeys]), encoding: .utf8)!
+        let attachment = XCTAttachment(string: diagnosticJSON)
+        attachment.name = "Vision synthetic fixture and native response"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        print("SCANCAM_VISION_FIXTURE \(diagnosticJSON)")
         services.close()
-        XCTAssertEqual(response?["status"] as? String, "ok")
-        XCTAssertTrue((response?["text"] as? String ?? "").uppercased().contains("SCANCAM"))
+        XCTAssertEqual(response?["status"] as? String, "ok", diagnosticJSON)
+        XCTAssertTrue((response?["text"] as? String ?? "").uppercased().contains("SCANCAM"), diagnosticJSON)
         XCTAssertEqual(response?["v"] as? Int, 2)
     }
 

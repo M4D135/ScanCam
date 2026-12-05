@@ -2,7 +2,7 @@
 
 ## Résultat et portée
 
-Le parcours natif d’achat du produit non consommable ScanCam a réussi dans **StoreKit Testing local dans Xcode**, lors de CI6 puis de CI7. CI7 exécute ce test seul sur une VM et un simulateur neufs. Ces deux résultats sont rattachés aux commits indiqués ci-dessous ; ils ne valent pas qualification automatique d’un futur binaire.
+Le parcours natif d’achat du produit non consommable ScanCam a réussi dans **StoreKit Testing local dans Xcode**, lors de CI6 puis de CI7. CI7 exécute ce test seul sur une VM et un simulateur neufs. La répétition CI9 a ensuite échoué pendant la restauration, comme détaillé ci-dessous. Les deux réussites restent rattachées à leurs commits ; elles ne valent pas qualification automatique d’un futur binaire.
 
 Le test appelle directement le service Swift de production `NativePurchases`. Il vérifie l’achat, la fin de transaction, la restauration dans une nouvelle instance du service, puis la réception d’un remboursement simulé et la révocation du droit. La fixture est locale ; son prix **0,01 USD, affiché `$0.01`, est fictif**. Il ne prouve aucun tarif réel, notamment le tarif commercial envisagé de 2,99 €.
 
@@ -29,7 +29,19 @@ La durée d’achat inclut les opérations effectuées par `NativePurchases.purc
 
 Les exécutions utilisent Xcode 26.2, build `17C52`, et un simulateur iPhone 17 Pro sous iOS 26.2. L’édition magasin est activée par `SCANCAM_STORE_EDITION=YES`, la signature est désactivée pour ce test de simulateur et les tests sont exécutés en série.
 
-## Assertions effectivement passées
+## Répétition CI9 : échec de restauration
+
+Le [job StoreKit CI9, 145596772949](https://github.com/M4D135/ScanCam/actions/runs/47495236739/job/145596772949), au commit `1e1967e464c680c53d3343666e7f89cb579c42cb`, a terminé en échec : **un test, trois assertions en échec**, durée 31,250 s. La suite va de 08:44:35,437 à 08:45:06,688 en heure de Paris le 5 décembre 2026 ; les journaux bruts restent en UTC. Le test, sa fixture et `NativePurchases.swift` étaient strictement identiques à CI7, avec l’interface HTML mise à jour.
+
+L’achat natif a terminé en 2,207759 s. Les assertions sur la transaction vérifiée `.xcode` et l’absence de transaction inachevée ont passé. La nouvelle instance a ensuite publié `purchased`, `owned=true`, `source=store`, mais l’appel complet `refresh(restore: true)` a dépassé sa borne de 20 secondes. Ce callback ne prouve pas l’achèvement de la restauration. Le remboursement n’a pas été atteint ; l’état final de nettoyage contient bien `transactions: []`.
+
+La troisième assertion, « unwaited expectation » pour le remboursement, est secondaire : l’attente était créée avant la restauration susceptible de lever une erreur. Une notification `unavailable`, toujours `owned=true`, apparaît aussi après la fermeture. Le code autorisait notamment une publication tardive du catalogue : `close()` annulait sa tâche sans invalider sa génération. **Ce défaut de fermeture est distinct de la cause initiale du timeout, qui reste indéterminée.**
+
+Preuve téléchargée et vérifiée : [artefact 15923005566](https://github.com/M4D135/ScanCam/actions/runs/47495236739/artifacts/15923005566), **65 949 855 octets**, SHA-256 `1021e8042607d7527c3500346954b29b04e6f9a21d29af1b6ee3c60846b9cd9d`. Le journal est `tmp/scancam-ios-storekit.log` ; le xcresult se termine par `Test-ScanCam-2026.12.05_07-41-09-+0000.xcresult`. La [preuve CI7 versionnée](evidence/storekit-ci7.json) reste inchangée et décrit sa propre réussite.
+
+Le correctif postérieur à CI9 ferme les publications et mutations, invalide les générations et garde la finalisation des transactions vérifiées du produit non consommable configuré, même reçues après fermeture. Une garde du pont empêche aussi l’envoi à une page fermée. [NativePurchasesLifecycleTests.swift](../../ios/ScanCamTests/NativePurchasesLifecycleTests.swift) suspend un catalogue, ferme le service puis libère sa réponse afin de vérifier ce cycle. L’attente de remboursement est créée après la restauration et le test local trace désormais l’entrée/sortie du véritable chargeur StoreKit. Les bornes restent inchangées ; ces changements doivent encore passer leur qualification native et ne démontrent pas la résolution du timeout.
+
+## Assertions passées dans CI6 et CI7
 
 Le scénario est défini dans [StoreKitIntegrationTests.swift](../../ios/ScanCamTests/StoreKitIntegrationTests.swift), avec la [fixture ScanCamLocal.storekit](../../ios/ScanCamTests/Fixtures/ScanCamLocal.storekit). Il utilise le produit `fr.estrasse.scancam.unlock`, de type non consommable, et crée les services avec `legacy: false`.
 

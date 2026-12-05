@@ -53,6 +53,18 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: fr.estrasse.scancam.tests
         GENERATE_INFOPLIST_FILE: YES
+  ScanCamCaptureUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: ScanCamCaptureUITests
+    dependencies:
+      - target: ScanCam
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.estrasse.scancam.captureuitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ScanCam
 schemes:
   ScanCam:
     build:
@@ -62,3 +74,13 @@ schemes:
     test:
       targets:
         - ScanCamTests
+  # Kept separate: ordinary unit tests must not start a picker without the
+  # fictional inventory prepared by the external screenshot driver.
+  ScanCamCaptureUI:
+    build:
+      targets:
+        ScanCam: all
+        ScanCamCaptureUITests: [test]
+    test:
+      targets:
+        - ScanCamCaptureUITests
