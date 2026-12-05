@@ -2,7 +2,7 @@
 # Windows PowerShell 5.1 provides the .NET Framework UI Automation client assemblies.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('preflight', 'diagnose', 'inspect', 'capture', 'save', 'cancel', 'close')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('preflight', 'diagnose', 'inspect', 'fit', 'capture', 'save', 'cancel', 'close')][string]$Mode,
     [int]$TargetProcessId,
     [string]$ExpectedExecutable,
     [string]$TestRoot,
@@ -170,6 +170,7 @@ public static class ScanCamSmokeWindows {
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+    [DllImport("user32.dll", SetLastError=true)] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int command);
@@ -177,6 +178,52 @@ public static class ScanCamSmokeWindows {
 }
 '@
 [void][ScanCamSmokeWindows]::SetProcessDPIAware()
+
+function Read-WindowBounds([IntPtr]$handle) {
+    $rect = [ScanCamSmokeWindows+Rect]::new()
+    if (-not [ScanCamSmokeWindows]::GetWindowRect($handle, [ref]$rect)) { throw 'Window bounds could not be read.' }
+    return [Drawing.Rectangle]::FromLTRB($rect.Left, $rect.Top, $rect.Right, $rect.Bottom)
+}
+
+function Describe-Bounds([Drawing.Rectangle]$bounds) {
+    return @{ x = $bounds.X; y = $bounds.Y; width = $bounds.Width; height = $bounds.Height }
+}
+
+function Fit-TestWindow([IntPtr]$handle) {
+    # Move/resize only the test-owned window, never the display or screenshot pixels.
+    if (-not [Environment]::UserInteractive) { return @{ status = 'unavailable'; reason = 'No interactive Windows desktop.' } }
+    try {
+        if ([ScanCamSmokeWindows]::IsIconic($handle)) { [void][ScanCamSmokeWindows]::ShowWindow($handle, 9) }
+        $screen = [Windows.Forms.Screen]::FromHandle($handle)
+        $work = $screen.WorkingArea
+        $before = Read-WindowBounds $handle
+        $width = [Math]::Min($before.Width, $work.Width - 16)
+        $height = [Math]::Min($before.Height, $work.Height - 16)
+        if ($width -lt 100 -or $height -lt 100) { throw 'No usable desktop working area.' }
+        $x = [Math]::Max($work.Left + 8, [Math]::Min($before.Left, $work.Right - 8 - $width))
+        $y = [Math]::Max($work.Top + 8, [Math]::Min($before.Top, $work.Bottom - 8 - $height))
+        $changed = $before.X -ne $x -or $before.Y -ne $y -or $before.Width -ne $width -or $before.Height -ne $height
+        if ($changed) {
+            # SWP_NOZORDER | SWP_NOACTIVATE: do not affect other windows or focus.
+            if (-not [ScanCamSmokeWindows]::SetWindowPos($handle, [IntPtr]::Zero, $x, $y, $width, $height, 0x0014)) {
+                throw [ComponentModel.Win32Exception]::new([Runtime.InteropServices.Marshal]::GetLastWin32Error())
+            }
+            Start-Sleep -Milliseconds 250
+        }
+        $after = Read-WindowBounds $handle
+        return @{ status = 'observed'; changed = $changed; fitsWorkingArea = $work.Contains($after)
+            before = (Describe-Bounds $before); after = (Describe-Bounds $after)
+            display = (Describe-Bounds $screen.Bounds); workingArea = (Describe-Bounds $work)
+            virtualDesktop = (Describe-Bounds ([Windows.Forms.SystemInformation]::VirtualScreen)) }
+    } catch { return @{ status = 'unavailable'; reason = $_.Exception.Message } }
+}
+
+if ($Mode -eq 'fit') {
+    $target.Refresh()
+    if ($target.MainWindowHandle -eq [IntPtr]::Zero) { throw 'The WPF main window is unavailable.' }
+    Fit-TestWindow $target.MainWindowHandle | ConvertTo-Json -Depth 4 -Compress
+    exit 0
+}
 
 function Find-SaveDialog {
     $found = [Collections.Generic.List[IntPtr]]::new()
@@ -201,13 +248,11 @@ function Save-WindowCapture([IntPtr]$handle) {
     if (-not $Screenshot) { return @{ status = 'not-requested' } }
     if (-not [Environment]::UserInteractive) { return @{ status = 'unavailable'; reason = 'No interactive Windows desktop.' } }
     try {
-        if ([ScanCamSmokeWindows]::IsIconic($handle)) { [void][ScanCamSmokeWindows]::ShowWindow($handle, 9) }
+        $placement = Fit-TestWindow $handle
         [void][ScanCamSmokeWindows]::SetForegroundWindow($handle)
         Start-Sleep -Milliseconds 250
         if ([ScanCamSmokeWindows]::GetForegroundWindow() -ne $handle) { throw 'The target window could not be foregrounded; no unrelated desktop is captured.' }
-        $rect = [ScanCamSmokeWindows+Rect]::new()
-        if (-not [ScanCamSmokeWindows]::GetWindowRect($handle, [ref]$rect)) { throw 'Window bounds could not be read.' }
-        $bounds = [Drawing.Rectangle]::FromLTRB($rect.Left, $rect.Top, $rect.Right, $rect.Bottom)
+        $bounds = Read-WindowBounds $handle
         $visible = [Drawing.Rectangle]::Intersect($bounds, [Windows.Forms.SystemInformation]::VirtualScreen)
         if ($visible.Width -lt 100 -or $visible.Height -lt 100) { throw 'No usable visible window area.' }
         $bitmap = [Drawing.Bitmap]::new($visible.Width, $visible.Height)
@@ -216,7 +261,8 @@ function Save-WindowCapture([IntPtr]$handle) {
             $graphics.CopyFromScreen($visible.Location, [Drawing.Point]::Empty, $visible.Size)
             $bitmap.Save($Screenshot, [Drawing.Imaging.ImageFormat]::Png)
         } finally { $graphics.Dispose(); $bitmap.Dispose() }
-        return @{ status = 'captured'; path = $Screenshot; width = $visible.Width; height = $visible.Height; clipped = ($visible -ne $bounds); source = 'Windows desktop, actual foreground application window' }
+        return @{ status = 'captured'; path = $Screenshot; width = $visible.Width; height = $visible.Height; clipped = ($visible -ne $bounds)
+            windowPlacement = $placement; source = 'Windows desktop, actual foreground application window' }
     } catch { return @{ status = 'unavailable'; reason = $_.Exception.Message } }
 }
 

@@ -7,6 +7,15 @@ Il embarque le même `dist/ScanCam.html` que les autres éditions. Le projet
 cible .NET 10 LTS et Windows 10 version 2004 ou ultérieure, x64 ou ARM64.
 Cette cible de compilation n'est pas une qualification matérielle.
 
+Au dixième passage CI, les deux véritables applications WPF ont démarré
+sous un jeton standard vérifié, avec WebView2 **158.0.4370.45**, un profil
+temporaire effectif et un port de diagnostic exclusivement loopback.
+**Deux contrôles sur huit ont réussi par édition** ; le troisième s'est
+arrêté sur une relecture `fetch` du pilote interdite par la CSP du document.
+Les réponses du pont, la collecte, l'export et la persistance ne sont donc
+pas encore qualifiés par ce passage. Les captures réelles et cette limite
+sont détaillées ci-dessous.
+
 Au début de ce lot, l'environnement Linux ne possédait ni .NET, ni Windows,
 ni WebView2, ni les outils de signature Windows. Les résultats effectivement
 obtenus après préparation de l'outillage sont consignés dans la section
@@ -262,6 +271,13 @@ au verrou d'instance de l'application.
 | Sauvegarde native | JSON produit par le bouton de l'interface, chemin choisi dans le vrai sélecteur, réponse `ok`, fichier rouvert puis listes et journal comparés |
 | Persistance | Fermeture normale de WPF puis second lancement dans le même profil isolé ; données et journal inchangés |
 
+Le contrôle de l'empreinte relit la ressource du document chargé avec
+`Page.getResourceTree` puis `Page.getResourceContent` dans la session CDP
+du seul WebView2 vérifié. Il exige le cadre principal, l'URL embarquée et
+le même SHA-256 que le fichier publié. Il ne sérialise pas le DOM et ne
+réexécute pas de `fetch` dans la page : la politique livrée
+`connect-src 'none'` reste appliquée, sans désactivation ni interception.
+
 Les rapports se trouvent dans `windows/output/integration/`, avec un
 `summary.json` par édition, les versions observées, empreintes, réponses
 natives et résultats de chaque étape. Le JSON exporté et les PNG sont
@@ -272,6 +288,15 @@ interactif et si la fenêtre cible peut être placée au premier plan ; à défa
 le rapport conserve la raison et ne présente pas une capture Chromium de
 substitution. Les éventuelles dimensions tronquées par le bureau du runner
 sont signalées : ces PNG ne sont pas automatiquement des visuels de magasin.
+Le pilote mesure désormais le bureau, la zone de travail hors barre des
+tâches et les dimensions avant/après de sa propre fenêtre. `SetWindowPos`
+réduit ou déplace uniquement celle-ci pour la faire tenir dans cette zone,
+avec une marge de huit pixels ; la taille minimale imposée par l'application
+reste respectée par Windows. Les sélecteurs du test font l'objet du même
+ajustement si nécessaire. Aucune résolution d'écran ni aucun pixel du PNG
+n'est redimensionné. Les dimensions réelles et un éventuel échec de mise en
+place sont consignés ; le format de magasin 1366 × 768 n'est pas déclaré
+qualifié tant qu'il n'a pas été réellement obtenu et relu.
 
 **État au cinquième passage CI :** les deux publications et leurs 46 contrôles
 de protocole ont réussi, mais le pilote n'a pas obtenu de point de connexion
@@ -305,8 +330,8 @@ résolution du chemin de Node a arrêté ce passage avant toute création de
 jeton dérivé ou lancement d'enfant. Les huit contrôles de parcours n'ont
 donc pas démarré dans CI7. La résolution sélectionne désormais explicitement
 le premier `ApplicationInfo.Path`, vérifie séparément les chemins de Node
-et du pilote et les consigne dans le rapport. La réduction effective des
-privilèges et le parcours restent à confirmer par la relance Windows ciblée.
+et du pilote et les consigne dans le rapport. À ce passage, la réduction
+effective des privilèges et le parcours n'étaient pas encore confirmés.
 Aucune modification du code produit n'a été effectuée pour ce diagnostic.
 
 CI8 confirme la correction des chemins : deux candidats Node étaient
@@ -315,17 +340,38 @@ Le jeton SAFER obtenu est **Medium, RID 8192, sans appartenance
 Administrateurs active**, mais `TokenElevation` reste vrai. Le lanceur
 refuse donc ce jeton avant de créer un enfant : aucun garde-fou n'est retiré
 pour obtenir artificiellement un succès. Le filtre LUA supplémentaire
-décrit ci-dessus est développé et attend son exécution ; la qualification
-du contexte standard et les huit contrôles de parcours restent en attente.
+décrit ci-dessus a ensuite été exécuté par CI9 ; à ce passage CI8, le contexte
+standard et les huit contrôles de parcours n'étaient pas encore qualifiés.
 
 CI9 prouve désormais le résultat du filtre : le jeton final est **Medium,
 RID 8192, non administrateur et non élevé**. Son contrôle réussit.
 La création du processus échoue ensuite avec l'erreur Windows **1314,
 privilège requis absent**, avant tout enfant. Les huit contrôles restent
 non exécutés ; cette preuve de jeton dérivé n'est pas une preuve de lancement
-de ScanCam. L'alternative `CreateProcessWithTokenW` décrite plus haut est
-ajoutée au helper et attend son passage CI, avec les mêmes contrôles sur
+de ScanCam. L'alternative `CreateProcessWithTokenW` décrite plus haut,
+ajoutée au helper, est exécutée par CI10 avec les mêmes contrôles sur
 l'enfant suspendu avant reprise.
+
+CI10 prouve le lancement par **`CreateProcessWithTokenW`**, après l'erreur
+1314 de la première API et la vérification d'un privilège d'usurpation déjà
+activé. Le jeton dérivé, le véritable enfant suspendu puis les deux hôtes WPF
+sont **Medium, RID 8192, non administrateurs et non élevés**. Les dossiers
+temporaires et rapports sont accessibles avec ces droits, sans changement
+de permissions. Les deux contrôles d'environnement et de lancement passent :
+les profils `EBWebView` restent sous les répertoires temporaires uniques,
+les ports appartiennent à leurs processus WebView2 et n'écoutent que
+`127.0.0.1`. Les profils de test ont été supprimés après fermeture.
+
+Le troisième contrôle échoue immédiatement sur le `fetch(location.href)`
+du pilote. La CSP livrée impose `connect-src 'none'` ; cette connexion est
+donc interdite comme prévu. La reprise décrite plus haut utilise le document
+déjà chargé via CDP et attend la relance. Les assertions du pont réel,
+la collecte, les dialogues et la persistance ne sont pas déclarés réussis.
+**Par édition : deux contrôles réussis, un échoué, cinq non atteints ; aucun
+export.** Deux PNG par édition montrent le scanner vide du vrai hôte :
+surface WebView2 de **1028 × 749**, fenêtre de **966 × 738** tronquée par
+le bureau (`clipped: true`). Aucune donnée ni réponse native n'est simulée.
+La reprise adapte la fenêtre du test au bureau, sans étirer ces images.
 
 Un échec du lancement, de l'isolation, du pont, du sélecteur ou de la
 persistance donne un code de sortie non nul. Les artefacts sont à récupérer
@@ -352,6 +398,11 @@ Pour la reprise après erreur 1314 :
 [conditions d'héritage de HANDLE_LIST](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute)
 et [ResumeThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-resumethread).
 
+Pour la reprise après CI10 : [ressources du document via CDP](https://chromedevtools.github.io/devtools-protocol/tot/Page/#method-getResourceContent),
+[directive CSP connect-src](https://www.w3.org/TR/CSP3/#directive-connect-src),
+[SetWindowPos](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowpos)
+et [zone de travail Windows](https://learn.microsoft.com/en-us/dotnet/api/system.windows.forms.screen.workingarea).
+
 ## Validation
 
 Exécution locale effectuée sur Linux Debian 13, SDK .NET 10.0.404 et runtime
@@ -372,8 +423,8 @@ Le [troisième passage CI, exécution 47447390992](https://github.com/M4D135/Sca
 au commit `3f1793cf21f14fcb68a9ee04d3d2de01129dc55c`, a également réussi le job
 Windows et produit l'artefact Actions **15900911201**. Il s'agit d'une preuve
 de construction sur le runner Windows, distincte d'un lancement interactif.
-Le navigateur, la caméra, l'OCR, les dialogues et les achats n'ont pas été
-qualifiés sur un appareil Windows. Le MSIX n'est pas construit : l'identité
+À ce passage, le navigateur, la caméra, l'OCR, les dialogues et les achats
+n'avaient pas été qualifiés sur Windows. Le MSIX n'est pas construit : l'identité
 réelle et les informations Partner Center ne sont pas fournies.
 
 Le [cinquième passage CI, exécution 47490442697](https://github.com/M4D135/ScanCam/actions/runs/47490442697),
@@ -440,10 +491,28 @@ PNG ni export. Le HTML actualisé pour les libellés de l'interface est
 identique dans les deux publications : **1 769 783 octets**, SHA-256
 `362aa8186c202e88c079c48374c1f12d884f39c26a6e0933d468380746c06136`.
 
-### Archives finales du candidat, reconstruites le 4 décembre 2026
+Le [dixième passage CI, exécution 47496406860](https://github.com/M4D135/ScanCam/actions/runs/47496406860),
+au commit `0c94718003c93888460cb861076661a43a79eca4`, construit les deux
+éditions et réussit leurs contrôles de protocole et le probe WebView2.
+Le job Windows `145600425963` atteint le troisième contrôle d'intégration,
+avec les preuves de lancement standard, d'isolation et les PNG décrits
+ci-dessus. Le runtime était déjà présent ; aucun installateur n'a été lancé.
+L'[artefact 15922547126](https://github.com/M4D135/ScanCam/actions/runs/47496406860/artifacts/15922547126)
+a été vérifié avant extraction bornée : **291 961 695 octets**, SHA-256
+`7718aa772415904d9397b3fb147d90751161fecd15bdf892a9725588073e6441`.
+Les diagnostics sont extraits localement dans `artifacts/ci10-windows/`.
+Le HTML a été rouvert indépendamment dans les deux publications :
+**1 769 783 octets**, SHA-256
+`362aa8186c202e88c079c48374c1f12d884f39c26a6e0933d468380746c06136`,
+identique à l'empreinte attendue de ce commit. Le changement de pilote
+proposé après cet échec n'affecte ni cette CSP ni les binaires distribués.
 
-Après validation du cœur au commit ci-dessus, les deux commandes de build
-ont été réexécutées localement sous Linux avec le même outillage. Les **46
+### Archives locales du candidat, reconstruites le 4 décembre 2026
+
+Après validation du cœur au commit `3f1793cf21f14fcb68a9ee04d3d2de01129dc55c`,
+les deux commandes de build ont été réexécutées localement sous Linux avec
+le même outillage. Ces archives historiques précèdent les corrections de
+libellés présentes dans les artefacts CI7 à CI10 décrits plus haut. Les **46
 contrôles du protocole ont réussi pour chacune des deux éditions**. Le HTML
 source et le HTML rouvert dans chaque ZIP ont exactement le SHA-256 suivant :
 

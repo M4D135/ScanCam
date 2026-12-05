@@ -171,6 +171,7 @@ for (const edition of editions) {
     connections.push(browser);
     observation.webViewBrowserVersion = browser.version();
     summary.launches.push(observation);
+    observation.windowPlacement = await native('fit', helperArgs());
     page = await waitUntil(() => browser.contexts().flatMap((context) => context.pages()).find((value) => isAppUrl(value.url())), 'The trusted local application document was not loaded', 30000);
     page.setDefaultTimeout(15000);
     page.on('pageerror', (error) => summary.pageErrors.push(error.message));
@@ -244,21 +245,36 @@ for (const edition of editions) {
     });
     await check('Actual WPF launch, isolated runtime profile and loopback-only debugger', launch);
     await check('Secure local origin, app version and genuine immutable native bridge', async () => {
-      const facts = await page.evaluate(async () => {
-        const bytes = await (await fetch(location.href, { cache: 'no-store' })).arrayBuffer();
-        const digest = await crypto.subtle.digest('SHA-256', bytes);
+      const facts = await page.evaluate(() => {
         return { url: location.href, secure: isSecureContext, topFrame: window.top === window,
           platform: window.ScanCamHost?.platform, protocolVersion: window.ScanCamHost?.protocolVersion,
           frozen: Object.isFrozen(window.ScanCamHost), version: document.querySelector('.version-tag')?.textContent,
-          chromeWebView: typeof window.chrome?.webview?.postMessage, memoryEnabled: document.getElementById('keepHistory')?.checked,
-          servedHtmlSha256: [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('') };
+          chromeWebView: typeof window.chrome?.webview?.postMessage, memoryEnabled: document.getElementById('keepHistory')?.checked };
       });
+      summary.document = facts;
       assert.equal(isAppUrl(facts.url), true, 'Only the trusted document and its in-app fragment routes are accepted.');
       assert.equal(facts.secure, true); assert.equal(facts.topFrame, true);
       assert.equal(facts.platform, 'windows'); assert.equal(facts.protocolVersion, 2); assert.equal(facts.frozen, true);
       assert.equal(facts.chromeWebView, 'function'); assert.equal(facts.version?.trim(), `VERSION ${packageJson.version}`);
-      assert.equal(facts.servedHtmlSha256, summary.htmlSha256); assert.equal(facts.memoryEnabled, true);
-      summary.document = facts;
+      assert.equal(facts.memoryEnabled, true);
+      // The shipped CSP deliberately has connect-src 'none'. Inspect the loaded
+      // document resource through CDP, without fetching or serializing the DOM,
+      // disabling CSP, intercepting requests, or changing the published document.
+      const resourceSession = await page.context().newCDPSession(page);
+      try {
+        await resourceSession.send('Page.enable');
+        const { frameTree } = await resourceSession.send('Page.getResourceTree');
+        assert.ok(frameTree?.frame?.id);
+        assert.equal(frameTree.frame.parentId, undefined, 'Only the main frame resource may be read.');
+        assert.equal(isAppUrl(frameTree.frame.url), true);
+        assert.equal(frameTree.childFrames?.length || 0, 0);
+        const resource = await resourceSession.send('Page.getResourceContent', { frameId: frameTree.frame.id, url: APP_URL });
+        assert.equal(typeof resource.content, 'string'); assert.equal(typeof resource.base64Encoded, 'boolean');
+        const bytes = Buffer.from(resource.content, resource.base64Encoded ? 'base64' : 'utf8');
+        facts.servedHtmlSha256 = sha256(bytes); facts.servedHtmlBytes = bytes.length;
+        facts.htmlEvidence = { method: 'Page.getResourceContent', frameId: frameTree.frame.id, url: APP_URL, base64Encoded: resource.base64Encoded };
+        assert.equal(facts.servedHtmlSha256, summary.htmlSha256);
+      } finally { await resourceSession.detach(); }
       const caps = await request(page, 'capabilities');
       assert.equal(caps.platform, 'windows'); assert.equal(caps.edition, edition); assert.equal(caps.purchases, false); assert.equal(caps.ocr, false);
       assert.deepEqual(caps.files, ['text/csv', 'application/json', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
