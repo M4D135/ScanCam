@@ -224,6 +224,7 @@ for (const edition of editions) {
       assert.equal(process.platform, 'win32', 'This integration test requires Windows; it cannot be qualified by a Linux cross-build.');
       summary.environment = await native('preflight', { ExpectedExecutable: executable });
       assert.equal(summary.environment.alreadyRunning, 0, 'Close an existing ScanCam yourself before this test. It will never terminate another user instance.');
+      assert.equal(summary.environment.processSecurity.standardUser, true, 'Run windows/integration/run-standard-user.ps1 first. Elevated WebView2 hosts ignore environment overrides, so this test refuses to launch ScanCam with that token.');
       assert.equal(summary.environment.webViewRuntime.available, true, `The real WebView2 Runtime is unavailable (${summary.environment.webViewRuntime.hresult}); Microsoft Edge Stable is not a substitute. Provision the documented runtime prerequisite on this test runner.`);
       const configuration = JSON.parse((await readFile(join(publish, 'store-config.json'), 'utf8')).replace(/^\uFEFF/u, ''));
       assert.equal(configuration.edition, edition);
@@ -235,6 +236,11 @@ for (const edition of editions) {
       testRoot = await mkdtemp(join(tmpdir(), 'scancam-wpf-smoke-'));
       await writeFile(join(testRoot, '.scancam-native-smoke'), runId);
       await mkdir(join(testRoot, 'profile'));
+      const reportProbe = join(output, `${runId}-write-permission.txt`);
+      await writeFile(reportProbe, runId, { flag: 'wx' });
+      assert.equal(await readFile(reportProbe, 'utf8'), runId);
+      await rm(reportProbe);
+      summary.writeAccess = { temporaryProfile: true, reports: true, permissionChanges: false };
     });
     await check('Actual WPF launch, isolated runtime profile and loopback-only debugger', launch);
     await check('Secure local origin, app version and genuine immutable native bridge', async () => {

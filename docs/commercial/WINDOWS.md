@@ -189,13 +189,36 @@ contrôlé à nouveau. Cela ne change ni l'application ni son archive.
 Après les deux constructions, depuis la racine du dépôt sous Windows :
 
 ```powershell
-node windows/integration/smoke.mjs
+./windows/integration/run-standard-user.ps1
 # Pour cibler une seule édition déjà construite :
-node windows/integration/smoke.mjs store
+./windows/integration/run-standard-user.ps1 -Edition store
 # Détection seule, sans lancer ScanCam :
 powershell.exe -NoProfile -File windows/integration/runtime-probe.ps1 `
   -Executable windows/output/1.8.0/win-x64/free/publish/ScanCam.exe
 ```
+
+Le lanceur externe exécute le pilote sous un jeton **standard, non élevé,
+sans appartenance Administrateurs active et d'intégrité Medium**. Cette
+condition est nécessaire sur les runners GitHub Windows, documentés comme
+administrateurs avec UAC désactivé : les WebView2 récents ignorent les
+overrides `WEBVIEW2_*` lorsque l'hôte est élevé. Le manifeste `asInvoker` de
+ScanCam hérite normalement du contexte de son appelant.
+
+Si nécessaire, `SaferCreateLevel` / `SaferComputeTokenFromLevel` avec
+`SAFER_LEVELID_NORMALUSER` retirent les droits du jeton courant. Le helper
+abaisse ensuite son intégrité à Medium et la relit, sans jamais l'augmenter.
+`CreateProcessAsUser` lance Node suspendu dans la même session ; son jeton
+effectif est contrôlé avant de reprendre l'exécution. Aucun compte, registre,
+politique, ACL ou fichier publié n'est modifié. Un job Windows ne contient
+que le pilote et ses descendants et les termine si le pilote dépasse
+15 minutes. Son code de sortie et ses journaux sont conservés dans
+`standard-user-launcher.json` et les fichiers associés.
+
+Le pilote refuse un contexte encore élevé avant de lancer ScanCam. Il
+contrôle l'écriture puis la relecture dans le dossier des rapports et crée
+son profil temporaire avec les droits effectivement disponibles. Il ne
+compense pas un refus d'accès par une élévation ou des permissions élargies.
+Le jeton de WPF est vérifié de nouveau avant toute interaction avec son DOM.
 
 Le lancement reçoit uniquement dans son environnement enfant les variables
 officielles `WEBVIEW2_USER_DATA_FOLDER` et
@@ -248,9 +271,21 @@ du point de connexion, elle relève uniquement les processus descendants du
 PID de test, la présence et la conformité de leurs arguments de profil/port,
 les écouteurs associés et le message de démarrage natif WPF `StartupMessage`.
 Elle ne lit ni le DOM, ni les données métier, ni une capture d'un profil dont
-l'isolation n'a pas été vérifiée. Ces nouveaux diagnostics attendent leur
-exécution sur le runner ; aucune correction produit n'est déduite d'une
-simple hypothèse.
+l'isolation n'a pas été vérifiée. Les résultats de CI6 précisent maintenant
+ce point : WebView2 **158.0.4370.45** était déjà installé (`installed: false`,
+HRESULT nul). Chaque hôte a créé des processus `msedgewebview2.exe`, mais
+leurs profils ne correspondaient pas au répertoire demandé et aucun ne
+portait le port de débogage demandé. Le message WPF de démarrage n'était
+pas visible ou identifiable. **Pour chaque édition : un contrôle sur huit
+réussi, le deuxième échoué, six non atteints ; zéro PNG et zéro export.**
+Le test n'a pas interagi avec le contenu du profil non vérifié.
+
+Ce résultat correspond à la restriction Microsoft des overrides en contexte
+élevé, combinée au contexte administrateur documenté du runner ; le premier
+rapport ne mesurait pas encore le jeton du processus. Le lanceur standard
+et les mesures de jeton ajoutés en reprise attendent leur propre exécution
+Windows. Aucune modification du code produit n'a été effectuée pour ce
+diagnostic.
 
 Un échec du lancement, de l'isolation, du pont, du sélecteur ou de la
 persistance donne un code de sortie non nul. Les artefacts sont à récupérer
@@ -264,7 +299,12 @@ Références : [variables officielles WebView2](https://learn.microsoft.com/en-u
 [ValuePattern](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.valuepattern.setvalue)
 et [InvokePattern](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.invokepattern),
 [distribution et détection du runtime Microsoft](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution),
-[inventaire exact du runner CI5](https://github.com/actions/runner-images/blob/win25-vs2026/20261129.326/images/windows/Windows2025-VS2026-Readme.md).
+[inventaire exact du runner CI5](https://github.com/actions/runner-images/blob/win25-vs2026/20261129.326/images/windows/Windows2025-VS2026-Readme.md),
+[restrictions des hôtes WebView2 élevés](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/security#for-an-elevated-host-app-use-appropriate-override-flags),
+[privilèges des runners GitHub](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#administrative-privileges),
+[SaferCreateLevel](https://learn.microsoft.com/en-us/windows/win32/api/winsafer/nf-winsafer-safercreatelevel),
+[SaferComputeTokenFromLevel](https://learn.microsoft.com/en-us/windows/win32/api/winsafer/nf-winsafer-safercomputetokenfromlevel)
+et [CreateProcessAsUser](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessasuserw).
 
 ## Validation
 
@@ -300,6 +340,17 @@ SHA-256 `9ebb525718247195d3c42adcf32130031effb9d7530957d81cdd3b3907c355f8`.
 Ses rapports `integration/free/summary.json` et
 `integration/store/summary.json` attestent de l'échec de démarrage, sans
 résultat positif implicite pour les étapes non atteintes.
+
+Le [sixième passage CI, exécution 47492043510](https://github.com/M4D135/ScanCam/actions/runs/47492043510),
+au commit `f23d615e1521e33fa6771944e67f64f1f898958a`, a également construit
+les deux éditions et réussi les 46 contrôles du protocole par édition.
+Son job Windows `145586752894` échoue au deuxième contrôle d'intégration,
+comme décrit plus haut. L'[artefact 15920787108](https://github.com/M4D135/ScanCam/actions/runs/47492043510/artifacts/15920787108)
+contient les rapports de démarrage et le probe : **291 325 537 octets**,
+SHA-256 `b39c263f5b9cfaa0c3dfcfea9beb51c29e116729f254e4567108d4a71f36ff7d`,
+vérifié avant extraction bornée. Le HTML embarqué des deux éditions retrouve
+l'empreinte qualifiée `9ab979986a14f73ea3448a56b2d73f81a59329a2cc07b62bfb002e9722b8cbc8`
+après normalisation des fins de ligne à la construction.
 
 ### Archives finales du candidat, reconstruites le 4 décembre 2026
 

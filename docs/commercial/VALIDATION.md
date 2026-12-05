@@ -1,10 +1,31 @@
 # Qualification du candidat commercial
 
-## Code final et preuves de référence
+## Poursuite actuelle et séparation des preuves
 
-Branche : `work/scancam-commercial-2-99`. Code applicatif final testé :
+La qualification du 5 décembre 2026 ajoute les parcours dans les hôtes natifs,
+les captures et les transactions StoreKit locales. Les résultats des passages
+5 et 6 sont consignés plus bas ; ils ne remplacent pas une validation physique
+ou un essai dans les magasins réels.
+
+La revue des captures Android de CI 6 a révélé le champ de recherche et le
+compteur de lectures restés en français dans la liste anglaise. Leur correction
+couvre aussi les pluriels, les états vides et les libellés accessibles de cette
+liste. Elle ne modifie aucun texte d'inventaire. Localement, **181 tests passent,
+1 est ignoré et aucun n'échoue** ; le nouvel HTML mesure **1 764 853 octets**, SHA-256
+`5de2925a7922b00c7020b2440acb4c1154b4471bacf3979f60e856df3b4b5dcc`.
+Ce nouveau HTML et le lanceur Windows sous jeton standard attendent leur
+qualification commune. Les images de CI 6 représentent le code avant correction.
+Le workflow répartit désormais la suite Swift/build appareil, les trois tailles
+de captures et StoreKit sur cinq jobs iOS indépendants, avec échecs bloquants,
+machines neuves et rapports séparés. Une capture lente ne retarde plus les autres
+preuves ; SDK, scénarios, limites et données fictives restent identiques.
+
+## Référence antérieure — CI 3 et 4
+
+Branche : `work/scancam-commercial-2-99`. Code applicatif de cette référence :
 [`3f1793cf21f14fcb68a9ee04d3d2de01129dc55c`](https://github.com/M4D135/ScanCam/commit/3f1793cf21f14fcb68a9ee04d3d2de01129dc55c).
-Les mises à jour de dossier qui suivent ne changent pas ce code ni son HTML.
+Les commits documentaires de clôture de ce premier lot ne changeaient pas ce code
+ni son HTML. La poursuite décrite ci-dessus possède sa propre empreinte.
 
 - [Qualification commune 47447390992](https://github.com/M4D135/ScanCam/actions/runs/47447390992) : quatre jobs réussis.
 - [CI finale avec SDK Apple actuel 47448875342](https://github.com/M4D135/ScanCam/actions/runs/47448875342), commit `25a6a80acffd3589e7aba8d17e9a577ebfc7efb8` : **quatre jobs réussis**. Seul le workflow change, source applicative et HTML identiques. Les 31 contrôles navigateur et les validations Android/Windows ont aussi repassé.
@@ -94,7 +115,26 @@ Ses 2 172 CRLF normalisés reproduisent exactement le HTML de référence.
 Le build normalise maintenant ces entrées en LF. Une copie isolée de 31 fichiers
 texte convertis en CRLF a été réellement reconstruite sous Linux : le résultat
 est identique octet pour octet, 1 763 723 octets et hash `9ab979…cbc8`.
-La reconstruction sur Windows doit encore confirmer ce résultat dans la CI suivante.
+La CI 6 a confirmé ce même HTML dans les deux éditions Windows reconstruites.
+
+La [CI 6, 47492043510](https://github.com/M4D135/ScanCam/actions/runs/47492043510),
+au commit `f23d615e1521e33fa6771944e67f64f1f898958a`, a réussi les jobs web
+et Android. Les **9 PNG Android natifs**, **1080 × 1920**, ont été récupérés
+et vérifiés : 4 écrans FR, 4 EN et le sélecteur système DocumentsUI. Les deux
+tests instrumentés passent, dont ML Kit hors ligne dès le premier lancement.
+Le jeu fictif contient huit codes saisis ou décodés par les vrais contrôles.
+L'ouverture du sélecteur ne vaut pas preuve d'enregistrement achevé.
+
+Le job Windows de CI 6 a confirmé un runtime WebView2 déjà installé et des
+processus WPF réels, mais les variables de profil/port de test n'ont pas été
+appliquées. Aucune interaction n'a eu lieu avec le profil non vérifié. Microsoft
+documente cette restriction pour les hôtes élevés ; les runners GitHub Windows
+sont administrateurs. Le nouveau lanceur externe abaisse et contrôle les droits
+avant le pilote, sans modifier l'application, les comptes, le registre ou les ACL.
+Les traces détaillées et sources sont dans [WINDOWS.md](WINDOWS.md).
+
+Les captures iOS et le test StoreKit dédié de CI 6 sont encore en cours lors
+de ce checkpoint ; aucun achat local complet n'est présenté comme acquis.
 
 Les résultats de l'inventaire public Android sont consignés dans
 [ANDROID-DISTRIBUTION-INVENTORY.md](ANDROID-DISTRIBUTION-INVENTORY.md).

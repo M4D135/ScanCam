@@ -845,7 +845,7 @@ function renderJournal() {
   ui.journalTotal.textContent = state.journal.length.toLocaleString('fr-FR');
   ui.exportJournal.disabled = ui.shareJournal.disabled = ui.clearJournal.disabled = state.journal.length === 0;
   ui.emptyJournal.hidden = entries.length > 0;
-  ui.emptyJournal.textContent = state.journal.length ? 'Aucune lecture pour cette recherche.' : 'Aucune lecture dans le journal.';
+  ui.emptyJournal.textContent = t(state.journal.length ? 'Aucune lecture pour cette recherche.' : 'Aucune lecture dans le journal.');
   if (!journalView.observer && typeof IntersectionObserver === 'function') {
     journalView.observer = new IntersectionObserver((records) => {
       if (journalView.more && records.some((record) => record.isIntersecting && record.target === journalView.more)) appendJournalRows();
@@ -985,6 +985,8 @@ function updateHistorySelection(visible, displayed = visible) {
 
 function renderHistory() {
   const focusedSelection = historyCheckboxKeys.get(document.activeElement);
+  const english = getLanguage() === 'en';
+  const locale = english ? 'en-GB' : 'fr-FR';
   const list = viewedList();
   const stats = listStats(list);
   ui.historyTitle.textContent = list.name;
@@ -996,7 +998,9 @@ function renderHistory() {
   ui.historyPagePrevious.disabled = page.page === 0;
   ui.historyPageNext.disabled = page.page >= page.pageCount - 1;
   ui.historyPageStatus.textContent = `${page.page + 1} / ${page.pageCount}`;
-  ui.historyPageStatus.setAttribute('aria-label', `Page ${page.page + 1} sur ${page.pageCount} · ${page.total ? page.start + 1 : 0} à ${page.end} sur ${page.total} codes`);
+  ui.historyPageStatus.setAttribute('aria-label', english
+    ? `Page ${page.page + 1} of ${page.pageCount} · ${page.total ? page.start + 1 : 0} to ${page.end} of ${page.total} codes`
+    : `Page ${page.page + 1} sur ${page.pageCount} · ${page.total ? page.start + 1 : 0} à ${page.end} sur ${page.total} codes`);
   updateHistorySelection(visible, page.rows);
   const fragment = document.createDocumentFragment();
   const selecting = state.selectedHistory.size > 0;
@@ -1019,7 +1023,7 @@ function renderHistory() {
     checkbox.type = 'checkbox';
     checkbox.className = 'history-select';
     checkbox.checked = selected;
-    checkbox.setAttribute('aria-label', `Sélectionner : ${formatLabel(record.format)}, ${record.text.slice(0, 80)}`);
+    checkbox.setAttribute('aria-label', `${t('Sélectionner')} : ${formatLabel(record.format)}, ${record.text.slice(0, 80)}`);
     historyCheckboxKeys.set(checkbox, key);
     checkbox.addEventListener('change', () => toggle(checkbox.checked));
     selectionControl.append(checkbox);
@@ -1039,8 +1043,8 @@ function renderHistory() {
     format.className = 'history-format';
     format.append(element('span', 'history-format-name', formatLabel(record.format)));
     if (record.count > 1) {
-      const reads = element('span', 'read-count', `×${record.count.toLocaleString('fr-FR')}`);
-      reads.title = `${record.count.toLocaleString('fr-FR')} lectures`;
+      const reads = element('span', 'read-count', `×${record.count.toLocaleString(locale)}`);
+      reads.title = plural(record.count, 'lecture');
       format.append(reads);
     }
     const value = document.createElement('td');
@@ -1049,7 +1053,7 @@ function renderHistory() {
     const open = element('button', 'history-open', record.text);
     open.type = 'button';
     open.title = record.text;
-    open.setAttribute('aria-label', `${selecting ? (selected ? 'Désélectionner' : 'Sélectionner') : 'Afficher'} : ${formatLabel(record.format)}, ${record.text.slice(0, 80)}`);
+    open.setAttribute('aria-label', `${t(selecting ? (selected ? 'Désélectionner' : 'Sélectionner') : 'Afficher')} : ${formatLabel(record.format)}, ${record.text.slice(0, 80)}`);
     value.append(open);
     row.append(selection, value, format, time);
     row.addEventListener('click', (event) => {
@@ -1061,12 +1065,12 @@ function renderHistory() {
   }
   ui.historyBody.replaceChildren(fragment);
   ui.emptyHistory.hidden = visible.length > 0;
-  ui.emptyHistory.textContent = list.items.length ? 'Aucun résultat pour cette recherche.'
-    : list.id === state.store.activeId ? 'Aucun code dans cette liste : les prochaines lectures arriveront ici.' : 'Aucun code dans cette liste.';
-  ui.uniqueCount.textContent = stats.unique.toLocaleString('fr-FR');
-  ui.totalCount.textContent = stats.total.toLocaleString('fr-FR');
-  $('uniqueLabel').textContent = stats.unique > 1 ? 'codes' : 'code';
-  $('totalLabel').textContent = stats.total > 1 ? 'lectures' : 'lecture';
+  ui.emptyHistory.textContent = t(list.items.length ? 'Aucun résultat pour cette recherche.'
+    : list.id === state.store.activeId ? 'Aucun code dans cette liste : les prochaines lectures arriveront ici.' : 'Aucun code dans cette liste.');
+  ui.uniqueCount.textContent = stats.unique.toLocaleString(locale);
+  ui.totalCount.textContent = stats.total.toLocaleString(locale);
+  $('uniqueLabel').textContent = (english ? stats.unique !== 1 : stats.unique > 1) ? 'codes' : 'code';
+  $('totalLabel').textContent = t((english ? stats.total !== 1 : stats.total > 1) ? 'lectures' : 'lecture');
   ui.exportCsv.disabled = ui.shareCsv.disabled = list.items.length === 0;
   scheduleHistoryFit();
   if (focusedSelection) {

@@ -105,94 +105,27 @@ jobs:
           if-no-files-found: warn
 
   ios:
-    runs-on: macos-15
-    timeout-minutes: 40
-    env:
-      # The runner still defaults to Xcode 16.4 / SDK 18.5. App Store Connect
-      # requires Xcode 26 and iOS/iPadOS SDK 26 or newer since 2026-04-28.
-      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@v7
-      - name: Xcode et SDK compatibles avec les exigences Apple
-        run: |
-          xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
-          xcrun --sdk iphoneos --show-sdk-version | python3 -c 'import sys; version = sys.stdin.read().strip(); assert int(version.split(".")[0]) >= 26, "SDK iOS 26 ou ultérieur requis"'
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci && npm run build
-      - name: Projet et simulateur
-        run: |
-          mkdir -p ios/ScanCam/Web
-          cp dist/ScanCam.html ios/ScanCam/Web/index.html
-          brew list xcodegen > /dev/null 2>&1 || brew install xcodegen
-          (cd ios && xcodegen generate)
-          python3 - <<'PY'
-          import json, os, subprocess
-          devices = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
-          runtime = next(r for r in devices if r.endswith("iOS-26-2"))
-          available = [d for d in devices[runtime] if d.get("isAvailable")]
-          targets = {
-              "SIM_UDID": lambda name: name == "iPhone 17 Pro",
-              "SIM_LARGE_UDID": lambda name: name == "iPhone 17 Pro Max",
-              "SIM_IPAD_UDID": lambda name: name.startswith("iPad Pro 13-inch"),
-          }
-          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              for key, matches in targets.items():
-                  selected = next(d for d in sorted(available, key=lambda d: d["name"], reverse=True) if matches(d["name"]))
-                  env.write(f"{key}={selected['udid']}\n")
-                  print(f"{key}: {selected['name']} / {runtime} / {selected['udid']}")
-          PY
-      - name: Tests Swift et build iPhone non signé
-        id: native_build
-        run: |
-          set -o pipefail
-          xcodebuild test -project ios/ScanCam.xcodeproj -scheme ScanCam -destination "id=$SIM_UDID" -parallel-testing-enabled NO -skip-testing:ScanCamTests/StoreKitIntegrationTests -derivedDataPath build/sim SCANCAM_STORE_EDITION=YES CODE_SIGNING_ALLOWED=NO > /tmp/scancam-ios-test.log 2>&1 || { tail -n 100 /tmp/scancam-ios-test.log; exit 1; }
-          tail -n 30 /tmp/scancam-ios-test.log
-          xcodebuild build -project ios/ScanCam.xcodeproj -scheme ScanCam -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/device SCANCAM_STORE_EDITION=YES CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > /tmp/scancam-ios-build.log 2>&1 || { tail -n 100 /tmp/scancam-ios-build.log; exit 1; }
-      - name: Captures natives FR et EN sur iPhone moyen
-        if: ${{ !cancelled() && steps.native_build.outcome == 'success' }}
-        run: |
-          trap 'xcrun simctl shutdown "$SIM_UDID" || true' EXIT
-          python3 ios/scripts/capture-native-screenshots.py --udid "$SIM_UDID" --label iphone-medium --output artifacts/native-ios/iphone-medium
-      - name: Captures natives FR et EN sur grand iPhone
-        if: ${{ !cancelled() && steps.native_build.outcome == 'success' }}
-        run: |
-          trap 'xcrun simctl shutdown "$SIM_LARGE_UDID" || true' EXIT
-          python3 ios/scripts/capture-native-screenshots.py --udid "$SIM_LARGE_UDID" --label iphone-large --output artifacts/native-ios/iphone-large
-      - name: Captures natives FR et EN sur iPad 13 pouces
-        if: ${{ !cancelled() && steps.native_build.outcome == 'success' }}
-        run: |
-          trap 'xcrun simctl shutdown "$SIM_IPAD_UDID" || true' EXIT
-          python3 ios/scripts/capture-native-screenshots.py --udid "$SIM_IPAD_UDID" --label ipad13 --output artifacts/native-ios/ipad13
-      - name: Achat, restauration et révocation StoreKit locaux
-        if: ${{ !cancelled() && steps.native_build.outcome == 'success' }}
-        run: |
-          trap 'xcrun simctl shutdown "$SIM_UDID" || true' EXIT
-          xcodebuild test -project ios/ScanCam.xcodeproj -scheme ScanCam -destination "id=$SIM_UDID" -parallel-testing-enabled NO -only-testing:ScanCamTests/StoreKitIntegrationTests -derivedDataPath build/sim SCANCAM_STORE_EDITION=YES CODE_SIGNING_ALLOWED=NO > /tmp/scancam-ios-storekit.log 2>&1 || { tail -n 100 /tmp/scancam-ios-storekit.log; exit 1; }
-          tail -n 45 /tmp/scancam-ios-storekit.log
-      - name: Archives candidates (aucune release)
-        if: ${{ !cancelled() && steps.native_build.outcome == 'success' }}
-        run: |
-          mkdir -p out Payload
-          cp -R build/device/Build/Products/Release-iphoneos/ScanCam.app Payload/
-          ditto -c -k --norsrc --noextattr --noacl --keepParent Payload out/ScanCam-1.8.0-ios-unsigned.ipa
-          ditto -c -k --norsrc --noextattr --noacl --keepParent ios out/ScanCam-1.8.0-ios-project.zip
-          (cd out && shasum -a 256 *.zip *.ipa > SHA256SUMS.txt)
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ScanCam-ios-candidats-${{ github.sha }}
-          path: |
-            out/
-            build/sim/Logs/Test/*.xcresult
-            /tmp/scancam-ios-test.log
-            /tmp/scancam-ios-build.log
-            /tmp/scancam-ios-storekit.log
-            artifacts/native-ios/
-          if-no-files-found: warn
+    name: ios-${{ matrix.mode }}-${{ matrix.target }}
+    strategy:
+      # Each native proof remains blocking and keeps its own logs even if
+      # another simulator is slow or a StoreKit transaction fails.
+      fail-fast: false
+      matrix:
+        include:
+          - mode: build
+            target: iphone-medium
+          - mode: screenshots
+            target: iphone-medium
+          - mode: screenshots
+            target: iphone-large
+          - mode: screenshots
+            target: ipad13
+          - mode: storekit
+            target: iphone-medium
+    uses: ./.github/workflows/qualify-ios.yml
+    with:
+      mode: ${{ matrix.mode }}
+      target: ${{ matrix.target }}
 
   windows:
     runs-on: windows-latest
@@ -248,7 +181,7 @@ jobs:
           }
       - name: Parcours dans les deux applications Windows réelles
         shell: pwsh
-        run: node windows/integration/smoke.mjs
+        run: ./windows/integration/run-standard-user.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

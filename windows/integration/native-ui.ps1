@@ -16,6 +16,7 @@ Set-StrictMode -Version Latest
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 
 if ($Mode -eq 'preflight') {
+    Add-Type -Path (Join-Path $PSScriptRoot 'process-security.cs')
     $os = Get-CimInstance Win32_OperatingSystem
     [ordered]@{
         userInteractive = [Environment]::UserInteractive
@@ -24,6 +25,7 @@ if ($Mode -eq 'preflight') {
         operatingSystemVersion = $os.Version
         powershell = $PSVersionTable.PSVersion.ToString()
         alreadyRunning = @(Get-Process -Name ScanCam -ErrorAction SilentlyContinue).Count
+        processSecurity = [ScanCamProcessSecurity]::DescribeProcess($PID)
         webViewRuntime = (& (Join-Path $PSScriptRoot 'runtime-probe.ps1') -Executable $ExpectedExecutable | ConvertFrom-Json)
     } | ConvertTo-Json -Compress
     exit 0
@@ -42,6 +44,8 @@ if (-not [string]::Equals([IO.Path]::GetFullPath($target.Path), [IO.Path]::GetFu
 if ($Mode -eq 'diagnose') {
     # Startup failure evidence only: exact child process, runtime flags and the
     # static WPF status TextBlock. Do not inspect HTML or unverified user data.
+    Add-Type -Path (Join-Path $PSScriptRoot 'process-security.cs')
+    $hostSecurity = [ScanCamProcessSecurity]::DescribeProcess($TargetProcessId)
     $processes = @(Get-CimInstance Win32_Process)
     $descendants = [Collections.Generic.HashSet[int]]::new()
     [void]$descendants.Add($TargetProcessId)
@@ -86,12 +90,15 @@ if ($Mode -eq 'diagnose') {
             }
         }
     } catch { $startup = @{ status = 'unavailable'; error = $_.Exception.Message } }
-    @{ appProcessId = $TargetProcessId; mainWindowPresent = ($target.MainWindowHandle -ne [IntPtr]::Zero)
+    @{ appProcessId = $TargetProcessId; mainWindowPresent = ($target.MainWindowHandle -ne [IntPtr]::Zero); processSecurity = $hostSecurity
        childProcesses = $children; debugListeners = $listeners; startupMessage = $startup } | ConvertTo-Json -Depth 6 -Compress
     exit 0
 }
 
 if ($Mode -eq 'inspect') {
+    Add-Type -Path (Join-Path $PSScriptRoot 'process-security.cs')
+    $hostSecurity = [ScanCamProcessSecurity]::DescribeProcess($TargetProcessId)
+    if (-not $hostSecurity.standardUser) { throw 'Refusing to attach to a ScanCam process that is not running as a standard user at Medium integrity.' }
     # Check the effective runtime command line, not merely the requested environment.
     # Only descendants of this test's WPF process are considered; no other profile is read.
     $processes = @(Get-CimInstance Win32_Process)
@@ -128,6 +135,7 @@ if ($Mode -eq 'inspect') {
         appSessionId = $target.SessionId
         appFileVersion = $target.MainModule.FileVersionInfo.FileVersion
         appProductVersion = $target.MainModule.FileVersionInfo.ProductVersion
+        processSecurity = $hostSecurity
         runtimeProcessId = $runtime.ProcessId
         runtimeFileVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($runtime.ExecutablePath).FileVersion
         effectiveProfile = $effective
