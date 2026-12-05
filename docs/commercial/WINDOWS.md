@@ -7,7 +7,7 @@ Il embarque le même `dist/ScanCam.html` que les autres éditions. Le projet
 cible .NET 10 LTS et Windows 10 version 2004 ou ultérieure, x64 ou ARM64.
 Cette cible de compilation n'est pas une qualification matérielle.
 
-Au quatorzième passage CI, les deux véritables applications WPF ont démarré
+Au quinzième passage CI, les deux véritables applications WPF ont démarré
 sous un jeton standard vérifié, avec WebView2 **158.0.4370.45**, un profil
 temporaire effectif et un port de diagnostic exclusivement loopback.
 **Cinq contrôles sur huit ont réussi par édition** : environnement,
@@ -290,14 +290,20 @@ activé, par identifiant ou par libellé exact déjà observé (`Save`, `Cancel`
 `File name:`). Le nom de fichier peut aussi être le seul éditeur du conteneur
 `FileNameControlHost`. Le processus et, lorsqu'il existe, le HWND enfant
 doivent correspondre au dialogue exact. `InvokePattern` reste obligatoire
-pour les boutons. Après CI14, l'écriture du chemin passe par le `ValuePattern`
-modifiable du ComboBox parent `FileNameControlHost` effectivement observé,
-puis la valeur est relue dans ce parent et son Edit enfant :
-les deux doivent contenir la destination neuve autorisée dans le
-dossier du test. Aucun clic global, raccourci clavier ou appel simulant le
-résultat du sélecteur n'est utilisé. Un diagnostic JSON borné accompagne
-la capture même si la sélection échoue ; les traces de CI13 en décrivent
-le résultat ci-dessous.
+pour les boutons. Après CI15, l'écriture utilise une seule voie native :
+`EM_SETSEL(0, -1)` puis `EM_REPLACESEL` au HWND de l'Edit `1001`
+effectivement observé dans le ComboBox `FileNameControlHost`. Le contrôle
+doit avoir le focus et son dialogue être au premier plan avant et après
+l'opération. Chaque message revérifie le processus, la classe `Edit`, son
+parent, son appartenance au dialogue et son état visible/activé.
+`SendMessageTimeoutW` borne chaque envoi à deux secondes. Le chemin est
+ensuite relu dans le ComboBox et l'Edit : les deux doivent contenir la
+destination neuve autorisée dans le dossier du test, avant le même Invoke
+sur Save. Les anciens setters `ValuePattern` sont retirés ; aucune
+notification conjecturée du parent ni saisie clavier globale n'est ajoutée.
+Le nom confirmé par le pont et la relecture du fichier à la destination
+prévue restent les preuves décisives, à obtenir au prochain passage.
+Un diagnostic JSON borné accompagne la capture même si la sélection échoue.
 
 La reprise après CI13 charge explicitement l'assembly Microsoft
 `UIAutomationClientsideProviders` de .NET Framework et l'enregistre avec
@@ -309,7 +315,9 @@ Une méthode C# ordinaire appelle cette API ; l'initialisation automatique
 des proxys inspecte la pile appelante et ne réessaie pas après un échec.
 Le rapport conserve l'identité, l'emplacement et le résultat effectif de
 l'enregistrement. Il n'y a pas de fournisseur maison ni de repli par clic,
-message Win32, registre, élévation ou modification du code produit.
+registre, élévation ou modification du code produit. Les deux messages
+documentés d'édition du texte décrits ci-dessus ne remplacent ni le
+fournisseur UIA ni l'action native d'enregistrement.
 CI14 prouve cet enregistrement et l'apparition des contrôles Win32 attendus,
 avec les mêmes gardes de sélection et les vrais patterns natifs.
 
@@ -466,15 +474,22 @@ de ce même fichier ; le pilote ne l'accepte pas. **Le contrôle 6 reste un
 
 La source Microsoft du fournisseur Edit n'envoie que `WM_SETTEXT` pour
 `SetValue`, tandis que celle du fournisseur ComboBox notifie en plus son
-parent de la modification. Cela explique une piste concrète et cohérente
-avec les traces ; le dialogue observé a pour classe `AppControlHost` et
-aucune trace ne prouve encore le callback exécuté pour son parent. La
-reprise cible donc le `ValuePattern` de ce ComboBox exact et exige la
-relecture du chemin dans le parent **et** son enfant avant le même Invoke
-sur Save. Cette correction reste à exécuter ; aucun clic, envoi direct de
-message Win32 par le pilote ou changement du code produit n'est ajouté.
+parent de la modification. Cette différence a motivé l'essai CI15 via le
+`ValuePattern` du ComboBox exact ; elle ne prouvait pas le callback exécuté
+pour le conteneur observé, de classe `AppControlHost`.
 
-| Contrôle CI14 | Gratuit | Découverte Store |
+CI15 a bien exécuté ce setter et relu le chemin attendu dans le parent
+**et** son enfant, selon les deux rapports `save-dialog.json`. Il reproduit
+pourtant l'enregistrement Free au nom initial et la confirmation
+d'écrasement Store. Le changement de setter ne suffit donc pas sur ce
+dialogue. Les cinq premiers contrôles restent réussis ; le sixième échoue
+et les deux derniers ne sont pas atteints. La nouvelle saisie adressée à
+l'Edit, décrite plus haut, remplace ce setter dans le pilote externe.
+Microsoft documente la sélection et le remplacement du texte ; le résultat
+du nom retenu par ce dialogue précis reste à constater au prochain passage.
+Aucun changement du produit ni assouplissement de la destination n'est ajouté.
+
+| Contrôle CI15 | Gratuit | Découverte Store |
 | --- | --- | --- |
 | Environnement et distribution publiée | Réussi | Réussi |
 | WPF réel, jeton standard, profil et port vérifiés | Réussi | Réussi |
@@ -496,6 +511,9 @@ Références : [variables officielles WebView2](https://learn.microsoft.com/en-u
 [automatisation native et WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/how-to/webdriver),
 [ValuePattern](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.valuepattern.setvalue)
 et [InvokePattern](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.invokepattern),
+[EM_SETSEL](https://learn.microsoft.com/en-us/windows/win32/controls/em-setsel),
+[EM_REPLACESEL](https://learn.microsoft.com/en-us/windows/win32/controls/em-replacesel)
+et [SendMessageTimeoutW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendmessagetimeoutw),
 [distribution et détection du runtime Microsoft](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution),
 [inventaire exact du runner CI5](https://github.com/actions/runner-images/blob/win25-vs2026/20261129.326/images/windows/Windows2025-VS2026-Readme.md),
 [restrictions des hôtes WebView2 élevés](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/security#for-an-elevated-host-app-use-appropriate-override-flags),
@@ -675,6 +693,29 @@ conservent cette preuve limitée : **la destination attendue n'a pas été
 atteinte et le contrôle 6 n'est pas validé**. Le second scénario n'a pas
 confirmé son écrasement. Ces écritures concernent uniquement les sorties
 éphémères du test ; les profils temporaires ont été supprimés.
+
+Le [quinzième passage CI, exécution 47501982455](https://github.com/M4D135/ScanCam/actions/runs/47501982455),
+au commit `d7f68e93c1f0a2956861b0ff295fe7df00259d50`, réussit les builds,
+le protocole et le prérequis, puis son job Windows `145617883365` reproduit
+les cinq réussites et l'échec du sixième contrôle par édition.
+L'[artefact 15925615356](https://github.com/M4D135/ScanCam/actions/runs/47501982455/artifacts/15925615356)
+a été vérifié avant extraction bornée : **292 065 175 octets**, SHA-256
+`e2887ef7ccdf9a0e451e772d9c2358c34cf392d0df263dc51f3fdb06f484232f`.
+Les quatre rapports de dialogue et les douze PNG sont conservés dans
+`artifacts/ci15-windows/`. Les deux publications et les documents chargés
+conservent le HTML commun de **1 770 182 octets**, SHA-256
+`143e900c31dfd2424ab9bd8f35e3022930885eaa3489e91109571d0bc032c49e`.
+Les captures de fenêtre mesurent toujours **1008 × 704**, avec
+`clipped: false`, et celles du sélecteur **625 × 480**.
+
+Le fichier Free écrit au nom initial dans cet artefact a été relu :
+**3 411 octets**, SHA-256
+`d815718bfded994557f412bf824f327ab4ff449a8640b475688e120adecb7434`.
+Il contient la sauvegarde fictive attendue mais n'atteint pas le chemin
+demandé. Les copies `unexpected-native-export.json` et
+`unexpected-export-verification.json` en consignent la portée limitée.
+La confirmation d'écrasement Store n'a pas été acceptée. Les profils
+temporaires ont été supprimés ; la persistance n'a pas encore été exécutée.
 
 ### Archives locales du candidat, reconstruites le 4 décembre 2026
 

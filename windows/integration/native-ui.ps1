@@ -167,13 +167,43 @@ public static class ScanCamSmokeWindows {
     public static void RegisterClientProviders(System.Reflection.AssemblyName assembly) {
         System.Windows.Automation.ClientSettings.RegisterClientSideProviderAssembly(assembly);
     }
+    public static void ReplaceEditText(IntPtr dialog, IntPtr parent, IntPtr edit, uint processId, string text) {
+        if (String.IsNullOrEmpty(text) || text.Length > 1024 || text.IndexOfAny(new char[] {'\0', '\r', '\n'}) >= 0)
+            throw new ArgumentException("The test destination is not valid single-line edit text.");
+        UIntPtr result;
+        CheckEditTarget(dialog, parent, edit, processId);
+        SetLastError(0);
+        if (SendMessageTimeoutNumber(edit, 0x00B1, UIntPtr.Zero, new IntPtr(-1), 0x0023, 2000, out result) == IntPtr.Zero)
+            throw new InvalidOperationException("EM_SETSEL failed or timed out; Win32 error " + Marshal.GetLastWin32Error());
+        CheckEditTarget(dialog, parent, edit, processId);
+        SetLastError(0);
+        if (SendMessageTimeoutText(edit, 0x00C2, new UIntPtr(1), text, 0x0023, 2000, out result) == IntPtr.Zero)
+            throw new InvalidOperationException("EM_REPLACESEL failed or timed out; Win32 error " + Marshal.GetLastWin32Error());
+    }
+    private static void CheckEditTarget(IntPtr dialog, IntPtr parent, IntPtr edit, uint expectedProcess) {
+        uint owner;
+        GetWindowThreadProcessId(edit, out owner);
+        StringBuilder className = new StringBuilder(256);
+        if (owner != expectedProcess || GetParent(edit) != parent || !IsChild(dialog, edit) ||
+            !IsWindowVisible(edit) || !IsWindowEnabled(edit) || GetForegroundWindow() != dialog ||
+            GetClassName(edit, className, className.Capacity) == 0 || !String.Equals(className.ToString(), "Edit", StringComparison.Ordinal))
+            throw new InvalidOperationException("The native edit target or foreground dialog changed before text input.");
+    }
     public delegate bool EnumCallback(IntPtr hwnd, IntPtr state);
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumCallback callback, IntPtr state);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int length);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool IsChild(IntPtr parent, IntPtr child);
+    [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr hwnd, StringBuilder text, int length);
+    [DllImport("kernel32.dll")] private static extern void SetLastError(uint error);
+    [DllImport("user32.dll", EntryPoint="SendMessageTimeoutW", SetLastError=true)]
+    private static extern IntPtr SendMessageTimeoutNumber(IntPtr hwnd, uint message, UIntPtr wParam, IntPtr lParam, uint flags, uint timeout, out UIntPtr result);
+    [DllImport("user32.dll", EntryPoint="SendMessageTimeoutW", CharSet=CharSet.Unicode, SetLastError=true)]
+    private static extern IntPtr SendMessageTimeoutText(IntPtr hwnd, uint message, UIntPtr wParam, [MarshalAs(UnmanagedType.LPWStr)] string text, uint flags, uint timeout, out UIntPtr result);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
     [DllImport("user32.dll", SetLastError=true)] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
@@ -423,9 +453,8 @@ try {
         if (-not $name.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$value) -or $value.Current.IsReadOnly) {
             throw 'The native file-name edit does not expose a writable ValuePattern.'
         }
-        # CI14 exposed this exact native ComboBox/Edit relationship. The Microsoft
-        # ComboBox ValuePattern also notifies the dialog of the edit update; writing
-        # only its Edit child changes displayed text without committing the choice.
+        # CI14/15 exposed this exact native ComboBox/Edit relationship. Both
+        # ValuePattern setters changed displayed text without selecting that path.
         $nameHost = [Windows.Automation.TreeWalker]::RawViewWalker.GetParent($name)
         if (-not $nameHost -or $nameHost.Current.AutomationId -cne 'FileNameControlHost' -or
             -not (Test-UsableControl $nameHost ([Windows.Automation.ControlType]::ComboBox))) {
@@ -441,13 +470,26 @@ try {
         if (-not $nameHost.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$hostValue) -or $hostValue.Current.IsReadOnly) {
             throw 'The file-name ComboBox does not expose a writable ValuePattern.'
         }
-        $hostValue.SetValue($destinationPath)
+        $name.SetFocus()
+        $focusDeadline = [DateTime]::UtcNow.AddSeconds(2)
+        while (-not $name.Current.HasKeyboardFocus -and [DateTime]::UtcNow -lt $focusDeadline) { Start-Sleep -Milliseconds 50 }
+        if (-not $name.Current.HasKeyboardFocus -or [ScanCamSmokeWindows]::GetForegroundWindow() -ne $dialogHandle) {
+            throw 'The exact native file-name edit must have focus in the foreground test dialog.'
+        }
+        # One complete input path, addressed only to this HWND. These documented
+        # edit messages replace the selection; no global keyboard or invented
+        # parent notification is sent. Each dispatch is bounded to two seconds.
+        [ScanCamSmokeWindows]::ReplaceEditText($dialogHandle, $hostHandle, $editHandle, $TargetProcessId, $destinationPath)
+        if (-not $name.Current.HasKeyboardFocus -or [ScanCamSmokeWindows]::GetForegroundWindow() -ne $dialogHandle) {
+            throw 'The native file-name edit lost focus during text input.'
+        }
         foreach ($actual in @($hostValue.Current.Value, $value.Current.Value)) {
             if (-not [string]::Equals([IO.Path]::GetFullPath($actual), $destinationPath, [StringComparison]::OrdinalIgnoreCase)) {
                 throw 'The file-name ComboBox and Edit must both retain the exact test destination.'
             }
         }
-        $evidence.destinationMethod = 'FileNameControlHost ValuePattern, reread in ComboBox and Edit'
+        $evidence.destinationMethod = 'EM_SETSEL + EM_REPLACESEL on verified Edit HWND; reread in ComboBox and Edit'
+        $evidence.editInput = @{ timeoutMillisecondsPerMessage = 2000; foregroundAndFocusVerifiedBeforeAndAfter = $true }
         $evidence.destinationVerified = $true
     }
     $invoke = $null
