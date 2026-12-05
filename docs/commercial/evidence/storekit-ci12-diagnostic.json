@@ -1,0 +1,707 @@
+{
+  "format": "scancam-storekit-ci12-diagnostic-evidence/v1",
+  "scope": "Read-only analysis of the existing failed Xcode local StoreKitTest result. No test, simulator, purchase, or restoration was rerun by the diagnostic.",
+  "sourceTest": {
+    "repository": "M4D135/ScanCam",
+    "runID": 47497492170,
+    "jobID": 145603797036,
+    "commit": "6d446c2a62ec1fb82d0a05bc3cb4169e090ca11b",
+    "branch": "work/scancam-commercial-2-99",
+    "jobConclusion": "failure",
+    "artifactID": 15923352207,
+    "artifactName": "ScanCam-ios-storekit-6d446c2a62ec1fb82d0a05bc3cb4169e090ca11b",
+    "artifactBytes": 62442993,
+    "artifactSha256": "b53073ea8dcf7a1bbb733ebf7aa1ec1958752c66cc711af1b2613277dcbb40da",
+    "artifactCreatedAt": "2026-12-05T08:15:13Z",
+    "artifactExpiresAt": "2027-03-05T08:07:41Z",
+    "artifactURL": "https://github.com/M4D135/ScanCam/actions/runs/47497492170/artifacts/15923352207",
+    "expectedLog": "tmp/scancam-ios-storekit.log",
+    "expectedLogSha256": "3178ce1ea537a8c63073e9a784d2c0f21ac3bb0d861d79ad1d60a38ecd4ba0de",
+    "expectedResult": "Users/runner/work/ScanCam/ScanCam/build/sim/Logs/Test/Test-ScanCam-2026.12.05_08-08-54-+0000.xcresult",
+    "metadataVerified": true,
+    "diagnosticCommit": "d7f68e93c1f0a2956861b0ff295fe7df00259d50"
+  },
+  "sourceTestResult": {
+    "conclusion": "failure",
+    "testsExecuted": 1,
+    "failedAssertions": 2,
+    "unexpectedFailures": 0,
+    "xctestDurationSeconds": 25.609,
+    "configuredOperationTimeoutSeconds": 20,
+    "unreachedAssertions": [
+      "verified .xcode entitlement",
+      "no unfinished transaction",
+      "restoration",
+      "refund notification"
+    ]
+  },
+  "diagnostic": {
+    "runID": 47501982304,
+    "jobID": 145617842932,
+    "commit": "d7f68e93c1f0a2956861b0ff295fe7df00259d50",
+    "jobURL": "https://github.com/M4D135/ScanCam/actions/runs/47501982304/job/145617842932",
+    "artifactID": 15925550056,
+    "artifactName": "ScanCam-storekit-ci12-diagnostic-d7f68e93c1f0a2956861b0ff295fe7df00259d50",
+    "artifactBytes": 69644,
+    "artifactSha256": "ad2b3498ae68c5082fb30d6675db558976732ce8cfe1084b0c1b11cdf5d4ba9f",
+    "artifactURL": "https://github.com/M4D135/ScanCam/actions/runs/47501982304/artifacts/15925550056",
+    "artifactExpiresAt": "2027-01-04T09:01:03Z",
+    "artifactDownloadedAndDigestVerified": true,
+    "status": "incomplete_unparsed_suffix",
+    "workflowConclusion": "failure",
+    "nativeTestReexecuted": false,
+    "xcode": "Xcode 26.2\nBuild version 17C52\n",
+    "intervalUTC": {
+      "start": "2026-12-05 08:12:55",
+      "end": "2026-12-05 08:13:35"
+    },
+    "predicate": "process CONTAINS[c] \"storekit\" OR subsystem CONTAINS[c] \"storekit\" OR sender CONTAINS[c] \"StoreKit\"",
+    "nativeCommands": [
+      {
+        "name": "xcresult-export",
+        "returnCode": 0,
+        "stdoutBytes": 88,
+        "stdoutSha256": "abd6e270ffa55e7e8f53398dcbfed6437e834b2436f256479e13c54a8d0160a9",
+        "stderr": ""
+      },
+      {
+        "name": "log-show-0",
+        "returnCode": 0,
+        "stdoutBytes": 3562751,
+        "stdoutSha256": "d7e5eabb77237b73096273cf8f0acab7385a89fd4a11160be1189a39404148b4",
+        "stderr": ""
+      }
+    ],
+    "sourceJournalSha256": "3178ce1ea537a8c63073e9a784d2c0f21ac3bb0d861d79ad1d60a38ecd4ba0de",
+    "filteredEventsFile": {
+      "path": "storekit-events.json",
+      "sha256": "f02f3a4b0ce75dbd688d2d8b959d4775f128643cf9cbaf35e8143cc9d8086834"
+    },
+    "summaryFileSha256": "3e382543cd3a9fa13088dbc6a46217ae345958d8c1cf227353137bb03e53f6f1"
+  },
+  "decoding": {
+    "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+    "rawStdoutBytes": 3562751,
+    "rawStdoutSha256": "d7e5eabb77237b73096273cf8f0acab7385a89fd4a11160be1189a39404148b4",
+    "jsonValueEndCharacter": 3562537,
+    "firstJsonValueValidated": true,
+    "completeOutputAccepted": false,
+    "unparsedSuffix": {
+      "characters": 196,
+      "utf8Bytes": 196,
+      "sha256": "85b667acd15481668ffe9e0d29cbc02b2690ec7dbfabcef5db3056c6b4b4cbd2",
+      "excerpt": "==========\n/Users/runner/work/_temp/scancam-ci12-inspect/exported-diagnostics/0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive\n==========\n",
+      "excerptBytesLimit": 2048,
+      "excerptTruncated": false
+    },
+    "suffixObservation": "The complete retained suffix is a path banner delimited by equal signs naming the exported system.logarchive. The script still treats it as an unknown suffix and exits unsuccessfully; this report does not change that status.",
+    "matchingRecords": 2550,
+    "includedRecords": 2000,
+    "recordsTruncated": true,
+    "omittedMatchingRecords": 550,
+    "retentionPolicy": "First 1000 and last 1000 matching records. The following selected records are copied without field modification from that retained array; their sourceRetainedArrayIndex values are zero based.",
+    "retainedWindowsUTC": [
+      {
+        "firstArrayIndex": 0,
+        "lastArrayIndex": 999,
+        "firstTimestamp": "2026-12-05T08:13:05.757663+00:00",
+        "lastTimestamp": "2026-12-05T08:13:07.957966+00:00"
+      },
+      {
+        "firstArrayIndex": 1000,
+        "lastArrayIndex": 1999,
+        "firstTimestamp": "2026-12-05T08:13:09.305582+00:00",
+        "lastTimestamp": "2026-12-05T08:13:32.876608+00:00"
+      }
+    ],
+    "messagesMayBeRedactedOrTruncated": true
+  },
+  "selectedSystemEvents": [
+    {
+      "sourceRetainedArrayIndex": 85,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:06.283704+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "ASOctaneSupportXPCService",
+        "processID": 10780,
+        "sender": "ASOctaneSupportXPCService",
+        "subsystem": "com.apple.appstored.StoreKitTesting",
+        "category": "server",
+        "messageType": "Default",
+        "message": "\"fr.estrasse.scancam\" is using StoreKit Testing in Xcode.\nConfiguration at: /Users/runner/Library/Developer/CoreSimulator/Devices/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/data/Containers/Shared/AppGroup/A9E6DDC3-7D68-4239-A61D-84D81B58495A/Documents/Persistence/Octane/fr.estrasse.scancam/",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1006,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:09.308350+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "storekitd",
+        "subsystem": "com.apple.storekit",
+        "category": "Default",
+        "messageType": "Default",
+        "message": "[Client] (ScanCam) Initialized with server XcodeTest(file:///Users/runner/Library/Developer/CoreSimulator/Devices/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/data/Containers/Shared/AppGroup/A9E6DDC3-7D68-4239-A61D-84D81B58495A/Documents/Persistence/Octane/fr.estrasse.scancam/) bundle ID fr.estrasse.scancam and request bundle ID fr.estrasse.scancam]",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1030,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:09.325150+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "storekitd",
+        "subsystem": "com.apple.storekit",
+        "category": "Purchase",
+        "messageType": "Default",
+        "message": "StoreKitServiceConnection(10482): [71AF484E_SK2] Adding payment for fr.estrasse.scancam.unlock and quantity 1",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1116,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:09.420496+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "AppleMediaServices",
+        "subsystem": "com.apple.AppleMediaServices",
+        "category": "purchase",
+        "messageType": "Default",
+        "message": "AMSPurchaseTask: [71AF484E_SK2] Performing purchase",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1217,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:09.476726+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "ASOctaneSupportXPCService",
+        "processID": 10780,
+        "sender": "ASOctaneSupportXPCService",
+        "subsystem": "com.apple.appstored.StoreKitTesting",
+        "category": "server",
+        "messageType": "Default",
+        "message": "Received initial in-app buy request of \"fr.estrasse.scancam.unlock\" for \"fr.estrasse.scancam\"",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1218,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:09.496996+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "ASOctaneSupportXPCService",
+        "processID": 10780,
+        "sender": "ASOctaneSupportXPCService",
+        "subsystem": "com.apple.appstored.StoreKitTesting",
+        "category": "server",
+        "messageType": "Default",
+        "message": "Simulating confirmed in-app buy request of \"fr.estrasse.scancam.unlock\" for \"fr.estrasse.scancam\" because dialogs are disabled.",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1223,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:09.521334+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "AppleMediaServices",
+        "subsystem": "com.apple.AppleMediaServices",
+        "category": "url-loading",
+        "messageType": "Default",
+        "message": "AMSPurchaseProtocolHandler: [71AF484E_SK2] StatusCode: 200; <private>; Environment: (null)",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1269,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:09.618111+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "AppleMediaServices",
+        "subsystem": "com.apple.AppleMediaServices",
+        "category": "purchase",
+        "messageType": "Default",
+        "message": "AMSPurchaseTask: [71AF484E_SK2] Purchase completed successfully",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1274,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:09.618334+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "storekitd",
+        "subsystem": "com.apple.storekit",
+        "category": "Purchase",
+        "messageType": "Default",
+        "message": "[71AF484E_SK2] Payment complete",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1277,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:09.618493+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "storekitd",
+        "subsystem": "com.apple.storekit",
+        "category": "Purchase",
+        "messageType": "Default",
+        "message": "[71AF484E_SK2] 1 transactions in response",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1280,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:09.618769+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "Network",
+        "subsystem": "com.apple.network",
+        "category": "connection",
+        "messageType": "Default",
+        "message": "[C8 03E3AAA5-52D8-4DF1-AA4A-7D1F4814C160 Hostname#e81a363b:49464 tcp, url: http://localhost:49464/WebObjects/MZBuy.woa/wa/inAppBuy, definite, attribution: developer] cancel",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1290,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:09.619480+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "storekitd",
+        "subsystem": "com.apple.storekit",
+        "category": "Receipts",
+        "messageType": "Error",
+        "message": "[9FA3E4DD] Not setting empty transaction revision for fr.estrasse.scancam",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1292,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:09.619598+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "storekitd",
+        "subsystem": "com.apple.storekit",
+        "category": "Purchase",
+        "messageType": "Default",
+        "message": "[71AF484E_SK2] Syncing server transactions",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1295,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:09.619756+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "storekitd",
+        "subsystem": "com.apple.storekit",
+        "category": "Purchase",
+        "messageType": "Fault",
+        "message": "[<InAppTransactionTask: 0x1060150a0>[71AF484E_SK2] Invalid response for purchase intake",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1486,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:09.666265+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "storekitd",
+        "subsystem": "com.apple.storekit",
+        "category": "General",
+        "messageType": "Error",
+        "message": "[SC:CA61E308] Did fail to synchronize due to missing response data",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1487,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:09.666291+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "storekitd",
+        "subsystem": "com.apple.storekit",
+        "category": "Receipts",
+        "messageType": "Default",
+        "message": "[31E7DDDA] [LoadInAppReceiptsTask]: Finished receipt request",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1488,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:09.666311+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "storekitd",
+        "subsystem": "com.apple.storekit",
+        "category": "Receipts",
+        "messageType": "Default",
+        "message": "[31E7DDDA] [LoadInAppReceiptsTask]: Setting 1 unfinished transactions",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1492,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:09.667249+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "storekitd",
+        "subsystem": "com.apple.storekit",
+        "category": "Receipts",
+        "messageType": "Default",
+        "message": "[31E7DDDA] Updated receipts to revision ODE4MTUxMTg5XzUxNjAzMyw1 for fr.estrasse.scancam",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1592,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:10.731764+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "storekitd",
+        "subsystem": "com.apple.storekit",
+        "category": "Purchase",
+        "messageType": "Default",
+        "message": "[71AF484E_SK2] Finished syncing server transactions",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1775,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:14.940511+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "storekitd",
+        "subsystem": "com.apple.storekit",
+        "category": "General",
+        "messageType": "Info",
+        "message": "[Transaction] Ended transaction: com.apple.storekit.InAppTransactionTask",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1930,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:31.315342+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "ASOctaneSupportXPCService",
+        "processID": 10780,
+        "sender": "ASOctaneSupportXPCService",
+        "subsystem": "com.apple.appstored.StoreKitTesting",
+        "category": "server",
+        "messageType": "Default",
+        "message": "[71FDA64E] Entered deleteAllTransactions(forBundleID:withRelpy:) from <NSXPCConnection: 0x600003308000> connection from pid 5554 on anonymousListener or serviceListener",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1932,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:31.317419+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "storekitd",
+        "subsystem": "com.apple.storekit",
+        "category": "Default",
+        "messageType": "Default",
+        "message": "[62DDE4AA] Exiting -[StoreKitTestingService deleteAllTransactionsForBundleID:completion:]",
+        "messageTruncated": false
+      }
+    },
+    {
+      "sourceRetainedArrayIndex": 1958,
+      "event": {
+        "timestampUTC": "2026-12-05T08:13:31.322279+00:00",
+        "archive": "0_Test_iPhone 17 Pro_Diagnostics/simctl_diagnostics/7A2652BF-7906-405B-8874-BDCBE0DAEEE8/system.logarchive",
+        "process": "storekitd",
+        "processID": 5554,
+        "sender": "storekitd",
+        "subsystem": "com.apple.storekit",
+        "category": "Receipts",
+        "messageType": "Default",
+        "message": "[InAppReceiptDatabaseStore] Clearing transactions for fr.estrasse.scancam",
+        "messageTruncated": false
+      }
+    }
+  ],
+  "sourceTestTrace": {
+    "origin": "summary.json.localTrace, checked against the exact CI12 source journal",
+    "events": [
+      {
+        "elapsedSeconds": 0.01624000072479248,
+        "entitlement": {
+          "applicationActive": true,
+          "applicationState": 0,
+          "askToBuyEnabled": false,
+          "disableDialogs": true,
+          "interruptedPurchasesEnabled": false,
+          "nativeSnapshot": {},
+          "scenes": [
+            {
+              "activationState": 0,
+              "foregroundActive": true,
+              "windows": [
+                {
+                  "hidden": false,
+                  "key": true,
+                  "presentedController": "none",
+                  "rootController": "ScannerViewController"
+                }
+              ]
+            }
+          ],
+          "transactions": []
+        },
+        "stage": "local session configured"
+      },
+      {
+        "elapsedSeconds": 0.01711094379425049,
+        "entitlement": {},
+        "stage": "start: Read empty local catalogue and entitlements"
+      },
+      {
+        "elapsedSeconds": 1.5227899551391602,
+        "entitlement": {
+          "owned": false,
+          "source": "none",
+          "state": "discovery"
+        },
+        "stage": "first service entitlement"
+      },
+      {
+        "elapsedSeconds": 1.5233099460601807,
+        "entitlement": {},
+        "stage": "first catalogue: start"
+      },
+      {
+        "elapsedSeconds": 1.6546080112457275,
+        "entitlement": {
+          "cancelled": false,
+          "found": true
+        },
+        "stage": "first catalogue: complete"
+      },
+      {
+        "elapsedSeconds": 1.6549769639968872,
+        "entitlement": {
+          "owned": false,
+          "price": "$0.01",
+          "source": "none",
+          "state": "discovery"
+        },
+        "stage": "first service entitlement"
+      },
+      {
+        "elapsedSeconds": 1.6551119089126587,
+        "entitlement": {},
+        "stage": "complete: Read empty local catalogue and entitlements"
+      },
+      {
+        "elapsedSeconds": 1.6628159284591675,
+        "entitlement": {
+          "applicationActive": true,
+          "applicationState": 0,
+          "askToBuyEnabled": false,
+          "disableDialogs": true,
+          "interruptedPurchasesEnabled": false,
+          "nativeSnapshot": {
+            "owned": false,
+            "price": "$0.01",
+            "source": "none",
+            "state": "discovery"
+          },
+          "scenes": [
+            {
+              "activationState": 0,
+              "foregroundActive": true,
+              "windows": [
+                {
+                  "hidden": false,
+                  "key": true,
+                  "presentedController": "none",
+                  "rootController": "ScannerViewController"
+                }
+              ]
+            }
+          ],
+          "transactions": []
+        },
+        "stage": "before native purchase"
+      },
+      {
+        "elapsedSeconds": 2.792963981628418,
+        "entitlement": {},
+        "stage": "start: Purchase the local non-consumable"
+      },
+      {
+        "elapsedSeconds": 2.918658971786499,
+        "entitlement": {
+          "owned": false,
+          "price": "$0.01",
+          "source": "none",
+          "state": "discovery"
+        },
+        "stage": "first service entitlement"
+      },
+      {
+        "elapsedSeconds": 2.919003963470459,
+        "entitlement": {},
+        "stage": "first catalogue: start"
+      },
+      {
+        "elapsedSeconds": 2.988898992538452,
+        "entitlement": {
+          "cancelled": false,
+          "found": true
+        },
+        "stage": "first catalogue: complete"
+      },
+      {
+        "elapsedSeconds": 2.9891189336776733,
+        "entitlement": {
+          "owned": false,
+          "price": "$0.01",
+          "source": "none",
+          "state": "discovery"
+        },
+        "stage": "first service entitlement"
+      },
+      {
+        "elapsedSeconds": 2.989230990409851,
+        "entitlement": {
+          "owned": false,
+          "price": "$0.01",
+          "source": "none",
+          "state": "purchasing"
+        },
+        "stage": "first service entitlement"
+      },
+      {
+        "elapsedSeconds": 24.851077914237976,
+        "entitlement": {
+          "applicationActive": true,
+          "applicationState": 0,
+          "askToBuyEnabled": false,
+          "disableDialogs": true,
+          "interruptedPurchasesEnabled": false,
+          "nativeSnapshot": {
+            "owned": false,
+            "price": "$0.01",
+            "source": "none",
+            "state": "purchasing"
+          },
+          "scenes": [
+            {
+              "activationState": 0,
+              "foregroundActive": true,
+              "windows": [
+                {
+                  "hidden": false,
+                  "key": true,
+                  "presentedController": "none",
+                  "rootController": "ScannerViewController"
+                }
+              ]
+            }
+          ],
+          "transactions": [
+            {
+              "hasPurchaseIssue": false,
+              "id": 0,
+              "pendingAskToBuyConfirmation": false,
+              "product": "fr.estrasse.scancam.unlock",
+              "refunded": false,
+              "state": 1
+            }
+          ]
+        },
+        "stage": "timeout: Purchase the local non-consumable"
+      },
+      {
+        "elapsedSeconds": 25.02792990207672,
+        "entitlement": {
+          "applicationActive": true,
+          "applicationState": 0,
+          "askToBuyEnabled": false,
+          "disableDialogs": false,
+          "interruptedPurchasesEnabled": false,
+          "nativeSnapshot": {},
+          "scenes": [
+            {
+              "activationState": 0,
+              "foregroundActive": true,
+              "windows": [
+                {
+                  "hidden": false,
+                  "key": true,
+                  "presentedController": "none",
+                  "rootController": "ScannerViewController"
+                }
+              ]
+            }
+          ],
+          "transactions": []
+        },
+        "stage": "cleanup"
+      }
+    ]
+  },
+  "analysis": {
+    "observedFacts": [
+      "The native service identifies the ScanCam client as XcodeTest. The local server receives and simulates confirmation of the configured product because dialogs are disabled.",
+      "The same purchase request identifier 71AF484E_SK2 receives status 200, then Purchase completed successfully, Payment complete, and 1 transactions in response.",
+      "That same purchase request then produces a storekitd Fault: Invalid response for purchase intake.",
+      "The following local receipt synchronization reports missing response data and sets one unfinished transaction.",
+      "The application trace remains purchasing until the configured wait expires, while SKTestSession reports one purchased local transaction. No completed native purchase result is observed in this test.",
+      "The cleanup deletes local transactions and the final application trace reports an empty transaction array."
+    ],
+    "inference": "The captured failure is localized to native handling of the local purchase response, after catalogue loading and local confirmation. The trace does not identify which response data is invalid or missing, nor why the application purchase call did not return.",
+    "limits": [
+      "The diagnostic workflow still fails with an explicitly incomplete decode because of the suffix. This is distinct from the original XCTest failure.",
+      "550 matching records in the middle interval were omitted by the output bound. The selected purchase and response-fault sequence is in the retained final window; the full system trace is not reproduced here.",
+      "An internal native task reporting that it ended is not evidence that Swift Product.purchase returned.",
+      "No causal link is established to catalogue loading, service closure, session initialization overlap, disabled dialogs, ancillary bag/network errors, or a particular SDK defect.",
+      "Later successful StoreKit runs do not erase or explain this failure. CI9 restoration failure remains a separate observation.",
+      "All transactions and the fixture price are local simulations. No App Store sandbox, production purchase, real price, account, or payment is qualified."
+    ]
+  }
+}

@@ -32,10 +32,10 @@ Cette matrice décrit **la base `632ba88`**, sans remplacer les états des lots 
 | 0 | Baseline reproductible, signature et CI examinées | Dépôt réel | 141 tests réussis, 1 ignoré ; build HTML réussi |
 | 1 | Chaque analyse reste liée à la liste et session initiales | Cœur et annulation | Développé ; capture synthétique, rotation et résultat périmé vérifiés dans la CI finale ; caméras physiques non qualifiées |
 | 2 | Inventaire v2, migration sans écrasement, écriture atomique liste+journal | Ancien schéma v1 | Développé et tests de données réussis ; schémas inconnus et échecs de stockage refusent l'écrasement |
-| 3 | CSV protégé, vrai XLSX, sauvegarde/restauration complète | Schéma v2 | Développé ; 31 contrôles navigateur réussis, dont exports/restauration ; XLSX rouvert par openpyxl, 45 cellules texte exactes et 15 compteurs numériques |
-| 4 | OCR local borné et confirmation humaine, saisie manuelle partout | Pont natif v2 | Développé ; vrais moteurs Vision et ML Kit exercés en CI sur étiquettes fictives, Android hors ligne dès le premier lancement ; OCR Windows sous identité de paquet et appareils non qualifiés |
-| 5 | Hôtes iOS/Android/Windows, achat durable, découverte 1 liste/30 codes | Comptes et produits Store pour essais réels | Hôtes construits ; Android unitaires/lint/OCR réussis, iOS 10 tests réussis, Windows 46 contrôles réussis ; achats Store non validés |
-| 6 | Artefacts candidats, preuves, fiches FR/EN, recette matérielle | Lots 1–5 | Dossier FR/EN, captures Chromium identifiées comme simulées et candidats disponibles ; qualification finale documentée dans VALIDATION ; comptes, identité MSIX et signature commerciale manquants |
+| 3 | CSV protégé, vrai XLSX, sauvegarde/restauration complète | Schéma v2 | Développé ; 32 contrôles navigateur réussis, dont exports/restauration ; XLSX rouvert par openpyxl, 45 cellules texte exactes et 15 compteurs numériques |
+| 4 | OCR local borné et confirmation humaine, saisie manuelle partout | Pont natif v2 | Développé ; vrais moteurs Vision et ML Kit exercés en CI sur étiquettes fictives, Android hors ligne dès le premier lancement. Les réussites et échecs de répétition sont rattachés à leurs commits dans VALIDATION ; OCR Windows sous identité de paquet et appareils non qualifiés. |
+| 5 | Hôtes iOS/Android/Windows, achat durable, découverte 1 liste/30 codes | Comptes et produits Store pour essais réels | Hôtes construits ; contrôles Android, Swift et protocole Windows exécutés. Achat/restauration/révocation StoreKit locaux réussis en CI13/14/15 ; réponse locale rejetée par storekitd observée dans CI12, cause précise non établie ; échecs antérieurs conservés. Essais de magasins réels non validés. Voir les rapports natifs pour le dernier état. |
+| 6 | Artefacts candidats, preuves, fiches FR/EN, recette matérielle | Lots 1–5 | Dossier FR/EN, visuels de marque et captures des vrais hôtes mobiles produits. La revue distingue capture créée et écran complet. Qualification et provenance dans VALIDATION ; comptes, identité MSIX, signature commerciale et recette physique restent nécessaires. |
 
 ## Répartition et fichiers
 
@@ -78,6 +78,30 @@ canaux de distribution existants :
   publics afin de préciser la continuité des mises à jour Android. L'état Play
   App Signing doit être lu dans la console réelle avant toute décision de clé.
 
+L'inventaire des distributions Android est terminé : sept versions publiques,
+cinq APK, versions internes et certificats publics comparés dans
+[ANDROID-DISTRIBUTION-INVENTORY.md](ANDROID-DISTRIBUTION-INVENTORY.md).
+Le catalogue des APK ne prouve pas l'état de Play App Signing. Aucun certificat
+de console n'a été fourni dans cette reprise ; l'état Play reste à établir.
+
+La revue des captures a conduit à compléter les libellés anglais des listes,
+du journal et du scanner, sans traduire les données saisies. La navigation
+conserve désormais ses noms accessibles dans le rail replié sur tablette.
+Le HTML du commit `b1d43408c48bca65c635dfc6a5055c7925247cc3` mesure
+**1 770 182 octets**, SHA-256
+`143e900c31dfd2424ab9bd8f35e3022930885eaa3489e91109571d0bc032c49e` ;
+les 181 tests et 32 contrôles navigateur de CI13 passent sur cette référence.
+Les quatre lots mobiles relus sont réunis dans un dossier de **36 captures
+natives originales** : Android, iPhone moyen et iPad CI13, grand iPhone CI14,
+avec le même HTML. Les échecs intermédiaires de sélecteur et de pilote restent
+documentés ; la sélection d'images complètes n'est pas une affirmation de
+réussite de tous les jobs de ces exécutions.
+La CI16 valide aussi huit contrôles interactifs dans chacune des deux éditions
+Windows : véritable annulation, JSON enregistré au chemin demandé puis rouvert,
+et persistance après relancement, avec processus standard et profils isolés.
+Les détails, les échecs réellement rencontrés et les correctifs natifs sont
+consignés dans [VALIDATION.md](VALIDATION.md), [NATIVE.md](NATIVE.md),
+[WINDOWS.md](WINDOWS.md) et [STOREKIT-LOCAL-VALIDATION.md](STOREKIT-LOCAL-VALIDATION.md).
+
 L'accès au navigateur connecté n'est pas disponible dans cette session ; aucun
-état de compte ou de console Store n'est donc déduit de ces essais. Les résultats
-de ce lot seront ajoutés aux documents de validation après exécution de la CI.
+état de compte ou de console Store n'est donc déduit de ces essais.

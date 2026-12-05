@@ -7,19 +7,21 @@ Il embarque le même `dist/ScanCam.html` que les autres éditions. Le projet
 cible .NET 10 LTS et Windows 10 version 2004 ou ultérieure, x64 ou ARM64.
 Cette cible de compilation n'est pas une qualification matérielle.
 
-Au quinzième passage CI, les deux véritables applications WPF ont démarré
+Au seizième passage CI, les deux véritables applications WPF ont démarré
 sous un jeton standard vérifié, avec WebView2 **158.0.4370.45**, un profil
 temporaire effectif et un port de diagnostic exclusivement loopback.
-**Cinq contrôles sur huit ont réussi par édition** : environnement,
-lancement, document/pont natif réel, collecte manuelle avec relecture et
-annulation du vrai sélecteur Windows. Le sixième échoue : le nom affiché
-par le champ piloté n'est pas le nom retenu par le dialogue. L'édition
-gratuite écrit au nom initial dans son dossier de publication ; la variante
-Store rencontre ensuite la confirmation d'écrasement de ce même fichier.
-L'export à la destination attendue et la persistance restent non qualifiés.
-Les fenêtres sont désormais capturées
-en entier à **1008 × 704**, sans redimensionnement de pixels ; ce n'est pas
-une preuve de capture au format 1366 × 768.
+**Les huit contrôles ont réussi dans chacune des deux éditions** :
+environnement, lancement, document/pont natif réel, collecte avec relecture,
+annulation du sélecteur Windows, export JSON à la destination attendue,
+persistance après fermeture puis relance, absence d'erreur de page et
+fermeture finale normale. Les deux fichiers exportés ont été rouverts et
+leurs empreintes vérifiées dans l'artefact téléchargé. Cette qualification
+porte sur la VM Windows Server 2025 x64 de CI16, sans caméra ni magasin
+associé ; elle ne qualifie pas les achats ou l'installation MSIX.
+Les fenêtres sont capturées en entier à **1008 × 704**, sans redimensionnement
+de pixels ; ce n'est pas une preuve de capture au format 1366 × 768.
+La [preuve JSON compacte](evidence/windows-ci16.json) conserve la provenance,
+les seize résultats, l'isolation, les exports, la relance et les empreintes.
 
 Au début de ce lot, l'environnement Linux ne possédait ni .NET, ni Windows,
 ni WebView2, ni les outils de signature Windows. Les résultats effectivement
@@ -31,7 +33,7 @@ présenté comme réalisé par la seule inspection du code.
 | --- | --- | --- |
 | Scanner commun, listes, CSV/XLSX/JSON | Développé, suit le cœur web | Identique |
 | Caméra | WebView2 HTTPS local ; essai Windows requis | Identique |
-| Enregistrement natif | Sélecteur Windows, binaire, confirmation après écriture | Identique |
+| Enregistrement natif | JSON, annulation et relance qualifiés sur la VM CI16 ; confirmation après écriture | API identique ; essai du paquet associé requis |
 | Partage natif | Indisponible ; l'interface doit proposer Enregistrer | Indisponible ; Enregistrer reste disponible |
 | OCR | Indisponible ; saisie manuelle | Disponible uniquement si Windows possède une langue OCR adaptée |
 | Achat | Indisponible, édition gratuite | API développée ; association Partner Center et produit durable requis |
@@ -302,7 +304,7 @@ destination neuve autorisée dans le dossier du test, avant le même Invoke
 sur Save. Les anciens setters `ValuePattern` sont retirés ; aucune
 notification conjecturée du parent ni saisie clavier globale n'est ajoutée.
 Le nom confirmé par le pont et la relecture du fichier à la destination
-prévue restent les preuves décisives, à obtenir au prochain passage.
+prévue restent les preuves décisives ; CI16 les obtient dans les deux éditions.
 Un diagnostic JSON borné accompagne la capture même si la sélection échoue.
 
 La reprise après CI13 charge explicitement l'assembly Microsoft
@@ -485,20 +487,33 @@ d'écrasement Store. Le changement de setter ne suffit donc pas sur ce
 dialogue. Les cinq premiers contrôles restent réussis ; le sixième échoue
 et les deux derniers ne sont pas atteints. La nouvelle saisie adressée à
 l'Edit, décrite plus haut, remplace ce setter dans le pilote externe.
-Microsoft documente la sélection et le remplacement du texte ; le résultat
-du nom retenu par ce dialogue précis reste à constater au prochain passage.
-Aucun changement du produit ni assouplissement de la destination n'est ajouté.
+Microsoft documente la sélection et le remplacement du texte ; CI16
+confirme désormais que cette voie fait retenir le chemin demandé dans ce
+dialogue précis. Aucun changement du produit ni assouplissement de la
+destination n'a été ajouté.
 
-| Contrôle CI15 | Gratuit | Découverte Store |
+CI16 termine les deux parcours avec **huit réussites chacun**. Les réponses
+natives renvoient exactement les noms uniques demandés, les JSON existent
+dans les dossiers `integration/free` et `integration/store`, et leur contenu
+correspond aux listes et au journal en mémoire. La fermeture est normale ;
+un second processus WPF de chaque édition retrouve la même fiche, ses deux
+lectures, les identifiants texte et les deux événements du journal dans le
+même profil temporaire. Les quatre processus observés sont Medium
+(`8192`), sans groupe administrateur activé ni élévation ; leurs écouteurs
+sont limités à `127.0.0.1`. Les deux profils sont distincts entre éditions,
+puis supprimés après les contrôles. Aucune erreur de page ni terminaison
+forcée du processus de test n'est relevée.
+
+| Contrôle CI16 | Gratuit | Découverte Store |
 | --- | --- | --- |
 | Environnement et distribution publiée | Réussi | Réussi |
 | WPF réel, jeton standard, profil et port vérifiés | Réussi | Réussi |
 | Document, version, pont, capacités et droits réels | Réussi | Réussi |
 | Collecte manuelle puis relecture | Réussi | Réussi |
 | Annulation du sélecteur natif | Réussi | Réussi |
-| Export JSON natif et relecture du fichier | Échec : nom/destination inattendus | Échec : confirmation d'écrasement |
-| Fermeture et relance avec persistance | Non atteint | Non atteint |
-| Absence d'erreur de page et fermeture finale | Non atteint | Non atteint |
+| Export JSON natif et relecture du fichier | Réussi | Réussi |
+| Fermeture et relance avec persistance | Réussi | Réussi |
+| Absence d'erreur de page et fermeture finale | Réussi | Réussi |
 
 Un échec du lancement, de l'isolation, du pont, du sélecteur ou de la
 persistance donne un code de sortie non nul. Les artefacts sont à récupérer
@@ -715,7 +730,52 @@ Il contient la sauvegarde fictive attendue mais n'atteint pas le chemin
 demandé. Les copies `unexpected-native-export.json` et
 `unexpected-export-verification.json` en consignent la portée limitée.
 La confirmation d'écrasement Store n'a pas été acceptée. Les profils
-temporaires ont été supprimés ; la persistance n'a pas encore été exécutée.
+temporaires ont été supprimés ; la persistance n'avait pas encore été
+exécutée dans ce passage.
+
+Le [seizième passage CI, exécution 47503250138](https://github.com/M4D135/ScanCam/actions/runs/47503250138),
+au commit `9044e5e611fd37604d91e7a3671d121bf60a6dc9`, réussit les builds,
+les 46 contrôles du protocole par édition, le prérequis et les deux parcours
+de huit contrôles du job Windows `145621806850`. Cette exécution est ciblée
+Windows : les jobs web, Android et iOS sont explicitement ignorés.
+WebView2 **158.0.4370.45** était déjà présent ; aucun installateur n'a été
+exécuté. L'[artefact 15926220174](https://github.com/M4D135/ScanCam/actions/runs/47503250138/artifacts/15926220174)
+a été contrôlé avant extraction bornée : **292 100 843 octets**, SHA-256
+`e60ba7d9f80e576cb1c4bb007a4f477efd707fe798e7176314e6a0f481cc5109`.
+Ses rapports, les deux exports et les douze PNG sont conservés dans
+`artifacts/ci16-windows/`. Les octets publiés et les documents chargés
+conservent le HTML commun de **1 770 182 octets**, SHA-256
+`143e900c31dfd2424ab9bd8f35e3022930885eaa3489e91109571d0bc032c49e`.
+
+| Export JSON réel CI16 | Octets | SHA-256 |
+| --- | ---: | --- |
+| Gratuit : `native-backup-88195cdd-5629-4b72-8c0d-ec872c68eef7.json` | 3 411 | `0e43b28c4b5cfbf18ac33b51a58fa3469ac3a38a82af759d963552f458866f44` |
+| Store : `native-backup-6b55e8f7-f4c7-48f9-85d9-fa6c2dc8f8c0.json` | 3 416 | `3782b39ff7c5c33fbeb541c64985270ba4790675d62f522c6f0ae3dedb84041e` |
+
+Chaque fichier contient une sauvegarde `scancam-backup` v1, schéma 2,
+avec une liste, une fiche, deux lectures et deux événements. La série
+`000012345678901234567890` et la référence `O0I1-DEMO` restent du texte.
+Le nom du fichier présent correspond exactement à celui confirmé par le
+pont. Les captures après relance montrent une fiche et deux lectures dans
+les fenêtres WPF complètes, **1008 × 704**, avec `clipped: false`. Les vues
+WebView2 mesurent **992 × 665** ; les sélecteurs **625 × 480**. Les images du
+sélecteur sont prises avant la modification du nom : les fichiers et les
+réponses natives, et non le texte visible sur ces PNG, prouvent l'export.
+
+Les ZIPs portables inclus dans cet artefact ont également été empreintés :
+
+| Archive CI16 | Octets | SHA-256 |
+| --- | ---: | --- |
+| `free/ScanCam-1.8.0-win-x64-free.zip` | 73 155 231 | `a828f0f1b51f6b93f14ae8abf6293153cf6892debe8bc5260ab5e14ec0c7da07` |
+| `store/ScanCam-1.8.0-win-x64-store.zip` | 73 155 229 | `5643babf20e4dc821c59bb9025ed2116b79d173385b3cedbe296c4c2ec106fc3` |
+
+Les exécutables des deux dossiers publiés ont le SHA-256
+`fdc6a42176999b042930d64609f523e9b3fa7251d5aabac3dab12a03f691a5ff` ;
+leur configuration native distingue les éditions et conserve les champs
+d'identité et de produit Microsoft vides. Les résultats ne qualifient ni
+caméra, ni OCR, ni achat/restauration Store, ni MSIX, ni machine physique ou
+ARM64. Le vrai export testé est le JSON ; les capacités CSV/XLSX ont été
+lues sur le pont mais leurs fichiers n'ont pas fait partie de ce parcours.
 
 ### Archives locales du candidat, reconstruites le 4 décembre 2026
 

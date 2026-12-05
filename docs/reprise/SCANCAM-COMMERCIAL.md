@@ -14,13 +14,20 @@ Branche distante et locale : `work/scancam-commercial-2-99`, créée depuis
 `android` `632ba886adbf6c5f7fe80c98fcf8af3988b11955`, en conservant ses sept
 correctifs caméra absents de main. Dépôt public. Aucune autre branche modifiée.
 
-Le code applicatif final est au commit
+Le premier lot applicatif a été clôturé au commit
 `3f1793cf21f14fcb68a9ee04d3d2de01129dc55c`. Le commit
 `25a6a80acffd3589e7aba8d17e9a577ebfc7efb8` ne change que le workflow iOS :
 Xcode 26.2 explicite et vérification SDK 26 minimum. Le dossier de clôture est
-sauvegardé par des commits documentaires ultérieurs. Lire `git log -5 --oneline`
-pour leur SHA ; ne pas assimiler un commit documentaire à une nouvelle version
-binaire. Aucun changement applicatif non committé n'est attendu à la livraison.
+sauvegardé par des commits documentaires ultérieurs. La poursuite du 5 décembre
+a ensuite ajouté les tests et captures natifs, complété les libellés anglais
+et corrigé le cycle de fermeture iOS ainsi que les noms accessibles du rail
+replié sur tablette. Le HTML partagé actuel vient du commit
+`b1d43408c48bca65c635dfc6a5055c7925247cc3` : **1 770 182 octets**, SHA-256
+`143e900c31dfd2424ab9bd8f35e3022930885eaa3489e91109571d0bc032c49e`.
+Lire `git status --short`, `git log -8 --oneline` et les derniers résultats de
+`VALIDATION.md`, `NATIVE.md`, `WINDOWS.md` et `STOREKIT-LOCAL-VALIDATION.md`.
+Chaque plateforme conserve la référence de son code réellement exécuté ; ne pas
+assimiler un commit documentaire à une nouvelle version binaire.
 
 Historique utile : `dfc2def` baseline/plan, `cd4dc2c` données/fichiers, `60ba6e5`
 mobiles, `825f758` Windows, `4eaeab7` interface/découverte/CI, `20b5ab1`
@@ -37,7 +44,7 @@ sans force. Chaque arbre distant est vérifié identique à l'arbre local avant
 mise à jour de la branche. Récupérer la branche distante et préserver tout
 travail local avant de poursuivre.
 
-## Preuves établies
+## Preuves de la première clôture — CI 3 et 4
 
 Version **1.8.0**. HTML partagé **1 763 723 octets**, SHA-256 :
 `9ab979986a14f73ea3448a56b2d73f81a59329a2cc07b62bfb002e9722b8cbc8`.
@@ -72,23 +79,70 @@ Le pack DEV contient les sources, notices et dossier commercial. La clé de
 production Android et ses propriétés sont exclues des archives de sources ;
 le magasin de clés de développement Android, volontairement public, reste disponible pour les builds debug.
 
-## Prochaine action exacte
+## Poursuite native du 5 décembre et point de reprise
 
-La reprise du 5 décembre ajoute le checkpoint `a670161d` et la CI 5
-`47490442697`. Web réussi ; Android 2 tests instrumentés réussis mais images
-perdues au nettoyage UTP ; Windows bloqué avant connexion WebView2 ; iOS achat
-local StoreKit en timeout après les 10 tests antérieurs réussis. Voir le relevé
-détaillé dans `VALIDATION.md`. Les corrections de collecte, de reproductibilité
-CRLF et les diagnostics natifs doivent être requalifiés. Aucun résultat de
-captures récupérées, d'achat local complet ou de parcours WPF n'est encore acquis
-par ce checkpoint. Les consoles Store restent à configurer/vérifier ; aucun
-certificat Play n'a été fourni dans cette reprise.
+La progression après la première clôture est documentée avec ses réussites et
+ses échecs, sans remplacer un résultat ancien par une réussite supposée :
 
-Le dossier de clôture et les visuels sont sauvegardés sans modifier le code
-qualifié. Le ZIP du projet iOS livré ne change que son guide `LISEZ-MOI.txt` ;
-sources, projet et IPA restent identiques aux sorties CI. Les packs et le manifeste
-des empreintes identifient chaque fichier livré. La prochaine étape est la
-qualification de distribution :
+- **Web CI13** : 181 tests réussis, 1 ignoré ; 32 contrôles navigateur réussis
+  avec le HTML actuel. Le nouveau contrôle vérifie les noms accessibles du rail
+  replié en FR/EN et à 200 % de texte. Les sept exports récupérés, leurs empreintes
+  et le XLSX rouvert sont vérifiés ; les services natifs y sont simulés.
+- **Android** : les captures natives sont récupérées depuis CI6 grâce à la
+  sortie de test gérée par Gradle. CI9 a d'abord subi des réponses Maven HTTP429
+  avant compilation ; sa relance ciblée a réussi. Le résultat détaillé et la
+  revue des captures figurent dans `NATIVE.md`.
+- **StoreKit local** : les CI6 et CI7 réussissent achat natif vérifié, transaction
+  terminée, restauration dans une nouvelle instance puis révocation après
+  remboursement fictif. CI9 échoue pendant la restauration dans la borne de
+  20 s ; CI12 échoue pendant l'achat dans cette même borne. Un callback après
+  fermeture a révélé un défaut distinct, corrigé avec des gardes et deux tests
+  de cycle. CI13/14/15 réussissent ensuite le parcours complet avec les mêmes
+  sources StoreKit que CI12. La lecture ultérieure du xcresult CI12 montre un
+  achat confirmé par le serveur local puis une réponse rejetée par storekitd ;
+  les données manquantes et leur cause ne sont pas connues. Le diagnostic reste
+  incomplet (suffixe de chemin et sortie bornée), avec la séquence citée conservée.
+  Les erreurs SDK tardives de finalisation CI14/15 sont distinctes des assertions
+  XCTest réussies. Lire `STOREKIT-LOCAL-VALIDATION.md` et ses preuves séparées.
+- **Captures mobiles** : le dossier de 36 PNG originaux est complet et relu,
+  avec Android/iPhone moyen/iPad CI13 et grand iPhone CI14. Les quatre lots
+  conservent le même HTML et leurs preuves distinctes ; aucun pixel n'est modifié.
+  Les échecs grand CI13 et moyen CI15 (nom absent), ainsi que moyen CI14
+  (snapshot XCTest), restent consignés ; ces répétitions ne sont pas déclarées
+  réussies et le pilote n'actionne jamais Save. L'archive mesure 13 358 902 octets,
+  SHA-256 `ba3512f7e4a0706029b4d7b989f9a449a4416dee4429e15bddecefd6aa87f747`.
+- **iOS et OCR** : CI13 réussit 12 tests effectifs plus une capture ignorée.
+  Vision reconnaît l'étiquette fictive en 2,429436 s sur 1 000 × 240 pixels ;
+  la borne native de 15 s est conservée. L'IPA est non signée, SDK 26.2,
+  version 1.8.0 / build 10800, HTML commun exact.
+- **Windows** : les deux vrais WPF démarrent en contexte standard,
+  non administrateur/non élevé/Medium ; profil temporaire et port loopback
+  vérifiés. La lecture du document par CDP garde la CSP et l'égalité SHA-256.
+  Les fournisseurs UIA Microsoft sont effectivement enregistrés. La CI16,
+  run `47503250138`, commit `9044e5e611fd37604d91e7a3671d121bf60a6dc9`, valide
+  les huit contrôles dans chacune des deux éditions, dont annulation réelle,
+  export JSON à la destination demandée, fichier rouvert et persistance après
+  relancement. Les deux fichiers et leurs empreintes ont été vérifiés ; les
+  erreurs des anciens pilotes restent dans `WINDOWS.md`. Les captures natives
+  de fenêtre mesurent 1008 × 704, pas 1366 × 768. Caméra, OCR Windows, achat
+  Microsoft Store et installation MSIX restent non qualifiés.
+- **Distribution Android** : sept versions publiques et cinq APK inventoriés,
+  même certificat public, versions internes comparées. Le candidat 10800 reste
+  non signé en production. L'état Play App Signing n'est pas établi ; aucun
+  certificat de console n'a été fourni. Ne pas déduire une absence de fiche Play.
+
+Les parcours natifs utilisent des données fictives. Les preuves de capture
+doivent conserver les pixels d'origine, les dimensions, le SHA-256 du HTML,
+le commit et le run. Les images Chromium restent marquées comme simulant les
+services natifs. StoreKit local n'est ni la sandbox App Store ni un paiement.
+
+Le routage CI sélectionne les plateformes réellement affectées par les fichiers
+modifiés. Chaque job sélectionné reste bloquant ; les autres sont ignorés, pas
+déclarés réussis. Le code commun, les dépendances, le routage ou une base inconnue
+relancent l'ensemble. Utiliser uniquement le workflow commercial, sans publication.
+
+Après fermeture des défauts de qualification encore ouverts dans les rapports,
+les étapes de distribution qui nécessitent les comptes et appareils réels sont :
 
 1. Examiner `SIGNING-REMEDIATION.md` avec les certificats publics réellement
    installés et la console Play : distinguer clé d'envoi et clé d'application,
@@ -104,7 +158,7 @@ qualification de distribution :
    avec webcam ; ajouter iPad puisque la cible est activée. Relever OS, build,
    runtime, caméra, corpus fictif, migrations, stockage, fichiers et résultats.
 5. Compléter identité légale/contact, politique à URL publique, déclarations SDK,
-   captures natives FR/EN aux tailles requises, métadonnées et fiche de revue.
+   sélection des captures natives FR/EN qualifiées, métadonnées et fiche de revue.
    Une autorisation de publication distincte reste nécessaire avant soumission.
 
 Les données métier, OCR et codes sont traités localement ; les services de

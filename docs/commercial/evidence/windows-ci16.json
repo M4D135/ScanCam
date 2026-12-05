@@ -1,0 +1,535 @@
+{
+  "schemaVersion": 1,
+  "kind": "scancam.windows-native-integration",
+  "execution": {
+    "runId": 47503250138,
+    "runUrl": "https://github.com/M4D135/ScanCam/actions/runs/47503250138",
+    "jobId": 145621806850,
+    "jobUrl": "https://github.com/M4D135/ScanCam/actions/runs/47503250138/job/145621806850",
+    "commit": "9044e5e611fd37604d91e7a3671d121bf60a6dc9",
+    "runnerLabel": "windows-latest",
+    "observedRunnerImage": "windows-2025-vs2026",
+    "observedRunnerImageVersion": "20261129.326.1",
+    "operatingSystem": "Microsoft Windows Server 2025 Datacenter",
+    "operatingSystemVersion": "10.0.26100",
+    "architecture": "x64",
+    "interactiveSession": true,
+    "appVersion": "1.8.0",
+    "webView2Runtime": "158.0.4370.45",
+    "runtimeInstalledDuringRun": false
+  },
+  "scope": {
+    "actualReleaseWpfApplications": true,
+    "actualWebView2AndNativeBridge": true,
+    "actualNativeFileDialog": true,
+    "fictionalInventoryEnteredThroughUi": true,
+    "simulatedServices": [],
+    "packageIdentityConfigured": false,
+    "storeProductConfigured": false,
+    "purchasesInvoked": false,
+    "ocrInvoked": false,
+    "testHooksInDistribution": false
+  },
+  "artifact": {
+    "id": 15926220174,
+    "name": "ScanCam-windows-candidat-9044e5e611fd37604d91e7a3671d121bf60a6dc9",
+    "url": "https://github.com/M4D135/ScanCam/actions/runs/47503250138/artifacts/15926220174",
+    "zipBytes": 292100843,
+    "zipSha256": "e60ba7d9f80e576cb1c4bb007a4f477efd707fe798e7176314e6a0f481cc5109",
+    "githubDigestMatchesDownloadedZip": true,
+    "createdAtUtc": "2026-12-05T09:17:45Z",
+    "expiresAtUtc": "2027-03-05T09:14:55Z"
+  },
+  "html": {
+    "origin": "https://app.scancam.invalid",
+    "document": "https://app.scancam.invalid/ScanCam.html",
+    "bytes": 1770182,
+    "sha256": "143e900c31dfd2424ab9bd8f35e3022930885eaa3489e91109571d0bc032c49e",
+    "publishedAndLoadedResourceMatchedInBothEditions": true,
+    "loadedResourceMethod": "CDP Page.getResourceContent on verified main frame",
+    "cspModified": false
+  },
+  "standardUserLauncher": {
+    "report": {
+      "pathInArtifact": "integration/standard-user-launcher.json",
+      "sha256": "2e8455481743bcc0616a0a92d2a3efa0634f53bd64ed378deea9f78de884bd28"
+    },
+    "status": "passed",
+    "creationApi": "CreateProcessWithTokenW",
+    "luaRestrictionApplied": true,
+    "derivedToken": {
+      "isElevated": false,
+      "isAdministrator": false,
+      "isSystem": false,
+      "integrityRid": 8192,
+      "integrityLevel": "medium",
+      "standardUser": true
+    },
+    "childToken": {
+      "isElevated": false,
+      "isAdministrator": false,
+      "isSystem": false,
+      "integrityRid": 8192,
+      "integrityLevel": "medium",
+      "standardUser": true
+    },
+    "childExitCode": 0,
+    "timedOut": false
+  },
+  "editions": [
+    {
+      "edition": "free",
+      "outcome": "passed",
+      "startedAtUtc": "2026-12-05T09:16:40.104Z",
+      "completedAtUtc": "2026-12-05T09:17:08.094Z",
+      "summary": {
+        "pathInArtifact": "integration/free/summary.json",
+        "sha256": "809b1034f4699ca53a96811fb851427def058e04dd933b32ca781d26b36f355a"
+      },
+      "portableArchive": {
+        "pathInArtifact": "1.8.0/win-x64/free/ScanCam-1.8.0-win-x64-free.zip",
+        "bytes": 73155231,
+        "sha256": "a828f0f1b51f6b93f14ae8abf6293153cf6892debe8bc5260ab5e14ec0c7da07",
+        "executableSha256": "fdc6a42176999b042930d64609f523e9b3fa7251d5aabac3dab12a03f691a5ff"
+      },
+      "cases": [
+        {
+          "name": "Windows environment and unchanged portable distribution",
+          "status": "passed",
+          "durationMs": 5044
+        },
+        {
+          "name": "Actual WPF launch, isolated runtime profile and loopback-only debugger",
+          "status": "passed",
+          "durationMs": 6615
+        },
+        {
+          "name": "Secure local origin, app version and genuine immutable native bridge",
+          "status": "passed",
+          "durationMs": 182
+        },
+        {
+          "name": "UI collection and reread preserve text identifiers without duplicating a record",
+          "status": "passed",
+          "durationMs": 2885
+        },
+        {
+          "name": "Real native SaveFileDialog cancellation preserves the inventory",
+          "status": "passed",
+          "durationMs": 4499
+        },
+        {
+          "name": "UI JSON export writes a real file and acknowledges only a native result",
+          "status": "passed",
+          "durationMs": 2037
+        },
+        {
+          "name": "Graceful WPF close and relaunch retain the same inventory and journal",
+          "status": "passed",
+          "durationMs": 5948
+        },
+        {
+          "name": "No uncaught page error and normal application shutdown",
+          "status": "passed",
+          "durationMs": 531
+        }
+      ],
+      "isolation": {
+        "launches": [
+          {
+            "appProcessId": 3620,
+            "runtimeProcessId": 7888,
+            "processSecurity": {
+              "isElevated": false,
+              "isAdministrator": false,
+              "isSystem": false,
+              "integrityRid": 8192,
+              "integrityLevel": "medium",
+              "standardUser": true
+            },
+            "effectiveProfile": "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\scancam-wpf-smoke-6U9vde\\profile\\EBWebView",
+            "profileIsolated": true,
+            "listenerAddresses": [
+              "127.0.0.1"
+            ],
+            "debugPort": 61890
+          },
+          {
+            "appProcessId": 8476,
+            "runtimeProcessId": 3836,
+            "processSecurity": {
+              "isElevated": false,
+              "isAdministrator": false,
+              "isSystem": false,
+              "integrityRid": 8192,
+              "integrityLevel": "medium",
+              "standardUser": true
+            },
+            "effectiveProfile": "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\scancam-wpf-smoke-6U9vde\\profile\\EBWebView",
+            "profileIsolated": true,
+            "listenerAddresses": [
+              "127.0.0.1"
+            ],
+            "debugPort": 62641
+          }
+        ],
+        "existingScanCamInstances": 0,
+        "sameProfileAcrossRelaunch": true,
+        "writeAccess": {
+          "temporaryProfile": true,
+          "reports": true,
+          "permissionChanges": false
+        },
+        "profileRemovedAfterRun": true,
+        "forcedProcessCleanup": false
+      },
+      "bridge": {
+        "secure": true,
+        "protocolVersion": 2,
+        "frozen": true,
+        "version": "VERSION 1.8.0",
+        "nativeCapabilities": {
+          "edition": "free",
+          "files": [
+            "text/csv",
+            "application/json",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          ],
+          "limits": {
+            "maxFileBytes": 16777216,
+            "maxImageBytes": 4194304,
+            "maxImagePixels": 4000000
+          },
+          "ocr": false,
+          "platform": "windows",
+          "purchases": false,
+          "status": "ok"
+        },
+        "entitlement": {
+          "owned": false,
+          "price": null,
+          "source": "none",
+          "state": "discovery",
+          "status": "ok"
+        }
+      },
+      "nativeFileDialog": {
+        "cancelReport": {
+          "pathInArtifact": "integration/free/88195cdd-5629-4b72-8c0d-ec872c68eef7-cancel-dialog.json",
+          "sha256": "7bac1a0f42528f1a8135271f1055ccf1e42cdb29253b0557b9423e1df4e3ba38"
+        },
+        "saveReport": {
+          "pathInArtifact": "integration/free/88195cdd-5629-4b72-8c0d-ec872c68eef7-save-dialog.json",
+          "sha256": "b6aa155465bed559f5cb05520a2fc25770a3752ef24354cd45798285111fd29c"
+        },
+        "providerAssembly": "UIAutomationClientsideProviders, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35",
+        "inputMethod": "EM_SETSEL + EM_REPLACESEL on verified Edit HWND; reread in ComboBox and Edit",
+        "inputGuards": {
+          "foregroundAndFocusVerifiedBeforeAndAfter": true,
+          "timeoutMillisecondsPerMessage": 2000
+        },
+        "bothDisplayedPathsVerifiedBeforeSave": true
+      },
+      "export": {
+        "pathInArtifact": "integration/free/native-backup-88195cdd-5629-4b72-8c0d-ec872c68eef7.json",
+        "bytes": 3411,
+        "sha256": "0e43b28c4b5cfbf18ac33b51a58fa3469ac3a38a82af759d963552f458866f44",
+        "nativeResponse": {
+          "id": "sc-mxa77zvh-3",
+          "name": "native-backup-88195cdd-5629-4b72-8c0d-ec872c68eef7.json",
+          "status": "ok",
+          "type": "response",
+          "v": 2
+        },
+        "expectedUniqueDestinationReached": true,
+        "reopenedBytesMatchReportedDigest": true,
+        "format": "scancam-backup",
+        "version": 1,
+        "schemaVersion": 2,
+        "lists": 1,
+        "distinctItems": 1,
+        "readings": 2,
+        "journalEvents": 2,
+        "textIdentifiersPreserved": true,
+        "inMemoryStoreAndJournalDeepEqualExport": "asserted by passed case 6"
+      },
+      "persistence": {
+        "outcome": "passed",
+        "gracefulCloseAndNewProcess": true,
+        "sameVerifiedProfile": true,
+        "storeAndJournalUnchanged": "deep equality asserted by passed case 7",
+        "recordCountAndTextIdentifiersRechecked": true
+      },
+      "pageErrors": [],
+      "captures": {
+        "totalPng": 6,
+        "representativeFiles": [
+          {
+            "pathInArtifact": "integration/free/88195cdd-5629-4b72-8c0d-ec872c68eef7-save-dialog.png",
+            "sha256": "810f30775bf634e8b20627035c58b197d5d31b3177f19731d52aa765a79874d0",
+            "width": 625,
+            "height": 480,
+            "source": "Windows desktop, actual foreground application window",
+            "clipped": false,
+            "fictionalData": true
+          },
+          {
+            "pathInArtifact": "integration/free/88195cdd-5629-4b72-8c0d-ec872c68eef7-after-relaunch-window.png",
+            "sha256": "4dea03cb80e71e7e4d7d89f7d64651efdfa26dc324ae56d25fde953c0e2195e6",
+            "width": 1008,
+            "height": 704,
+            "source": "Windows desktop, actual foreground application window",
+            "clipped": false,
+            "fictionalData": true
+          }
+        ],
+        "saveDialogCapturedBeforeTextReplacement": true,
+        "pixelResized": false,
+        "storeScreenshot1366x768Qualified": false
+      }
+    },
+    {
+      "edition": "store",
+      "outcome": "passed",
+      "startedAtUtc": "2026-12-05T09:17:08.096Z",
+      "completedAtUtc": "2026-12-05T09:17:27.345Z",
+      "summary": {
+        "pathInArtifact": "integration/store/summary.json",
+        "sha256": "62e7c37ff64054a44efbe6dc593a1dddc9e2b48e22750c4f98896cd50cf3a4dd"
+      },
+      "portableArchive": {
+        "pathInArtifact": "1.8.0/win-x64/store/ScanCam-1.8.0-win-x64-store.zip",
+        "bytes": 73155229,
+        "sha256": "5643babf20e4dc821c59bb9025ed2116b79d173385b3cedbe296c4c2ec106fc3",
+        "executableSha256": "fdc6a42176999b042930d64609f523e9b3fa7251d5aabac3dab12a03f691a5ff"
+      },
+      "cases": [
+        {
+          "name": "Windows environment and unchanged portable distribution",
+          "status": "passed",
+          "durationMs": 745
+        },
+        {
+          "name": "Actual WPF launch, isolated runtime profile and loopback-only debugger",
+          "status": "passed",
+          "durationMs": 3604
+        },
+        {
+          "name": "Secure local origin, app version and genuine immutable native bridge",
+          "status": "passed",
+          "durationMs": 188
+        },
+        {
+          "name": "UI collection and reread preserve text identifiers without duplicating a record",
+          "status": "passed",
+          "durationMs": 2811
+        },
+        {
+          "name": "Real native SaveFileDialog cancellation preserves the inventory",
+          "status": "passed",
+          "durationMs": 3179
+        },
+        {
+          "name": "UI JSON export writes a real file and acknowledges only a native result",
+          "status": "passed",
+          "durationMs": 1892
+        },
+        {
+          "name": "Graceful WPF close and relaunch retain the same inventory and journal",
+          "status": "passed",
+          "durationMs": 5873
+        },
+        {
+          "name": "No uncaught page error and normal application shutdown",
+          "status": "passed",
+          "durationMs": 511
+        }
+      ],
+      "isolation": {
+        "launches": [
+          {
+            "appProcessId": 1964,
+            "runtimeProcessId": 8352,
+            "processSecurity": {
+              "isElevated": false,
+              "isAdministrator": false,
+              "isSystem": false,
+              "integrityRid": 8192,
+              "integrityLevel": "medium",
+              "standardUser": true
+            },
+            "effectiveProfile": "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\scancam-wpf-smoke-k4QWfz\\profile\\EBWebView",
+            "profileIsolated": true,
+            "listenerAddresses": [
+              "127.0.0.1"
+            ],
+            "debugPort": 52298
+          },
+          {
+            "appProcessId": 3688,
+            "runtimeProcessId": 4216,
+            "processSecurity": {
+              "isElevated": false,
+              "isAdministrator": false,
+              "isSystem": false,
+              "integrityRid": 8192,
+              "integrityLevel": "medium",
+              "standardUser": true
+            },
+            "effectiveProfile": "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\scancam-wpf-smoke-k4QWfz\\profile\\EBWebView",
+            "profileIsolated": true,
+            "listenerAddresses": [
+              "127.0.0.1"
+            ],
+            "debugPort": 59390
+          }
+        ],
+        "existingScanCamInstances": 0,
+        "sameProfileAcrossRelaunch": true,
+        "writeAccess": {
+          "temporaryProfile": true,
+          "reports": true,
+          "permissionChanges": false
+        },
+        "profileRemovedAfterRun": true,
+        "forcedProcessCleanup": false
+      },
+      "bridge": {
+        "secure": true,
+        "protocolVersion": 2,
+        "frozen": true,
+        "version": "VERSION 1.8.0",
+        "nativeCapabilities": {
+          "edition": "store",
+          "files": [
+            "text/csv",
+            "application/json",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          ],
+          "limits": {
+            "maxFileBytes": 16777216,
+            "maxImageBytes": 4194304,
+            "maxImagePixels": 4000000
+          },
+          "ocr": false,
+          "platform": "windows",
+          "purchases": false,
+          "status": "ok"
+        },
+        "entitlement": {
+          "owned": false,
+          "price": null,
+          "source": "none",
+          "state": "unavailable",
+          "status": "ok"
+        }
+      },
+      "nativeFileDialog": {
+        "cancelReport": {
+          "pathInArtifact": "integration/store/6b55e8f7-f4c7-48f9-85d9-fa6c2dc8f8c0-cancel-dialog.json",
+          "sha256": "fb21c358b1db2f2d8a334b3aa27bb2b0b62120b541ae0b8b65684c97de210faf"
+        },
+        "saveReport": {
+          "pathInArtifact": "integration/store/6b55e8f7-f4c7-48f9-85d9-fa6c2dc8f8c0-save-dialog.json",
+          "sha256": "ed5f4e9e53b0ad0f35dbdb3b4c0f35af678717f32af23220b43afcb17462c906"
+        },
+        "providerAssembly": "UIAutomationClientsideProviders, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35",
+        "inputMethod": "EM_SETSEL + EM_REPLACESEL on verified Edit HWND; reread in ComboBox and Edit",
+        "inputGuards": {
+          "foregroundAndFocusVerifiedBeforeAndAfter": true,
+          "timeoutMillisecondsPerMessage": 2000
+        },
+        "bothDisplayedPathsVerifiedBeforeSave": true
+      },
+      "export": {
+        "pathInArtifact": "integration/store/native-backup-6b55e8f7-f4c7-48f9-85d9-fa6c2dc8f8c0.json",
+        "bytes": 3416,
+        "sha256": "3782b39ff7c5c33fbeb541c64985270ba4790675d62f522c6f0ae3dedb84041e",
+        "nativeResponse": {
+          "id": "sc-mxa78er2-4",
+          "name": "native-backup-6b55e8f7-f4c7-48f9-85d9-fa6c2dc8f8c0.json",
+          "status": "ok",
+          "type": "response",
+          "v": 2
+        },
+        "expectedUniqueDestinationReached": true,
+        "reopenedBytesMatchReportedDigest": true,
+        "format": "scancam-backup",
+        "version": 1,
+        "schemaVersion": 2,
+        "lists": 1,
+        "distinctItems": 1,
+        "readings": 2,
+        "journalEvents": 2,
+        "textIdentifiersPreserved": true,
+        "inMemoryStoreAndJournalDeepEqualExport": "asserted by passed case 6"
+      },
+      "persistence": {
+        "outcome": "passed",
+        "gracefulCloseAndNewProcess": true,
+        "sameVerifiedProfile": true,
+        "storeAndJournalUnchanged": "deep equality asserted by passed case 7",
+        "recordCountAndTextIdentifiersRechecked": true
+      },
+      "pageErrors": [],
+      "captures": {
+        "totalPng": 6,
+        "representativeFiles": [
+          {
+            "pathInArtifact": "integration/store/6b55e8f7-f4c7-48f9-85d9-fa6c2dc8f8c0-save-dialog.png",
+            "sha256": "3150e8f10c85239aa1ed278de066d8b5fe82e08a1325f9bd8b652676461565e2",
+            "width": 625,
+            "height": 480,
+            "source": "Windows desktop, actual foreground application window",
+            "clipped": false,
+            "fictionalData": true
+          },
+          {
+            "pathInArtifact": "integration/store/6b55e8f7-f4c7-48f9-85d9-fa6c2dc8f8c0-after-relaunch-window.png",
+            "sha256": "664fb7e46740a3f85e9fa93b05db971af8d447d675f98e8348efbb9138d6f066",
+            "width": 1008,
+            "height": 704,
+            "source": "Windows desktop, actual foreground application window",
+            "clipped": false,
+            "fictionalData": true
+          }
+        ],
+        "saveDialogCapturedBeforeTextReplacement": true,
+        "pixelResized": false,
+        "storeScreenshot1366x768Qualified": false
+      }
+    }
+  ],
+  "sources": [
+    {
+      "path": "windows/integration/smoke.mjs",
+      "url": "https://github.com/M4D135/ScanCam/blob/9044e5e611fd37604d91e7a3671d121bf60a6dc9/windows/integration/smoke.mjs",
+      "sha256": "0d71a01b9d2249a08e15ca702b73afa7c325fd113b31241d7875fdb79870e4ae"
+    },
+    {
+      "path": "windows/integration/native-ui.ps1",
+      "url": "https://github.com/M4D135/ScanCam/blob/9044e5e611fd37604d91e7a3671d121bf60a6dc9/windows/integration/native-ui.ps1",
+      "sha256": "87d2094ae3638ab16e3fdf1e5c805847ef9dec290c263b68e84f216524aef155"
+    },
+    {
+      "path": "windows/integration/run-standard-user.ps1",
+      "url": "https://github.com/M4D135/ScanCam/blob/9044e5e611fd37604d91e7a3671d121bf60a6dc9/windows/integration/run-standard-user.ps1",
+      "sha256": "8cadded9428dad12827c9c4124ba32900496b7b2831b4c642c973cade563d387"
+    },
+    {
+      "path": "windows/integration/standard-user.cs",
+      "url": "https://github.com/M4D135/ScanCam/blob/9044e5e611fd37604d91e7a3671d121bf60a6dc9/windows/integration/standard-user.cs",
+      "sha256": "bc1d899e89b706c596fb6cefe71103752723e036197a6f76ff7fd557640262ee"
+    }
+  ],
+  "limitations": [
+    "Windows Server 2025 hosted VM; no physical Windows PC or camera qualification",
+    "OCR unavailable in these portable editions and not invoked",
+    "Microsoft Store purchase and restore not invoked; no configured package identity or Store product",
+    "No MSIX signing, installation, update or ARM64 qualification",
+    "CSV/XLSX advertised capabilities were checked; the real exported file in this run is JSON",
+    "Native window captures are 1008x704, WebView2 surfaces 992x665 and file dialogs 625x480; no 1366x768 Store screenshot claim",
+    "Inventory and identifiers are fictional; no paid entitlement, real transaction or external user profile was used",
+    "This is a successful single-run integration qualification of the specified build, not a universal device compatibility result"
+  ]
+}

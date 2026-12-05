@@ -1,10 +1,109 @@
 # Qualification du candidat commercial
 
-## Poursuite actuelle et séparation des preuves
+## HTML commun et preuve web — CI 13
+
+La [CI 13, 47500141182](https://github.com/M4D135/ScanCam/actions/runs/47500141182)
+exécute le commit `b1d43408c48bca65c635dfc6a5055c7925247cc3`, arbre
+`65365158d18b2beaf4d93fd13d26ccfcb6479524`. Son HTML commun mesure
+**1 770 182 octets**, SHA-256
+`143e900c31dfd2424ab9bd8f35e3022930885eaa3489e91109571d0bc032c49e`.
+Le changement applicatif préserve le nom accessible des boutons de navigation
+lorsque le rail masque leur texte sur tablette. Les libellés accessibles de
+navigation, d'aide et d'accès au contenu suivent aussi le choix FR/EN.
+
+Le job web `145612104767` a réussi : **181 tests réussis, 1 ignoré, 0 échec**,
+puis **32 contrôles Chromium réussis**. Le nouveau contrôle utilise les noms
+accessibles réels dans le rail replié à 100 % et 200 % de taille de texte ; il
+vérifie les transitions et la conservation des données en anglais, puis le
+retour au français. Aucune erreur de page ni requête métier hors origine de
+test n'est relevée. Les services natifs y restent explicitement simulés.
+
+Les deux artefacts suivants ont été récupérés, leurs tailles et SHA-256
+comparés aux métadonnées Actions, puis leurs CRC contrôlés :
+
+- [Navigateur et exports, 15924700652](https://github.com/M4D135/ScanCam/actions/runs/47500141182/artifacts/15924700652) : **2 946 443 octets**, SHA-256 `15462811deeb495d75a7baec93e17cc27f283e93b0bc42e042375ce1661d62a4`.
+- [HTML et sources, 15924780241](https://github.com/M4D135/ScanCam/actions/runs/47500141182/artifacts/15924780241) : **4 523 607 octets**, SHA-256 `e3068affc76b6ff4489578c388a169d3e36eba23d6f18ffef2bd8b1085639b35`.
+
+Les sept exports réels de l'interface correspondent aux empreintes du rapport.
+Le XLSX exporté est rouvert avec openpyxl : séries `00000999` et `00000123`
+en cellules texte, 35 cellules texte, un compteur numérique et aucune formule.
+Le classeur de qualification indépendant conserve ses 45 cellules texte exactes,
+15 compteurs numériques et zéro formule. Ces contrôles ne sont pas une ouverture
+dans Microsoft Excel. Les archives PROD et DEV contiennent le même HTML exact ;
+PROD : **949 245 octets**, SHA-256
+`7416f4d59fbe09ade4e8cf70f112c2cd890bd4a1c23e02991384782f452bdc5b` ;
+DEV : **2 934 640 octets**, SHA-256
+`4f874f78fd0ac1921244affd6e584d2f9ab8073e194aebcf389731f6296c15c9`.
+
+Les résultats natifs de cette référence sont suivis dans [NATIVE.md](NATIVE.md),
+[WINDOWS.md](WINDOWS.md) et [STOREKIT-LOCAL-VALIDATION.md](STOREKIT-LOCAL-VALIDATION.md).
+Leurs résultats antérieurs ci-dessous ne valent pas qualification automatique
+du nouveau HTML. Chaque rapport conserve le commit et l'exécution réellement testés.
+
+### Preuves natives du même HTML
+
+| Cible | Preuve obtenue | Portée et réserve |
+| --- | --- | --- |
+| Android CI13 | 9 tests unitaires et 2 instrumentés réussis ; ML Kit réel en 10,315 s, réseau coupé avant le premier lancement ; 9 captures revues ; APK debug et APK/AAB non signés contrôlés | Émulateur API 34 ; lint sans erreur, 10 avertissements connus ; aucun achat Play ni mise à jour physique qualifiés |
+| Build iOS CI13 | 12 tests Swift effectifs réussis, un test de capture ignoré ; Vision réel en 2,429436 s ; deux tests de fermeture du service d'achats réussis ; build appareil et IPA non signés | Xcode et SDK 26.2 ; l'IPA contient exactement le HTML ci-dessus et conserve version 1.8.0 / build 10800 ; aucune signature commerciale |
+| StoreKit local CI13/14/15 | Achat natif vérifié, transaction terminée, restauration dans une nouvelle instance puis révocation après remboursement fictif ; un test réussi à chaque passage, mêmes sources natives | CI12 révèle une réponse rejetée par storekitd après confirmation locale, sans cause précise établie. Deux messages SDK de finalisation tardifs dans CI14/15 sont conservés séparément ; ni sandbox App Store ni paiement réel |
+| Captures mobiles CI13/14 | 36 images originales relues, neuf par cible : Android, iPhone moyen et iPad CI13, grand iPhone CI14 ; mêmes sources produit et de capture | Sélecteurs grand CI13 et moyen CI15 incomplets, et échec interne de snapshot XCTest moyen CI14 conservés. Le ZIP atteste quatre passages réussis, pas une réussite systématique des répétitions ; aucun Save final n'est actionné |
+| Windows CI16 | Deux éditions réelles, huit contrôles sur huit réussis chacune : lancement standard et isolé, document exact/pont natif, collecte/relecture, annulation, export JSON au chemin demandé, relecture puis persistance après relancement | 46 contrôles du protocole par édition et builds x64 réussis ; VM Windows Server, sans caméra physique, OCR sous identité MSIX ni achat Microsoft Store ; captures de fenêtre 1008 × 704 |
+
+La [CI14, 47501130333](https://github.com/M4D135/ScanCam/actions/runs/47501130333)
+porte le commit `5b244e734c7002a3fbf3037836304d70fcf7276d`. Ses changements
+concernent le pilote Windows, son rapport et la lecture d'un ancien résultat
+StoreKit ; le produit et les tests mobiles sont identiques à CI13. La
+[CI15, 47501982455](https://github.com/M4D135/ScanCam/actions/runs/47501982455),
+au commit `d7f68e93c1f0a2956861b0ff295fe7df00259d50`, corrige le ciblage du
+ComboBox Windows et préserve les événements valides du journal natif même si
+un suffixe de sortie reste inconnu. Elle ne modifie toujours pas le produit.
+La [CI16 ciblée Windows, 47503250138](https://github.com/M4D135/ScanCam/actions/runs/47503250138),
+au commit `9044e5e611fd37604d91e7a3671d121bf60a6dc9`, corrige l'entrée du chemin
+par les messages natifs du contrôle Edit effectivement observé. Le
+[job Windows 145621806850](https://github.com/M4D135/ScanCam/actions/runs/47503250138/job/145621806850)
+réussit **les huit contrôles dans chacune des deux éditions**. Web, Android et
+iOS sont explicitement ignorés par le routage, leurs sources étant inchangées.
+Le produit et son HTML ne changent pas depuis CI13 ; les échecs des anciens
+pilotes restent conservés dans [WINDOWS.md](WINDOWS.md).
+
+L'[artefact Windows CI16, 15926220174](https://github.com/M4D135/ScanCam/actions/runs/47503250138/artifacts/15926220174)
+mesure **292 100 843 octets**, SHA-256
+`e60ba7d9f80e576cb1c4bb007a4f477efd707fe798e7176314e6a0f481cc5109`.
+Les deux exports JSON réels ont été relus et leurs empreintes recalculées :
+**3 411 octets** pour Gratuit, **3 416 octets** pour Store. Le nom renvoyé par
+le pont correspond exactement au fichier demandé. Une fiche, deux lectures,
+la série texte `000012345678901234567890`, la référence `O0I1-DEMO` et deux
+entrées de journal sont conservées. Deux PID WPF distincts par édition
+confirment le relancement dans le même profil isolé ; les quatre processus
+sont Medium/RID 8192, non administrateurs et non élevés. Les profils Gratuit
+et Store sont différents, les écouteurs limités à `127.0.0.1`, les erreurs de
+page absentes et le nettoyage final consigné. La preuve détaillée figure dans
+[WINDOWS.md](WINDOWS.md) et la [preuve CI16 versionnée](evidence/windows-ci16.json) ;
+ce parcours utilise le véritable service natif et aucun service simulé.
+
+Le workflow ponctuel de lecture des traces CI12 a été retiré après son usage.
+Le script, les références des exécutions et la sélection de preuves restent
+versionnés ; aucun nouveau scénario d'achat n'a été lancé par ce diagnostic.
+La vérification finale du 5 décembre confirme les références protégées
+inchangées : `main` `ba3ed907534a0efe0d41873a63eb4994bc3f663c`,
+`android` `632ba886adbf6c5f7fe80c98fcf8af3988b11955`. Le travail est enregistré
+sur `work/scancam-commercial-2-99`, sans tag, release, site déployé ni soumission.
+
+Le dossier **`ScanCam-1.8.0-captures-natives.zip`**, **13 358 902 octets**,
+SHA-256 `ba3512f7e4a0706029b4d7b989f9a449a4416dee4429e15bddecefd6aa87f747`,
+contient les 36 PNG, quatre `qa.json` originaux, quatre manifestes, un README
+et `SHA256SUMS.txt` : **46 fichiers**, dont 45 couverts par le relevé d'empreintes.
+Les PNG et rapports ont été comparés aux octets des archives CI ; les CRC,
+dimensions, empreintes et références de chaque cible ont été contrôlés après
+assemblage. Il n'y a aucune retouche de pixels. [NATIVE.md](NATIVE.md) conserve
+les liens des artefacts d'origine, les résultats et les limites matérielles.
+
+## Historique de la poursuite et séparation des preuves
 
 La qualification du 5 décembre 2026 ajoute les parcours dans les hôtes natifs,
-les captures et les transactions StoreKit locales. Les résultats des passages
-5 et 6 sont consignés plus bas ; ils ne remplacent pas une validation physique
+les captures et les transactions StoreKit locales. Les résultats successifs
+sont consignés plus bas ; ils ne remplacent pas une validation physique
 ou un essai dans les magasins réels.
 
 La revue des captures Android de CI 6 a révélé le champ de recherche et le
@@ -21,9 +120,15 @@ noms accessibles réassignés au changement d'état. Aucun texte d'inventaire
 n'est traduit. Localement, **181 tests passent, 1 est ignoré et aucun n'échoue**.
 Le nouvel HTML mesure **1 769 783 octets**, SHA-256
 `362aa8186c202e88c079c48374c1f12d884f39c26a6e0933d468380746c06136`.
-Ce nouveau HTML, la stabilisation des captures de sélecteurs natifs et le jeton
-Windows renforcé attendent leur qualification commune ; les images de CI 7
-conservent leur ancienne empreinte et ne valident pas ces derniers correctifs.
+La CI 9 valide ce HTML côté web : **181 tests réussis, 1 ignoré et 31 contrôles
+navigateur réussis**, sans erreur de page ni requête métier externe. Le classeur
+de qualification est rouvert avec openpyxl 3.1.5 : 45 cellules texte exactes,
+15 compteurs numériques et aucune formule. Les sept exports réels de l'interface
+ont été récupérés et leurs empreintes vérifiées ; le XLSX conserve notamment
+`00000999` et `00000123` en cellules de type texte, sans formule. Ce contrôle
+du fichier n'est pas une ouverture dans Microsoft Excel.
+Les images de CI 7 conservent leur ancienne empreinte et ne valident pas ces
+derniers correctifs. Les résultats natifs de CI 9, distincts, figurent plus bas.
 Le workflow répartit désormais la suite Swift/build appareil, les trois tailles
 de captures et StoreKit sur cinq jobs iOS indépendants, avec échecs bloquants,
 machines neuves et rapports séparés. Une capture lente ne retarde plus les autres
@@ -188,6 +293,66 @@ Les résultats de l'inventaire public Android sont consignés dans
 Le navigateur connecté est indisponible et aucun certificat de console Play
 n'a été fourni ; la référence vérifiée demeure les APK publics de GitHub.
 
+### CI 9 : résultats et défauts réellement observés
+
+La [CI 9, 47495236739](https://github.com/M4D135/ScanCam/actions/runs/47495236739)
+correspond au commit `1e1967e464c680c53d3343666e7f89cb579c42cb` et au HTML
+`362aa818…6136` décrit ci-dessus. Son premier passage n'est pas entièrement réussi.
+
+| Volet | Résultat du premier passage | Conséquence |
+| --- | --- | --- |
+| Web | 181 tests, 1 ignoré ; 31 contrôles navigateur ; fichiers et HTML récupérés et vérifiés | Le cœur et les nouveaux libellés sont qualifiés dans Chromium ; services natifs simulés. |
+| Android | Échec de résolution Gradle avant compilation : Maven Central répond HTTP 429 sur les dépendances | Aucun test ni binaire nouveau dans cette tentative. Une relance du seul job, après temporisation, est distincte du premier échec. Aucun changement de dépôt ou de dépendance pour contourner cette réponse. |
+| iOS ordinaire | Compilation réussie ; 9 tests existants passent, capture volontairement ignorée ; Vision échoue en 16,041 s avec réponse `failed` et texte attendu absent | Le build Release appareil n'est pas atteint. La durée seule ne démontre pas la cause : le message d'erreur natif n'était pas attaché au résultat. Le fixture dépendait implicitement de l'échelle écran (3000 × 720 pixels sur écran 3× pour 1000 × 240 points). |
+| Captures iOS | Trois jobs réussis, 27 PNG récupérés ; iPad relu avec libellés EN corrigés | La réussite du pilote n'établit pas à elle seule une image complète. Les sélecteurs moyen et grand iPhone restent réservés après inspection visuelle : chargement du pied ou choix de destination incomplet. |
+| StoreKit local | Achat réel local vérifié et terminé ; restauration de la nouvelle instance sans retour dans la borne de 20 s malgré un événement `purchased` ; remboursement non atteint | La restauration CI 9 est en échec. Les succès complets des CI 6 et 7 restent historiques. Une notification tardive après `close()` a révélé un défaut de cycle de vie à corriger ; la cause initiale du blocage de restauration reste indéterminée. |
+| Windows | Deux builds et contrôles du protocole réussis ; jeton dérivé confirmé Medium/RID 8192, non administrateur et non élevé ; création de processus refusée avec erreur 1314 | Aucun enfant lancé et aucun des huit contrôles interactifs exécuté. Le contrôle du jeton ne vaut pas preuve d'exécution de l'application. |
+
+Artefacts web de cette référence, vérifiés en taille, SHA-256 et CRC avant extraction :
+
+- [Navigateur et exports, 15922251297](https://github.com/M4D135/ScanCam/actions/runs/47495236739/artifacts/15922251297) : 2 942 263 octets, SHA-256 `08871b69711cb11169f09948b228d1b4ccc96cdf2bdd99db0a00345aa718da79`.
+- [HTML et sources, 15922321165](https://github.com/M4D135/ScanCam/actions/runs/47495236739/artifacts/15922321165) : 4 494 747 octets, SHA-256 `b888124b980c724f99bba33b0a56010fecbb02d800e3f9a322da5b675c1fc080`.
+
+La **seconde tentative du seul job Android**, `145600247444`, a réussi sans
+changement de source : **9 tests unitaires et 2 instrumentés**, zéro échec,
+erreur ou test ignoré dans la suite instrumentée. Celle-ci dure 36,198 s,
+dont ML Kit hors ligne 10,696 s et le parcours de captures 22,431 s. Lint :
+zéro erreur et 10 avertissements déjà connus. Les trois candidats contiennent
+le HTML exact de 1 769 783 octets au SHA-256 `362aa818…6136`.
+Les **9 PNG originaux, 1080 × 1920**, ont été récupérés, leurs empreintes
+vérifiées et les écrans relus. DocumentsUI affiche réellement Downloads,
+le nom du fichier et SAVE ; aucun enregistrement n'a été exécuté.
+L'[artefact 15922414437](https://github.com/M4D135/ScanCam/actions/runs/47495236739/artifacts/15922414437)
+mesure **66 369 960 octets**, SHA-256
+`7afffba36eec7a67da8240c7af3887e2130dbf6e50e86abe6e1a280456c52c96`.
+
+La [CI 10 ciblée Windows, 47496406860](https://github.com/M4D135/ScanCam/actions/runs/47496406860),
+au commit `0c94718003c93888460cb861076661a43a79eca4`, ajoute une alternative
+documentée de création avec le même jeton standard vérifié. Aucun privilège
+n'est ajouté ou activé. Les détails et le résultat sont tenus dans
+[WINDOWS.md](WINDOWS.md), les preuves mobiles dans [NATIVE.md](NATIVE.md), et
+la chronologie StoreKit dans [STOREKIT-LOCAL-VALIDATION.md](STOREKIT-LOCAL-VALIDATION.md).
+
+La [CI 11 ciblée Windows, 47497202618](https://github.com/M4D135/ScanCam/actions/runs/47497202618),
+au commit `b6bdb5ae73e421f6a35acf40777603b71bf6764e`, a ensuite validé
+**quatre contrôles sur huit dans chaque édition** : environnement, démarrage
+isolé, document exact/pont natif/droits et collecte/relecture. Le cinquième
+contrôle a rencontré une cible Annuler non identifiée de manière unique par
+le pilote UI Automation dans le vrai dialogue. Ce résultat n'est pas déclaré
+comme un défaut du produit ni comme une réussite d'annulation ou d'export.
+
+La [CI 12 ciblée iOS, 47497492170](https://github.com/M4D135/ScanCam/actions/runs/47497492170)
+porte le commit `6d446c2a62ec1fb82d0a05bc3cb4169e090ca11b`. Elle qualifie
+le correctif de fermeture StoreKit avec deux nouveaux tests de cycle et le
+fixture Vision en pixels explicites. Elle introduit aussi un contrôle du
+sélecteur Fichiers via une cible XCUITest distincte ; les trois exécutions de
+ce contrôle échouent dans CI12 avant d'atteindre Fichiers. Cette cible exige
+nom visible, destination locale et bouton
+Save activé et accessible, puis recontrôle l'état après le PNG système ; elle ne
+touche pas Save. Les huit vues applicatives sont conservées même si cette
+phase indépendante échoue. Les résultats exacts sont consignés dans les
+rapports natifs cités ci-dessus après exécution.
+
 ## Baseline locale
 
 - Source : `632ba886adbf6c5f7fe80c98fcf8af3988b11955`, branche `android`.
@@ -281,4 +446,4 @@ Pour les SDK, les commandes mobiles et Windows sont dans `NATIVE.md`,
   réseau réellement émis et déclarations de confidentialité des binaires finaux.
 
 **Statut : développé, construit et testé selon les preuves ci-dessus ; pas encore
-qualifié sur appareil, achats non validés, pas prêt à soumettre, non publié.**
+qualifié sur appareil ni dans les magasins réels, pas prêt à soumettre, non publié.**
