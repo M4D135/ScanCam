@@ -7,14 +7,17 @@ Il embarque le même `dist/ScanCam.html` que les autres éditions. Le projet
 cible .NET 10 LTS et Windows 10 version 2004 ou ultérieure, x64 ou ARM64.
 Cette cible de compilation n'est pas une qualification matérielle.
 
-Au treizième passage CI, les deux véritables applications WPF ont démarré
+Au quatorzième passage CI, les deux véritables applications WPF ont démarré
 sous un jeton standard vérifié, avec WebView2 **158.0.4370.45**, un profil
 temporaire effectif et un port de diagnostic exclusivement loopback.
-**Quatre contrôles sur huit ont réussi par édition** : environnement,
-lancement, document/pont natif réel et collecte manuelle avec relecture.
-Le cinquième atteint le vrai sélecteur Windows, mais le client UI Automation
-n'expose pas ses contrôles Win32 Save/Cancel/nom de fichier. L'annulation, l'export et la persistance
-ne sont donc pas encore qualifiés. Les fenêtres sont désormais capturées
+**Cinq contrôles sur huit ont réussi par édition** : environnement,
+lancement, document/pont natif réel, collecte manuelle avec relecture et
+annulation du vrai sélecteur Windows. Le sixième échoue : le nom affiché
+par le champ piloté n'est pas le nom retenu par le dialogue. L'édition
+gratuite écrit au nom initial dans son dossier de publication ; la variante
+Store rencontre ensuite la confirmation d'écrasement de ce même fichier.
+L'export à la destination attendue et la persistance restent non qualifiés.
+Les fenêtres sont désormais capturées
 en entier à **1008 × 704**, sans redimensionnement de pixels ; ce n'est pas
 une preuve de capture au format 1366 × 768.
 
@@ -287,8 +290,10 @@ activé, par identifiant ou par libellé exact déjà observé (`Save`, `Cancel`
 `File name:`). Le nom de fichier peut aussi être le seul éditeur du conteneur
 `FileNameControlHost`. Le processus et, lorsqu'il existe, le HWND enfant
 doivent correspondre au dialogue exact. `InvokePattern` reste obligatoire
-pour les boutons, et le champ de nom doit offrir un `ValuePattern` modifiable :
-après saisie, le chemin relu doit être la destination neuve autorisée dans le
+pour les boutons. Après CI14, l'écriture du chemin passe par le `ValuePattern`
+modifiable du ComboBox parent `FileNameControlHost` effectivement observé,
+puis la valeur est relue dans ce parent et son Edit enfant :
+les deux doivent contenir la destination neuve autorisée dans le
 dossier du test. Aucun clic global, raccourci clavier ou appel simulant le
 résultat du sélecteur n'est utilisé. Un diagnostic JSON borné accompagne
 la capture même si la sélection échoue ; les traces de CI13 en décrivent
@@ -305,7 +310,8 @@ des proxys inspecte la pile appelante et ne réessaie pas après un échec.
 Le rapport conserve l'identité, l'emplacement et le résultat effectif de
 l'enregistrement. Il n'y a pas de fournisseur maison ni de repli par clic,
 message Win32, registre, élévation ou modification du code produit.
-Cette correction du client de test attend sa qualification en CI.
+CI14 prouve cet enregistrement et l'apparition des contrôles Win32 attendus,
+avec les mêmes gardes de sélection et les vrais patterns natifs.
 
 Les rapports se trouvent dans `windows/output/integration/`, avec un
 `summary.json` par édition, les versions observées, empreintes, réponses
@@ -444,14 +450,38 @@ de l'assembly. La reprise décrite plus haut rend cet enregistrement explicite
 et observable. Les captures du sélecteur mesurent **625 × 480**, sans
 troncature ; les autres dimensions et l'isolation restent conformes à CI11.
 
-| Contrôle CI13 | Gratuit | Découverte Store |
+CI14 confirme l'enregistrement de **UIAutomationClientsideProviders 4.0.0.0**
+depuis le GAC Microsoft. Chaque dialogue expose alors **59 contrôles**, dont
+Save `1`, Cancel `2`, l'Edit `1001` et son parent ComboBox
+`FileNameControlHost`, avec leurs HWND et processus vérifiés. L'annulation
+réelle renvoie `cancelled`, conserve l'inventaire et ne crée pas d'export.
+
+L'essai Save échoue malgré la relecture du texte saisi dans l'Edit. Pour
+l'édition gratuite, le dialogue ferme et le pont confirme le nom initial
+`ScanCam-sauvegarde-2026-12-05.json`. Le fichier a réellement été écrit dans
+le dossier `free/publish`, à une destination différente de celle demandée
+par le test. La variante Store ouvre ensuite une confirmation d'écrasement
+de ce même fichier ; le pilote ne l'accepte pas. **Le contrôle 6 reste un
+échec dans les deux éditions**, sans réussite implicite de l'export attendu.
+
+La source Microsoft du fournisseur Edit n'envoie que `WM_SETTEXT` pour
+`SetValue`, tandis que celle du fournisseur ComboBox notifie en plus son
+parent de la modification. Cela explique une piste concrète et cohérente
+avec les traces ; le dialogue observé a pour classe `AppControlHost` et
+aucune trace ne prouve encore le callback exécuté pour son parent. La
+reprise cible donc le `ValuePattern` de ce ComboBox exact et exige la
+relecture du chemin dans le parent **et** son enfant avant le même Invoke
+sur Save. Cette correction reste à exécuter ; aucun clic, envoi direct de
+message Win32 par le pilote ou changement du code produit n'est ajouté.
+
+| Contrôle CI14 | Gratuit | Découverte Store |
 | --- | --- | --- |
 | Environnement et distribution publiée | Réussi | Réussi |
 | WPF réel, jeton standard, profil et port vérifiés | Réussi | Réussi |
 | Document, version, pont, capacités et droits réels | Réussi | Réussi |
 | Collecte manuelle puis relecture | Réussi | Réussi |
-| Annulation du sélecteur natif | Échec du client UIA | Échec du client UIA |
-| Export JSON natif et relecture du fichier | Non atteint | Non atteint |
+| Annulation du sélecteur natif | Réussi | Réussi |
+| Export JSON natif et relecture du fichier | Échec : nom/destination inattendus | Échec : confirmation d'écrasement |
 | Fermeture et relance avec persistance | Non atteint | Non atteint |
 | Absence d'erreur de page et fermeture finale | Non atteint | Non atteint |
 
@@ -491,6 +521,8 @@ et [IsChild](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winu
 Pour les fournisseurs Win32 : [support Microsoft des contrôles standard](https://learn.microsoft.com/en-us/dotnet/framework/ui-automation/ui-automation-support-for-standard-controls),
 [RegisterClientSideProviderAssembly](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.clientsettings.registerclientsideproviderassembly)
 et [implémentation officielle du chargement des proxys](https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/UIAutomation/UIAutomationClient/MS/Internal/Automation/ProxyManager.cs).
+Pour la reprise du nom de fichier : [fournisseur Microsoft Edit](https://github.com/dotnet/wpf/blob/bddc4298f5d714c9bc5d8a7441a14ef415c4be32/src/Microsoft.DotNet.Wpf/src/UIAutomation/UIAutomationClientSideProviders/MS/Internal/AutomationProxies/WindowsEditBox.cs)
+et [fournisseur Microsoft ComboBox](https://github.com/dotnet/wpf/blob/bddc4298f5d714c9bc5d8a7441a14ef415c4be32/src/Microsoft.DotNet.Wpf/src/UIAutomation/UIAutomationClientSideProviders/MS/Internal/AutomationProxies/WindowsComboBox.cs).
 
 ## Validation
 
@@ -622,6 +654,27 @@ dans les publications et les deux documents exécutés via CDP ont les
 `143e900c31dfd2424ab9bd8f35e3022930885eaa3489e91109571d0bc032c49e`
 attendus. Les profils temporaires ont été supprimés ; aucune donnée d'un
 profil utilisateur existant n'a été utilisée pour ces parcours.
+
+Le [quatorzième passage CI, exécution 47501130333](https://github.com/M4D135/ScanCam/actions/runs/47501130333),
+au commit `5b244e734c7002a3fbf3037836304d70fcf7276d`, réussit les builds,
+le protocole et le prérequis, puis son job Windows `145615201789` atteint
+le sixième contrôle. L'[artefact 15924429246](https://github.com/M4D135/ScanCam/actions/runs/47501130333/artifacts/15924429246)
+a été vérifié avant extraction bornée : **292 062 433 octets**, SHA-256
+`cf650ecce9f8deaabb754ff412edcbcbbf8740de8476a37c18c463556ee8f035`.
+Les preuves sont dans `artifacts/ci14-windows/`, avec quatre rapports de
+dialogue et douze PNG. Le HTML publié et chargé conserve les **1 770 182
+octets** et le SHA-256 `143e900c31dfd2424ab9bd8f35e3022930885eaa3489e91109571d0bc032c49e`.
+
+Le fichier Free écrit à la destination inattendue a également été relu
+indépendamment dans cet artefact : **3 411 octets**, SHA-256
+`8fa915dcaa07089d4d04eb8ddf36a4693e629f5c48d813d305e1570f31a4b602`.
+Il contient bien la sauvegarde fictive attendue : une fiche, deux lectures,
+deux événements et les identifiants texte intacts. Sa copie locale
+`unexpected-native-export.json` et `unexpected-export-verification.json`
+conservent cette preuve limitée : **la destination attendue n'a pas été
+atteinte et le contrôle 6 n'est pas validé**. Le second scénario n'a pas
+confirmé son écrasement. Ces écritures concernent uniquement les sorties
+éphémères du test ; les profils temporaires ont été supprimés.
 
 ### Archives locales du candidat, reconstruites le 4 décembre 2026
 

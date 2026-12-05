@@ -176,8 +176,22 @@ def tool(name, command, work, report, timeout=60, cap=65536, expected_codes=(0,)
 
 
 def read_events(path, archive, report):
-    rows = json.loads(path.read_text())
+    raw_text = path.read_text()
+    beginning = re.match(r"[ \t\r\n]*", raw_text).end()
+    rows, ending = json.JSONDecoder().raw_decode(raw_text, beginning)
     require(isinstance(rows, list), "Unified log did not return a JSON event array")
+    suffix = raw_text[ending:]
+    trailing = suffix.strip(" \t\r\n")
+    details = {"name": archive, "rawJsonBytes": path.stat().st_size,
+               "rawJsonSha256": digest(path), "jsonValueEndCharacter": ending,
+               "completeJsonDocument": not trailing}
+    if trailing:
+        # Preserve evidence of an unknown suffix; it must still fail the diagnostic.
+        details["unparsedSuffix"] = {"characters": len(suffix), "utf8Bytes": len(suffix.encode()),
+                                     "sha256": hashlib.sha256(suffix.encode()).hexdigest(),
+                                     "excerpt": clipped(suffix), "excerptBytesLimit": 2048,
+                                     "excerptTruncated": len(suffix.encode()) > 2048}
+    report["archives"].append(details)
     start = datetime.fromisoformat(START).replace(tzinfo=timezone.utc)
     end = datetime.fromisoformat(END).replace(tzinfo=timezone.utc)
     events = []
@@ -199,8 +213,7 @@ def read_events(path, archive, report):
                        "messageType": clipped(row.get("messageType", ""), 64),
                        "message": clipped(row["eventMessage"]),
                        "messageTruncated": len(str(row["eventMessage"]).encode()) > 2048})
-    report["archives"].append({"name": archive, "rawJsonBytes": path.stat().st_size,
-                               "rawJsonSha256": digest(path), "matchingRecords": len(events)})
+    details["matchingRecords"] = len(events)
     return events
 
 
@@ -253,15 +266,23 @@ def inspect(args, output):
         total = len(events)
         if total > 2000:
             events = events[:1000] + events[-1000:]
+        unparsed = sum(not archive["completeJsonDocument"] for archive in report["archives"])
         write_json(output / "storekit-events.json", {
             "intervalUTC": report["intervalUTC"], "predicate": PREDICATE,
             "totalMatchingRecords": total, "includedRecords": len(events), "recordsTruncated": total > 2000,
+            "decodingComplete": unparsed == 0, "archivesWithUnparsedSuffix": unparsed,
             "messagesMayBeRedactedOrTruncated": True, "events": events})
         report.update(status="decoded" if total else "decoded_no_matching_storekit_records",
                       matchingRecords=total, includedRecords=len(events), recordsTruncated=total > 2000,
+                      archivesWithUnparsedSuffix=unparsed,
                       causeEstablishedAutomatically=False)
+        if unparsed:
+            report["status"] = "incomplete_unparsed_suffix"
+            raise RuntimeError("Native log output has an unknown suffix; validated first-document events were preserved")
     except Exception as error:
-        report.update(status="failed", error=clipped(error))
+        if report["status"] != "incomplete_unparsed_suffix":
+            report["status"] = "failed"
+        report["error"] = clipped(error)
         raise
     finally:
         write_json(output / "summary.json", report)

@@ -423,10 +423,31 @@ try {
         if (-not $name.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$value) -or $value.Current.IsReadOnly) {
             throw 'The native file-name edit does not expose a writable ValuePattern.'
         }
-        $value.SetValue($destinationPath)
-        if (-not [string]::Equals([IO.Path]::GetFullPath($value.Current.Value), $destinationPath, [StringComparison]::OrdinalIgnoreCase)) {
-            throw 'The native file-name edit did not retain the exact test destination.'
+        # CI14 exposed this exact native ComboBox/Edit relationship. The Microsoft
+        # ComboBox ValuePattern also notifies the dialog of the edit update; writing
+        # only its Edit child changes displayed text without committing the choice.
+        $nameHost = [Windows.Automation.TreeWalker]::RawViewWalker.GetParent($name)
+        if (-not $nameHost -or $nameHost.Current.AutomationId -cne 'FileNameControlHost' -or
+            -not (Test-UsableControl $nameHost ([Windows.Automation.ControlType]::ComboBox))) {
+            throw 'The file-name edit must belong to the observed FileNameControlHost ComboBox.'
         }
+        $nameHost = Confirm-Control $nameHost 'file-name-host' 'observed-parent-combobox'
+        $hostHandle = [IntPtr]::new($nameHost.Current.NativeWindowHandle)
+        $editHandle = [IntPtr]::new($name.Current.NativeWindowHandle)
+        if ($hostHandle -eq [IntPtr]::Zero -or $editHandle -eq [IntPtr]::Zero -or -not [ScanCamSmokeWindows]::IsChild($hostHandle, $editHandle)) {
+            throw 'The selected Edit HWND is not a native child of the file-name ComboBox.'
+        }
+        $hostValue = $null
+        if (-not $nameHost.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$hostValue) -or $hostValue.Current.IsReadOnly) {
+            throw 'The file-name ComboBox does not expose a writable ValuePattern.'
+        }
+        $hostValue.SetValue($destinationPath)
+        foreach ($actual in @($hostValue.Current.Value, $value.Current.Value)) {
+            if (-not [string]::Equals([IO.Path]::GetFullPath($actual), $destinationPath, [StringComparison]::OrdinalIgnoreCase)) {
+                throw 'The file-name ComboBox and Edit must both retain the exact test destination.'
+            }
+        }
+        $evidence.destinationMethod = 'FileNameControlHost ValuePattern, reread in ComboBox and Edit'
         $evidence.destinationVerified = $true
     }
     $invoke = $null
