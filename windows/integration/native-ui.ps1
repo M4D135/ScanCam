@@ -2,7 +2,7 @@
 # Windows PowerShell 5.1 provides the .NET Framework UI Automation client assemblies.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('preflight', 'inspect', 'capture', 'save', 'cancel', 'close')][string]$Mode,
+    [Parameter(Mandatory)][ValidateSet('preflight', 'diagnose', 'inspect', 'capture', 'save', 'cancel', 'close')][string]$Mode,
     [int]$TargetProcessId,
     [string]$ExpectedExecutable,
     [string]$TestRoot,
@@ -24,6 +24,7 @@ if ($Mode -eq 'preflight') {
         operatingSystemVersion = $os.Version
         powershell = $PSVersionTable.PSVersion.ToString()
         alreadyRunning = @(Get-Process -Name ScanCam -ErrorAction SilentlyContinue).Count
+        webViewRuntime = (& (Join-Path $PSScriptRoot 'runtime-probe.ps1') -Executable $ExpectedExecutable | ConvertFrom-Json)
     } | ConvertTo-Json -Compress
     exit 0
 }
@@ -36,6 +37,58 @@ if (-not $target) {
 }
 if (-not [string]::Equals([IO.Path]::GetFullPath($target.Path), [IO.Path]::GetFullPath($ExpectedExecutable), [StringComparison]::OrdinalIgnoreCase)) {
     throw 'Refusing to operate on an executable other than the one launched by this test.'
+}
+
+if ($Mode -eq 'diagnose') {
+    # Startup failure evidence only: exact child process, runtime flags and the
+    # static WPF status TextBlock. Do not inspect HTML or unverified user data.
+    $processes = @(Get-CimInstance Win32_Process)
+    $descendants = [Collections.Generic.HashSet[int]]::new()
+    [void]$descendants.Add($TargetProcessId)
+    do {
+        $changed = $false
+        foreach ($candidate in $processes) {
+            if ($descendants.Contains([int]$candidate.ParentProcessId) -and $descendants.Add([int]$candidate.ProcessId)) { $changed = $true }
+        }
+    } while ($changed)
+    $isolated = [IO.Path]::GetFullPath((Join-Path $TestRoot 'profile')).TrimEnd('\')
+    $children = @($processes | Where-Object { $descendants.Contains([int]$_.ProcessId) -and $_.ProcessId -ne $TargetProcessId } | ForEach-Object {
+        $profileMatch = [regex]::Match([string]$_.CommandLine, '--user-data-dir=(?:"(?<quoted>[^"]+)"|(?<plain>\S+))', 'IgnoreCase')
+        $profileMatches = $false
+        if ($profileMatch.Success) {
+            $value = if ($profileMatch.Groups['quoted'].Success) { $profileMatch.Groups['quoted'].Value } else { $profileMatch.Groups['plain'].Value }
+            $effective = [IO.Path]::GetFullPath($value).TrimEnd('\')
+            $profileMatches = $effective.Equals($isolated, [StringComparison]::OrdinalIgnoreCase) -or $effective.StartsWith($isolated + '\', [StringComparison]::OrdinalIgnoreCase)
+        }
+        [ordered]@{ processId = $_.ProcessId; parentProcessId = $_.ParentProcessId; executableName = $_.Name
+            profileArgumentPresent = $profileMatch.Success; profileIsolated = $profileMatches
+            requestedDebugPortPresent = ([string]$_.CommandLine -match ('--remote-debugging-port=' + $DebugPort + '(?:\s|$)')) }
+    })
+    $listeners = @(Get-NetTCPConnection -State Listen -LocalPort $DebugPort -ErrorAction SilentlyContinue | ForEach-Object {
+        @{ address = $_.LocalAddress; owningProcess = $_.OwningProcess; ownedByTestTree = $descendants.Contains([int]$_.OwningProcess) }
+    })
+    $startup = @{ status = 'not-found' }
+    try {
+        Add-Type -AssemblyName UIAutomationClient
+        Add-Type -AssemblyName UIAutomationTypes
+        $target.Refresh()
+        if ($target.MainWindowHandle -ne [IntPtr]::Zero) {
+            $window = [Windows.Automation.AutomationElement]::FromHandle($target.MainWindowHandle)
+            $condition = [Windows.Automation.AndCondition]::new(
+                [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, 'StartupMessage'),
+                [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::FrameworkIdProperty, 'WPF'))
+            $message = $window.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
+            if ($message -and -not $message.Current.IsOffscreen) {
+                $caption = $message.Current.Name
+                if ($caption -match '^(Ouverture du lecteur|Le runtime Microsoft Edge WebView2|Impossible d|Le lecteur ne peut pas|Le lecteur s)') {
+                    $startup = @{ status = 'visible'; automationId = 'StartupMessage'; framework = 'WPF'; text = $caption }
+                }
+            }
+        }
+    } catch { $startup = @{ status = 'unavailable'; error = $_.Exception.Message } }
+    @{ appProcessId = $TargetProcessId; mainWindowPresent = ($target.MainWindowHandle -ne [IntPtr]::Zero)
+       childProcesses = $children; debugListeners = $listeners; startupMessage = $startup } | ConvertTo-Json -Depth 6 -Compress
+    exit 0
 }
 
 if ($Mode -eq 'inspect') {

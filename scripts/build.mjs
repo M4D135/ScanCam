@@ -6,10 +6,13 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+// Git checkouts on Windows may use CRLF. Normalize only the raw text inserted
+// into the standalone document so all native packages embed identical bytes.
+const readBundledText = async (path) => (await readFile(join(root, path), "utf8")).replace(/\r\n?/g, "\n");
 const [template, styles, notices] = await Promise.all([
-  readFile(join(root, "src/index.html"), "utf8"),
-  readFile(join(root, "src/styles.css"), "utf8"),
-  readFile(join(root, "THIRD_PARTY_NOTICES.txt"), "utf8"),
+  readBundledText("src/index.html"),
+  readBundledText("src/styles.css"),
+  readBundledText("THIRD_PARTY_NOTICES.txt"),
 ]);
 
 function replaceOnce(source, marker, replacement) {

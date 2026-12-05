@@ -74,6 +74,16 @@ le magasin de clés de développement Android, volontairement public, reste disp
 
 ## Prochaine action exacte
 
+La reprise du 5 décembre ajoute le checkpoint `a670161d` et la CI 5
+`47490442697`. Web réussi ; Android 2 tests instrumentés réussis mais images
+perdues au nettoyage UTP ; Windows bloqué avant connexion WebView2 ; iOS achat
+local StoreKit en timeout après les 10 tests antérieurs réussis. Voir le relevé
+détaillé dans `VALIDATION.md`. Les corrections de collecte, de reproductibilité
+CRLF et les diagnostics natifs doivent être requalifiés. Aucun résultat de
+captures récupérées, d'achat local complet ou de parcours WPF n'est encore acquis
+par ce checkpoint. Les consoles Store restent à configurer/vérifier ; aucun
+certificat Play n'a été fourni dans cette reprise.
+
 Le dossier de clôture et les visuels sont sauvegardés sans modifier le code
 qualifié. Le ZIP du projet iOS livré ne change que son guide `LISEZ-MOI.txt` ;
 sources, projet et IPA restent identiques aux sorties CI. Les packs et le manifeste

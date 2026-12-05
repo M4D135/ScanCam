@@ -176,12 +176,25 @@ Windows. Il n'installe pas un second navigateur et ne remplace aucun service
 natif. Les fichiers de `windows/integration/` sont exclus du contenu publié
 par le projet : aucun accès de test n'est ajouté au code C# ou au HTML livré.
 
+Le préflight interroge `GetAvailableCoreWebView2BrowserVersionString` dans
+le `WebView2Loader.dll` de la publication, au moyen du helper externe
+`runtime-probe.ps1`. Il consigne le HRESULT et la version détectée avant
+le lancement. La présence de Microsoft Edge Stable ne suffit pas : le
+runtime WebView2 est un prérequis distinct. L'inventaire de l'image CI
+`windows-2025-vs2026` version `20261129.326.1` annonce Edge, mais ne garantit
+pas Evergreen Runtime. Si le probe constate son absence, le runner doit
+recevoir le runtime par la procédure officielle Microsoft, puis être
+contrôlé à nouveau. Cela ne change ni l'application ni son archive.
+
 Après les deux constructions, depuis la racine du dépôt sous Windows :
 
 ```powershell
 node windows/integration/smoke.mjs
 # Pour cibler une seule édition déjà construite :
 node windows/integration/smoke.mjs store
+# Détection seule, sans lancer ScanCam :
+powershell.exe -NoProfile -File windows/integration/runtime-probe.ps1 `
+  -Executable windows/output/1.8.0/win-x64/free/publish/ScanCam.exe
 ```
 
 Le lancement reçoit uniquement dans son environnement enfant les variables
@@ -221,10 +234,27 @@ le rapport conserve la raison et ne présente pas une capture Chromium de
 substitution. Les éventuelles dimensions tronquées par le bureau du runner
 sont signalées : ces PNG ne sont pas automatiquement des visuels de magasin.
 
-**État lors de l'ajout du pilote :** syntaxe JavaScript vérifiée ; exécution
-Windows complète en attente de la CI qui incorpore ces fichiers. Un échec du
-lancement, de l'isolation, du pont, du sélecteur ou de la persistance donne
-un code de sortie non nul. Les artefacts sont à récupérer même en cas d'échec.
+**État au cinquième passage CI :** les deux publications et leurs 46 contrôles
+de protocole ont réussi, mais le pilote n'a pas obtenu de point de connexion
+WebView2 dans les 60 secondes imparties, pour aucune édition. Les processus
+WPF sont restés ouverts et ont accepté la fermeture normale ; cela ne prouve
+pas que WebView2 ait été initialisé. Le résultat ne qualifie donc pas encore
+le pont exécuté, la collecte, les dialogues ou la persistance. Aucun PNG ni
+export n'a été produit. Le diagnostic initial n'établit pas si le runtime
+était absent ou si une autre erreur d'initialisation est intervenue.
+
+La reprise ajoute la détection du runtime décrite plus haut. En cas d'échec
+du point de connexion, elle relève uniquement les processus descendants du
+PID de test, la présence et la conformité de leurs arguments de profil/port,
+les écouteurs associés et le message de démarrage natif WPF `StartupMessage`.
+Elle ne lit ni le DOM, ni les données métier, ni une capture d'un profil dont
+l'isolation n'a pas été vérifiée. Ces nouveaux diagnostics attendent leur
+exécution sur le runner ; aucune correction produit n'est déduite d'une
+simple hypothèse.
+
+Un échec du lancement, de l'isolation, du pont, du sélecteur ou de la
+persistance donne un code de sortie non nul. Les artefacts sont à récupérer
+même en cas d'échec.
 Ce parcours ne qualifie ni caméra physique, ni OCR Windows, ni achat ou
 restauration Microsoft Store, ni installation MSIX, ni machine ARM64.
 
@@ -232,7 +262,9 @@ Références : [variables officielles WebView2](https://learn.microsoft.com/en-u
 [Playwright et WebView2](https://playwright.dev/docs/webview2),
 [automatisation native et WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/how-to/webdriver),
 [ValuePattern](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.valuepattern.setvalue)
-et [InvokePattern](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.invokepattern).
+et [InvokePattern](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.invokepattern),
+[distribution et détection du runtime Microsoft](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution),
+[inventaire exact du runner CI5](https://github.com/actions/runner-images/blob/win25-vs2026/20261129.326/images/windows/Windows2025-VS2026-Readme.md).
 
 ## Validation
 
@@ -257,6 +289,17 @@ de construction sur le runner Windows, distincte d'un lancement interactif.
 Le navigateur, la caméra, l'OCR, les dialogues et les achats n'ont pas été
 qualifiés sur un appareil Windows. Le MSIX n'est pas construit : l'identité
 réelle et les informations Partner Center ne sont pas fournies.
+
+Le [cinquième passage CI, exécution 47490442697](https://github.com/M4D135/ScanCam/actions/runs/47490442697),
+au commit `a670161d120ea928b6e2c903c1474bf8ac7854d4`, conserve une compilation
+et une publication réussies pour les deux éditions. Le job Windows
+`145581721439` échoue ensuite sur le test d'intégration décrit ci-dessus.
+L'[artefact de diagnostic 15919848585](https://github.com/M4D135/ScanCam/actions/runs/47490442697/artifacts/15919848585)
+a été téléchargé et contrôlé avant extraction : 291 325 293 octets,
+SHA-256 `9ebb525718247195d3c42adcf32130031effb9d7530957d81cdd3b3907c355f8`.
+Ses rapports `integration/free/summary.json` et
+`integration/store/summary.json` attestent de l'échec de démarrage, sans
+résultat positif implicite pour les étapes non atteintes.
 
 ### Archives finales du candidat, reconstruites le 4 décembre 2026
 

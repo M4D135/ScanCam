@@ -1,6 +1,7 @@
 import Foundation
 import StoreKit
 import StoreKitTest
+import UIKit
 import XCTest
 @testable import ScanCam
 
@@ -17,6 +18,7 @@ final class StoreKitIntegrationTests: XCTestCase {
         let fixture = try XCTUnwrap(bundle.url(forResource: "ScanCamLocal", withExtension: "storekit",
                                                 subdirectory: "Fixtures"))
         let session = try SKTestSession(contentsOf: fixture)
+        let trace = LocalStoreKitTrace()
         var services: [NativePurchases] = []
         defer {
             // Also runs when an assertion/operation throws. Do not leave an owned
@@ -24,16 +26,22 @@ final class StoreKitIntegrationTests: XCTestCase {
             services.forEach { $0.close() }
             session.clearTransactions()
             session.resetToDefaultState()
+            trace.capture("cleanup", session: session)
+            let attachment = trace.attachment()
+            add(attachment)
             XCTAssertTrue(session.allTransactions().isEmpty, "Local StoreKit cleanup left transactions behind.")
         }
         session.resetToDefaultState()
         session.clearTransactions()
         session.disableDialogs = true
+        trace.capture("local session configured", session: session)
 
-        let first = NativePurchases(legacy: false) { _ in }
+        let first = NativePurchases(legacy: false) { fields in
+            trace.record("first service entitlement", fields: fields)
+        }
         services.append(first)
         XCTAssertTrue(first.configured)
-        let initial = try await bounded("Read empty local catalogue and entitlements") {
+        let initial = try await bounded("Read empty local catalogue and entitlements", trace: trace, session: session) {
             await first.refresh()
         }
         assertEntitlement(initial, state: "discovery", owned: false, source: "none")
@@ -42,7 +50,9 @@ final class StoreKitIntegrationTests: XCTestCase {
 
         // Call the production purchase method; SKTestSession only supplies the
         // local StoreKit environment, it does not inject a granted JS entitlement.
-        let (status, purchased) = try await bounded("Purchase the local non-consumable") {
+        trace.capture("before native purchase", session: session, fields: first.snapshot())
+        let (status, purchased) = try await bounded("Purchase the local non-consumable", trace: trace, session: session,
+                                                    state: { first.snapshot() }) {
             await first.purchase()
         }
         XCTAssertEqual(status, "ok")
@@ -52,7 +62,7 @@ final class StoreKitIntegrationTests: XCTestCase {
         let transaction = try XCTUnwrap(transactions.first)
         XCTAssertEqual(transaction.state, .purchased)
 
-        let verifiedProducts = try await bounded("Verify the local transaction environment") {
+        let verifiedProducts = try await bounded("Verify the local transaction environment", trace: trace, session: session) {
             var products: [String] = []
             for await result in StoreKit.Transaction.currentEntitlements {
                 switch result {
@@ -71,7 +81,7 @@ final class StoreKitIntegrationTests: XCTestCase {
             return products
         }
         XCTAssertEqual(verifiedProducts, [NativeProtocol.productID])
-        let unfinished = try await bounded("Verify purchase completion") {
+        let unfinished = try await bounded("Verify purchase completion", trace: trace, session: session) {
             var products: [String] = []
             for await result in StoreKit.Transaction.unfinished {
                 if case .verified(let transaction) = result { products.append(transaction.productID) }
@@ -84,6 +94,7 @@ final class StoreKitIntegrationTests: XCTestCase {
         let revoked = expectation(description: "The new service receives the local refund")
         var receivedRevocation = false
         let restoredService = NativePurchases(legacy: false) { fields in
+            trace.record("restored service entitlement", fields: fields)
             if fields["state"] as? String == "revoked", fields["owned"] as? Bool == false,
                fields["source"] as? String == "none", !receivedRevocation {
                 receivedRevocation = true
@@ -92,7 +103,8 @@ final class StoreKitIntegrationTests: XCTestCase {
         }
         services.append(restoredService)
         assertEntitlement(restoredService.snapshot(), state: "discovery", owned: false, source: "none")
-        let restored = try await bounded("Explicitly restore with a new NativePurchases instance") {
+        let restored = try await bounded("Explicitly restore with a new NativePurchases instance", trace: trace, session: session,
+                                         state: { restoredService.snapshot() }) {
             await restoredService.refresh(restore: true)
         }
         assertEntitlement(restored, state: "purchased", owned: true, source: "store")
@@ -101,6 +113,8 @@ final class StoreKitIntegrationTests: XCTestCase {
 
         try session.refundTransaction(identifier: transaction.identifier)
         await fulfillment(of: [revoked], timeout: 15)
+        trace.capture(receivedRevocation ? "refund received" : "refund callback timeout",
+                      session: session, fields: restoredService.snapshot())
         XCTAssertTrue(receivedRevocation)
         assertEntitlement(restoredService.snapshot(), state: "revoked", owned: false, source: "none")
         XCTAssertNotNil(session.allTransactions().first { $0.identifier == transaction.identifier }?.cancelDate)
@@ -127,17 +141,74 @@ final class StoreKitIntegrationTests: XCTestCase {
     }
 
     @MainActor private func bounded<Value>(_ label: String, timeout: TimeInterval = 20,
+                                           trace: LocalStoreKitTrace, session: SKTestSession,
+                                           state: @escaping @MainActor () -> [String: Any] = { [:] },
                                            operation: @escaping @MainActor () async -> Value) async throws -> Value {
         let completed = expectation(description: label)
+        trace.record("start: \(label)")
         var value: Value?
         let task = Task { @MainActor in
             let result = await operation()
             guard !Task.isCancelled else { return }
             value = result
+            trace.record("complete: \(label)")
             completed.fulfill()
         }
         defer { task.cancel() }
         await fulfillment(of: [completed], timeout: timeout)
+        if value == nil { trace.capture("timeout: \(label)", session: session, fields: state()) }
         return try XCTUnwrap(value, "Local StoreKit operation timed out: \(label)")
+    }
+
+    /// Records actual host/StoreKit state without changing the app or accepting
+    /// a payment dialog. Native callbacks locate refresh, purchase, and finish.
+    @MainActor private final class LocalStoreKitTrace {
+        private let started = Date()
+        private var events: [[String: Any]] = []
+
+        func record(_ stage: String, fields: [String: Any] = [:]) {
+            let entry: [String: Any] = ["stage": stage, "elapsedSeconds": Date().timeIntervalSince(started),
+                                        "entitlement": fields]
+            events.append(entry)
+            if let data = try? JSONSerialization.data(withJSONObject: entry, options: [.sortedKeys]),
+               let text = String(data: data, encoding: .utf8) { print("SCANCAM_LOCAL_STOREKIT \(text)") }
+        }
+
+        func capture(_ stage: String, session: SKTestSession, fields: [String: Any] = [:]) {
+            let scenes = UIApplication.shared.connectedScenes.compactMap { scene -> [String: Any]? in
+                guard let windowScene = scene as? UIWindowScene else { return nil }
+                return ["activationState": windowScene.activationState.rawValue,
+                        "foregroundActive": windowScene.activationState == .foregroundActive,
+                        "windows": windowScene.windows.map { window -> [String: Any] in
+                            ["key": window.isKeyWindow, "hidden": window.isHidden,
+                             "rootController": window.rootViewController.map { String(describing: type(of: $0)) } ?? "none",
+                             "presentedController": window.rootViewController?.presentedViewController.map {
+                                 String(describing: type(of: $0))
+                             } ?? "none"]
+                        }]
+            }
+            let transactions = session.allTransactions().map { transaction -> [String: Any] in
+                ["id": transaction.identifier, "product": transaction.productIdentifier,
+                 "state": transaction.state.rawValue, "hasPurchaseIssue": transaction.hasPurchaseIssue,
+                 "pendingAskToBuyConfirmation": transaction.pendingAskToBuyConfirmation,
+                 "refunded": transaction.cancelDate != nil]
+            }
+            let details: [String: Any] = ["nativeSnapshot": fields,
+                "applicationState": UIApplication.shared.applicationState.rawValue,
+                "applicationActive": UIApplication.shared.applicationState == .active,
+                "scenes": scenes, "transactions": transactions,
+                "disableDialogs": session.disableDialogs, "askToBuyEnabled": session.askToBuyEnabled,
+                "interruptedPurchasesEnabled": session.interruptedPurchasesEnabled]
+            record(stage, fields: details)
+        }
+
+        func attachment() -> XCTAttachment {
+            let value: [String: Any] = ["environment": "Xcode local StoreKitTest; fictional price; no payment", "events": events]
+            let data = (try? JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys])) ?? Data()
+            let result = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
+            result.name = "Local StoreKit transitions and host state"
+            result.lifetime = .keepAlways
+            return result
+        }
     }
 }

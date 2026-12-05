@@ -150,7 +150,7 @@ Sur un iPhone et au moins deux Android réels : caméra et recadrage/redressemen
 
 ## Captures des applications natives — qualification supplémentaire
 
-État de ce complément : **harness ajouté, exécution et examen des images en attente de CI**. Les résultats OCR ci-dessus restent les preuves déjà obtenues. Aucun succès de capture native n'est déduit de la présence des nouveaux tests.
+État de ce complément après la [CI 47490442697](https://github.com/M4D135/ScanCam/actions/runs/47490442697) : **parcours Android exécuté, collecte de ses images à corriger ; captures iOS non exécutées après un échec du test StoreKit local**. Aucun PNG mobile exploitable n'a été récupéré à ce stade. Les résultats OCR ci-dessus restent les preuves déjà obtenues ; aucun succès visuel n'est déduit de la présence ou de l'exécution des nouveaux tests.
 
 `NativeScreenshotsInstrumentedTest` (Android) et `NativeScreenshotTests` (iOS) ouvrent la véritable application, attendent son pont v2 et interrogent ses capacités et ses droits natifs. Ils saisissent sept matériels fictifs par les formulaires ordinaires, puis fournissent `examples/qr-demo.png` à l'importeur d'image réel, depuis leurs seules ressources de test. Ils n'écrivent pas directement l'inventaire dans `localStorage`, ne remplacent pas `ScanCamHost`, ne créent aucun droit et ne codent aucun prix. Une installation ayant déjà des matériels est refusée pour préserver son contenu ; une session avec droit Store acquis est également refusée, afin d'éviter une confusion avec un éventuel test StoreKit local précédent.
 
@@ -168,10 +168,13 @@ cd android
   -Pandroid.testInstrumentationRunnerArguments.requireOffline=true \
   -Pandroid.testInstrumentationRunnerArguments.captureNativeScreenshots=true \
   connectedDebugAndroidTest
-adb pull /sdcard/Android/data/fr.estrasse.scancam.debug/files/native-screenshots ../artifacts/native-android
 ```
 
+Le test écrit les captures dans `additionalTestOutputDir`, fourni par Gradle/UTP. Le runner les copie avant sa désinstallation automatique dans `android/app/build/outputs/connected_android_test_additional_output/debugAndroidTest/connected/<device>/native-screenshots/`. Ce répertoire hôte doit être conservé comme artefact ; un `adb pull` après le test depuis le dossier externe de l'application arrive après sa suppression. La [documentation Android de collecte des sorties de tests](https://developer.android.com/topic/performance/benchmarking/benchmarking-in-ci) décrit ce transport géré.
+
 Le test ML Kit existant reste exécuté séparément par le même runner et conserve son rapport. Sans `captureNativeScreenshots=true`, le test de capture est ignoré ; ses ressources et son code restent dans l'APK d'instrumentation. Les captures portent sur l'application debug réelle, dont l'identifiant figure dans le rapport.
+
+La première exécution de ce parcours, [CI 47490442697](https://github.com/M4D135/ScanCam/actions/runs/47490442697/job/145581721678), valide les deux tests instrumentés Android (ML Kit et parcours de captures ; zéro échec, erreur ou test ignoré). La collecte a ensuite échoué : les PNG se trouvaient dans le dossier externe de l'application, supprimé par UTP avant l'appel `adb pull`. Aucun PNG exploitable n'a donc été récupéré et aucune réussite visuelle n'est déduite de ce passage. Le test utilise désormais le répertoire géré ci-dessus ; la preuve visuelle attend sa nouvelle exécution.
 
 ### iPhone et iPad
 
@@ -187,6 +190,8 @@ Répéter avec les labels `iphone-large` et `ipad13` et leurs UDID. Le pilote co
 
 Le pilote conserve le journal Xcode, le résultat `.xcresult`, le rapport du test et les PNG, y compris les éléments disponibles en cas d'échec. Les installations et dossiers de preuve doivent être frais pour chaque nouvelle qualification. Les validations accessibles avant CI sont les syntaxes JavaScript/Python et `git diff --check` ; le smoke DOM local n'a pas pu démarrer, le binaire Chromium étant absent et son téléchargement ayant été refusé par l'environnement.
 
+Dans la [première CI de ce parcours iOS](https://github.com/M4D135/ScanCam/actions/runs/47490442697/job/145581721685), la cible de tests compile avec Xcode 26.2. Les dix tests précédents, dont Vision réel, réussissent ; `NativeScreenshotTests` est correctement ignoré pendant le passage ordinaire. Le nouveau test StoreKit local dépasse ensuite son attente d'achat de vingt secondes. Cette erreur arrête le job avant le lancement du pilote de captures et du build Release ; elle n'est pas présentée comme une validation Store ni comme un résultat visuel iOS. Le log et le `.xcresult` de cet échec sont conservés dans l'artefact de la CI.
+
 ## Achat iOS avec StoreKit Testing local
 
 `StoreKitIntegrationTests` exerce le service de production `NativePurchases`
@@ -201,11 +206,16 @@ instance du service, la restauration explicite sans seconde transaction,
 puis le remboursement local et l'événement de révocation. Elle vérifie
 l'environnement `.xcode`, borne les attentes et nettoie les transactions
 même en cas d'échec. La CI désactive le parallélisme des tests iOS, car cette
-session StoreKit de test est partagée. Les captures suivantes refusent un
+session StoreKit de test est partagée. Les parcours de capture refusent un
 droit Store acquis afin de conserver leur état de découverte explicite.
 
-**État lors de l'ajout :** fixture JSON et sources relues ; compilation et
-exécution attendues dans la nouvelle CI. Ce contrôle ne qualifie pas le
+**Premier résultat, CI 5 :** compilation et lecture du catalogue local réussies ;
+l'appel d'achat n'a pas rendu son résultat dans la borne de 20 secondes.
+Restauration et révocation ne sont pas encore atteintes. Les traces ajoutées
+relèvent les états réels du service, de la scène et de la session ; l'appel
+d'achat et la borne restent inchangés. La nouvelle CI exécute ce test dans une
+étape distincte après les captures, avec son propre journal, et un échec reste
+bloquant pour le job. Ce contrôle ne qualifie pas le
 catalogue réel, les reçus de la sandbox Apple, le prix France ou une
 restauration entre appareils. Apple distingue ces environnements dans sa
 [documentation de test des achats](https://developer.apple.com/documentation/storekit/testing-at-all-stages-of-development-with-xcode-and-the-sandbox),

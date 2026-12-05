@@ -112,7 +112,7 @@ for (const edition of editions) {
   const summary = {
     format: 'scancam-windows-native-smoke/v1', startedAt: new Date().toISOString(), commit, edition,
     appVersion: packageJson.version, runId, status: 'running', cases: [], launches: [], screenshots: [], files: [], pageErrors: [],
-    exercised: 'Actual Release WPF executable and installed WebView2; real native bridge and file picker; fictional inventory entered through DOM controls',
+    plannedScope: 'Actual Release WPF executable and installed WebView2; real native bridge and file picker; fictional inventory entered through DOM controls. Successful checks are listed individually in cases.',
     simulatedServices: [],
     notVerified: ['physical camera', 'Windows OCR (portable package has no identity)', 'Store purchase or restore', 'MSIX installation or update', 'physical Windows PC', 'ARM64'],
   };
@@ -148,12 +148,20 @@ for (const edition of editions) {
     child.on('error', (error) => { launchError = error; });
     for (const pipe of [child.stdout, child.stderr]) pipe.on('data', (data) => { if (appLogs.length < 65536) appLogs += data.toString('utf8'); });
     const endpoint = `http://127.0.0.1:${port}`;
-    await waitUntil(async () => {
-      if (launchError) throw launchError;
-      if (child.exitCode !== null) throw new Error(`ScanCam exited with code ${child.exitCode}`);
-      const response = await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(1000) });
-      return response.ok;
-    }, 'The real WebView2 debugging endpoint did not become ready', 60000);
+    try {
+      await waitUntil(async () => {
+        if (launchError) throw launchError;
+        if (child.exitCode !== null) throw new Error(`ScanCam exited with code ${child.exitCode}`);
+        const response = await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(1000) });
+        return response.ok;
+      }, 'The real WebView2 debugging endpoint did not become ready', 60000);
+    } catch (error) {
+      if (child.pid && child.exitCode === null) {
+        try { summary.startupDiagnostics = await native('diagnose', { ...helperArgs(), DebugPort: port }); }
+        catch (diagnosticError) { summary.startupDiagnosticError = diagnosticError.message; }
+      }
+      throw error;
+    }
     const observation = await native('inspect', { ...helperArgs(), DebugPort: port });
     assert.equal(observation.profileIsolated, true);
     assert.ok(observation.listenerAddresses.every((address) => ['127.0.0.1', '::1'].includes(address)));
@@ -214,8 +222,9 @@ for (const edition of editions) {
   try {
     await check('Windows environment and unchanged portable distribution', async () => {
       assert.equal(process.platform, 'win32', 'This integration test requires Windows; it cannot be qualified by a Linux cross-build.');
-      summary.environment = await native('preflight');
+      summary.environment = await native('preflight', { ExpectedExecutable: executable });
       assert.equal(summary.environment.alreadyRunning, 0, 'Close an existing ScanCam yourself before this test. It will never terminate another user instance.');
+      assert.equal(summary.environment.webViewRuntime.available, true, `The real WebView2 Runtime is unavailable (${summary.environment.webViewRuntime.hresult}); Microsoft Edge Stable is not a substitute. Provision the documented runtime prerequisite on this test runner.`);
       const configuration = JSON.parse((await readFile(join(publish, 'store-config.json'), 'utf8')).replace(/^\uFEFF/u, ''));
       assert.equal(configuration.edition, edition);
       for (const name of ['packageIdentityName', 'packagePublisher', 'productStoreId']) assert.ok(!configuration[name], 'This smoke test accepts only unassociated portable editions.');

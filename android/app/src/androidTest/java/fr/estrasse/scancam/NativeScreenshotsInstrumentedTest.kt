@@ -37,13 +37,20 @@ class NativeScreenshotsInstrumentedTest {
         assumeTrue("Run with captureNativeScreenshots=true on a disposable emulator",
             InstrumentationRegistry.getArguments().getString("captureNativeScreenshots") == "true")
         val context = instrumentation.targetContext
-        val output = File(requireNotNull(context.getExternalFilesDir(null)), "native-screenshots").apply { mkdirs() }
+        // Gradle/UTP copies this directory before uninstalling the app and test
+        // APKs. An app-specific external-files directory is deleted at uninstall,
+        // so a later adb pull cannot preserve those screenshots.
+        val managedOutput = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+        check(!managedOutput.isNullOrBlank()) { "Run with Gradle/UTP additionalTestOutputDir enabled" }
+        val output = File(managedOutput, "native-screenshots")
+        check(output.mkdirs() || output.isDirectory) { "Cannot create the managed screenshot output directory" }
         check(!File(output, "qa.json").exists()) { "Use a fresh disposable installation; previous evidence is preserved" }
         val report = JSONObject().put("format", "scancam-native-screenshots/v1")
             .put("platform", "android").put("environment", "Android emulator; real app and WebView")
             .put("model", Build.MODEL).put("sdk", Build.VERSION.SDK_INT).put("appIdentifier", context.packageName)
             .put("version", BuildConfig.VERSION_NAME).put("versionCode", BuildConfig.VERSION_CODE)
             .put("htmlSha256", context.assets.open("index.html").use { sha256(it.readBytes()) })
+            .put("outputTransport", "Gradle/UTP additionalTestOutputDir; copied to host before uninstall")
             .put("fictionalData", true).put("physicalCameraVerified", false).put("storePurchaseVerified", false)
             .put("nativeFileSaveVerified", false).put("screenshots", JSONArray()).put("status", "running")
         try {

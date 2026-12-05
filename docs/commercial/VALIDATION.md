@@ -72,6 +72,35 @@ le projet Xcode, les sources et l'IPA sont inchangés. Sommes distinctes et preu
 de comparaison dans [NATIVE.md](NATIVE.md). Cette correction documentaire ne
 requiert pas de nouvelle compilation.
 
+## Poursuite de qualification native — 5 décembre 2026
+
+Le commit `a670161d120ea928b6e2c903c1474bf8ac7854d4` ajoute les pilotes
+de captures mobiles, un contrôle du vrai hôte Windows et un test StoreKit local.
+La [CI 5, 47490442697](https://github.com/M4D135/ScanCam/actions/runs/47490442697)
+ne constitue pas une qualification complète :
+
+| Volet | Résultat observé de la CI 5 | Suite concrète |
+| --- | --- | --- |
+| Web | 181 tests réussis, 1 ignoré ; 31 contrôles navigateur réussis ; XLSX rouvert par openpyxl | HTML identique au hash de référence |
+| Android | Builds, lint et audit réussis ; **2 tests instrumentés réussis**, dont le nouveau parcours natif FR/EN ; échec de récupération des images après désinstallation automatique UTP | Le test utilise désormais `additionalTestOutputDir`, transporté par Gradle avant nettoyage. Les variables de shell séparées et le `adb pull` tardif sont retirés. Aucune image de ce passage n'a été récupérée. |
+| iOS | Swift compile ; les 10 tests existants passent, dont Vision ; capture ignorée pendant la suite ordinaire ; achat StoreKit local sans retour dans la borne de 20 secondes | Conserver l'appel natif réel et la borne ; ajouter les traces de scène, de transitions et de transactions. Exécuter les captures et StoreKit dans des étapes distinctes, chacune bloquante. |
+| Windows | Deux builds et 46 contrôles du protocole par édition réussis ; précontrôle réussi, point de connexion WebView2 indisponible après 60 secondes dans les deux éditions | Détecter le vrai runtime par le loader publié, préparer ce prérequis sur le runner si absent et relever le message natif de démarrage. Aucun inventaire, dialogue ou export natif Windows n'est encore validé par cette CI. |
+
+Un écart de reproductibilité a aussi été constaté : le checkout Windows utilise
+des fins de ligne CRLF dans les trois textes directement incorporés au HTML.
+Le fichier Windows de CI 5 mesure 1 765 895 octets, SHA-256
+`077a151abf4b3c67bc9659bd4ce841d78ca3b03d09324baba65b51035849fc3b`.
+Ses 2 172 CRLF normalisés reproduisent exactement le HTML de référence.
+Le build normalise maintenant ces entrées en LF. Une copie isolée de 31 fichiers
+texte convertis en CRLF a été réellement reconstruite sous Linux : le résultat
+est identique octet pour octet, 1 763 723 octets et hash `9ab979…cbc8`.
+La reconstruction sur Windows doit encore confirmer ce résultat dans la CI suivante.
+
+Les résultats de l'inventaire public Android sont consignés dans
+[ANDROID-DISTRIBUTION-INVENTORY.md](ANDROID-DISTRIBUTION-INVENTORY.md).
+Le navigateur connecté est indisponible et aucun certificat de console Play
+n'a été fourni ; la référence vérifiée demeure les APK publics de GitHub.
+
 ## Baseline locale
 
 - Source : `632ba886adbf6c5f7fe80c98fcf8af3988b11955`, branche `android`.

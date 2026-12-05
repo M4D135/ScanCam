@@ -87,13 +87,7 @@ jobs:
             adb shell cmd connectivity airplane-mode enable
             adb shell svc wifi disable
             adb shell svc data disable
-            test_status=0
-            ./gradlew --no-daemon -PscancamUnsigned=true -PscancamStoreEdition=true -Pandroid.testInstrumentationRunnerArguments.requireOffline=true -Pandroid.testInstrumentationRunnerArguments.captureNativeScreenshots=true connectedDebugAndroidTest || test_status=$?
-            mkdir -p ../artifacts
-            pull_status=0
-            adb pull /sdcard/Android/data/fr.estrasse.scancam.debug/files/native-screenshots ../artifacts/native-android || pull_status=$?
-            if [ "$test_status" -ne 0 ]; then exit "$test_status"; fi
-            exit "$pull_status"
+            ./gradlew --no-daemon -PscancamUnsigned=true -PscancamStoreEdition=true -Pandroid.testInstrumentationRunnerArguments.requireOffline=true -Pandroid.testInstrumentationRunnerArguments.captureNativeScreenshots=true connectedDebugAndroidTest
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -107,7 +101,7 @@ jobs:
             android/app/build/reports/androidTests/
             android/app/build/outputs/androidTest-results/
             artifacts/android-audit/
-            artifacts/native-android/
+            android/app/build/outputs/connected_android_test_additional_output/
           if-no-files-found: warn
 
   ios:
@@ -152,20 +146,35 @@ jobs:
                   print(f"{key}: {selected['name']} / {runtime} / {selected['udid']}")
           PY
       - name: Tests Swift et build iPhone non signé
+        id: native_build
         run: |
           set -o pipefail
-          xcodebuild test -project ios/ScanCam.xcodeproj -scheme ScanCam -destination "id=$SIM_UDID" -parallel-testing-enabled NO -derivedDataPath build/sim SCANCAM_STORE_EDITION=YES CODE_SIGNING_ALLOWED=NO > /tmp/scancam-ios-test.log 2>&1 || { tail -n 100 /tmp/scancam-ios-test.log; exit 1; }
+          xcodebuild test -project ios/ScanCam.xcodeproj -scheme ScanCam -destination "id=$SIM_UDID" -parallel-testing-enabled NO -skip-testing:ScanCamTests/StoreKitIntegrationTests -derivedDataPath build/sim SCANCAM_STORE_EDITION=YES CODE_SIGNING_ALLOWED=NO > /tmp/scancam-ios-test.log 2>&1 || { tail -n 100 /tmp/scancam-ios-test.log; exit 1; }
           tail -n 30 /tmp/scancam-ios-test.log
           xcodebuild build -project ios/ScanCam.xcodeproj -scheme ScanCam -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/device SCANCAM_STORE_EDITION=YES CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > /tmp/scancam-ios-build.log 2>&1 || { tail -n 100 /tmp/scancam-ios-build.log; exit 1; }
-      - name: Captures natives FR et EN sur iPhone et iPad
+      - name: Captures natives FR et EN sur iPhone moyen
+        if: ${{ !cancelled() && steps.native_build.outcome == 'success' }}
         run: |
+          trap 'xcrun simctl shutdown "$SIM_UDID" || true' EXIT
           python3 ios/scripts/capture-native-screenshots.py --udid "$SIM_UDID" --label iphone-medium --output artifacts/native-ios/iphone-medium
-          xcrun simctl shutdown "$SIM_UDID"
+      - name: Captures natives FR et EN sur grand iPhone
+        if: ${{ !cancelled() && steps.native_build.outcome == 'success' }}
+        run: |
+          trap 'xcrun simctl shutdown "$SIM_LARGE_UDID" || true' EXIT
           python3 ios/scripts/capture-native-screenshots.py --udid "$SIM_LARGE_UDID" --label iphone-large --output artifacts/native-ios/iphone-large
-          xcrun simctl shutdown "$SIM_LARGE_UDID"
+      - name: Captures natives FR et EN sur iPad 13 pouces
+        if: ${{ !cancelled() && steps.native_build.outcome == 'success' }}
+        run: |
+          trap 'xcrun simctl shutdown "$SIM_IPAD_UDID" || true' EXIT
           python3 ios/scripts/capture-native-screenshots.py --udid "$SIM_IPAD_UDID" --label ipad13 --output artifacts/native-ios/ipad13
-          xcrun simctl shutdown "$SIM_IPAD_UDID"
+      - name: Achat, restauration et révocation StoreKit locaux
+        if: ${{ !cancelled() && steps.native_build.outcome == 'success' }}
+        run: |
+          trap 'xcrun simctl shutdown "$SIM_UDID" || true' EXIT
+          xcodebuild test -project ios/ScanCam.xcodeproj -scheme ScanCam -destination "id=$SIM_UDID" -parallel-testing-enabled NO -only-testing:ScanCamTests/StoreKitIntegrationTests -derivedDataPath build/sim SCANCAM_STORE_EDITION=YES CODE_SIGNING_ALLOWED=NO > /tmp/scancam-ios-storekit.log 2>&1 || { tail -n 100 /tmp/scancam-ios-storekit.log; exit 1; }
+          tail -n 45 /tmp/scancam-ios-storekit.log
       - name: Archives candidates (aucune release)
+        if: ${{ !cancelled() && steps.native_build.outcome == 'success' }}
         run: |
           mkdir -p out Payload
           cp -R build/device/Build/Products/Release-iphoneos/ScanCam.app Payload/
@@ -181,6 +190,7 @@ jobs:
             build/sim/Logs/Test/*.xcresult
             /tmp/scancam-ios-test.log
             /tmp/scancam-ios-build.log
+            /tmp/scancam-ios-storekit.log
             artifacts/native-ios/
           if-no-files-found: warn
 
@@ -203,6 +213,39 @@ jobs:
         run: |
           ./windows/build.ps1
           ./windows/build.ps1 -Store
+      - name: Détection et préparation du runtime WebView2 du runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $scancamVersion = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $scancamExecutable = Join-Path $PWD "windows/output/$scancamVersion/win-x64/free/publish/ScanCam.exe"
+          $scancamProbe = ./windows/integration/runtime-probe.ps1 -Executable $scancamExecutable | ConvertFrom-Json
+          $scancamReportFolder = Join-Path $PWD 'windows/output/integration'
+          New-Item -ItemType Directory -Force -Path $scancamReportFolder | Out-Null
+          $scancamRecord = [ordered]@{ checkedAt = [DateTime]::UtcNow.ToString('o'); before = $scancamProbe; installed = $false }
+          try {
+            if (-not $scancamProbe.available) {
+              $scancamInstaller = Join-Path $env:RUNNER_TEMP 'ScanCam-WebView2Bootstrapper.exe'
+              Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $scancamInstaller
+              $scancamSignature = Get-AuthenticodeSignature -LiteralPath $scancamInstaller
+              if ($scancamSignature.Status -ne 'Valid' -or $scancamSignature.SignerCertificate.Subject -notmatch '(^|,\s*)O=Microsoft Corporation(,|$)') {
+                throw 'The downloaded WebView2 bootstrapper does not have a valid Microsoft signature.'
+              }
+              $scancamRecord.installerSha256 = (Get-FileHash -LiteralPath $scancamInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
+              $scancamRecord.installerSigner = $scancamSignature.SignerCertificate.Subject
+              $scancamProcess = Start-Process -FilePath $scancamInstaller -ArgumentList '/silent', '/install' -PassThru
+              if (-not $scancamProcess.WaitForExit(180000)) { $scancamProcess.Kill(); throw 'WebView2 prerequisite installation timed out.' }
+              $scancamRecord.installerExitCode = $scancamProcess.ExitCode
+              if ($scancamProcess.ExitCode -notin @(0, 3010)) { throw "WebView2 installer failed: $($scancamProcess.ExitCode)" }
+              $scancamRecord.installed = $true
+              $scancamProbe = ./windows/integration/runtime-probe.ps1 -Executable $scancamExecutable | ConvertFrom-Json
+            }
+            $scancamRecord.after = $scancamProbe
+            if (-not $scancamProbe.available) { throw 'The native loader still cannot find a usable WebView2 runtime.' }
+            Write-Output "WebView2 runtime detected: $($scancamProbe.version)"
+          } finally {
+            $scancamRecord | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $scancamReportFolder 'runtime-prerequisite.json') -Encoding utf8
+          }
       - name: Parcours dans les deux applications Windows réelles
         shell: pwsh
         run: node windows/integration/smoke.mjs
