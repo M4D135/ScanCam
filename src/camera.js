@@ -38,6 +38,7 @@ const DEFINITIONS = Object.freeze([
 ]);
 
 const KEYS = new Set(DEFINITIONS.map(({ key }) => key));
+const FOCUS_MODE = DEFINITIONS.find(({ key }) => key === 'focusMode');
 const RESOLUTIONS = Object.freeze({
   hd: [1280, 720], fullhd: [1920, 1080], uhd: [3840, 2160],
 });
@@ -319,6 +320,7 @@ export function createCameraController(track, {
 } = {}) {
   let destroyed = false;
   let queue = Promise.resolve();
+  let operations = 0;
   const initial = describe(track, supportedConstraints);
   const initialConstraints = copy(readTrack(track, 'getConstraints'));
   let acceptedConstraints = copy(initialConstraints);
@@ -334,6 +336,7 @@ export function createCameraController(track, {
   }
 
   function enqueue(operation, metadata) {
+    operations += 1;
     const pending = queue.then(async () => {
       try {
         assertActive();
@@ -348,7 +351,7 @@ export function createCameraController(track, {
         callSafely(onError, error, current);
         throw error;
       }
-    });
+    }).finally(() => { operations -= 1; });
     // Catch only the queue tail. The promise returned to the UI still rejects.
     queue = pending.catch(() => {});
     return pending;
@@ -375,10 +378,22 @@ export function createCameraController(track, {
   async function restore() {
     try { await track.applyConstraints(copy(acceptedConstraints)); } catch { /* The camera keeps its state. */ }
     assertActive();
-    const after = await observe((settings) => drift(acceptedConstraints, settings).length > 0);
-    const settled = settle(acceptedConstraints, after.settings);
-    if (settled === acceptedConstraints) return;
-    acceptedConstraints = settled;
+    let after = await observe((settings) => drift(acceptedConstraints, settings).length > 0);
+    const keys = drift(acceptedConstraints, after.settings);
+    if (!keys.length) return;
+    // Of these values only the lamp stops holding (heat). A dropped set takes the
+    // zoom along: try without the lamp first, before giving the zoom up too.
+    if (keys.includes('torch') && keys.length > 1) {
+      const lampOut = mergeValues(acceptedConstraints, { torch: after.settings.torch }, after.settings);
+      try { await track.applyConstraints(copy(lampOut)); } catch { /* Idem. */ }
+      assertActive();
+      after = await observe((settings) => drift(lampOut, settings).length > 0);
+      if (!drift(lampOut, after.settings).length) {
+        acceptedConstraints = lampOut;
+        return;
+      }
+    }
+    acceptedConstraints = settle(acceptedConstraints, after.settings);
     try { await track.applyConstraints(copy(acceptedConstraints)); } catch { /* Idem. */ }
     assertActive();
   }
@@ -477,9 +492,14 @@ export function createCameraController(track, {
         assertActive();
         // The point rides in the set of the zoom and the lamp: a camera that drops
         // the set takes them along. Put them back rather than record the point.
-        const current = await observe((settings) => drift(next, settings).length > 0);
-        if (!drift(next, current.settings).length) {
-          acceptedConstraints = next;
+        // A set dropped without a trace shows in the focus mode, when reported.
+        const reported = (settings) => valueKnown(FOCUS_MODE, settings.focusMode);
+        const dropped = (settings) => drift(next, settings).length > 0 ||
+          (reported(settings) && settings.focusMode !== focusMode);
+        const current = await observe(dropped);
+        if (!dropped(current.settings)) {
+          // Unconfirmed (no focus mode reported), the point is not carried into later requests.
+          if (reported(current.settings)) acceptedConstraints = next;
           // « Réglages de départ » then gives back the starting focus, without the point.
           changed.add('focusMode');
           return current;
@@ -500,5 +520,8 @@ export function createCameraController(track, {
   }
   track?.addEventListener?.('ended', destroy, { once: true });
 
-  return Object.freeze({ set, reset, focusAt, destroy, describe: snapshot });
+  /** True while a request is queued or under way: the lamp may blink off meanwhile. */
+  const busy = () => operations > 0;
+
+  return Object.freeze({ set, reset, focusAt, destroy, busy, describe: snapshot });
 }

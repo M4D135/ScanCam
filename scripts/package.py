@@ -121,11 +121,12 @@ téléphone).
 Quand l'image reste sombre, la lampe s'allume seule (option Lampe
 automatique, activée par défaut dans Réglages > Lecture). Elle s'éteint quand
 elle ne sert plus : à la Pause du mode Auto, ou après 15 secondes sans code
-lu ni appui sur Scanner. Elle se rallume à l'appui sur Scanner, à Reprendre,
-au code lu suivant, ou quand on vise autre chose (une fois tant que rien
-n'est lu) ; sinon la pastille en bas de l'aperçu propose de la rallumer.
-Allumée à la main, elle reste allumée. Éteinte à la main, elle reste éteinte
-jusqu'à l'arrêt de la caméra, ou jusqu'à Allumer la lampe dans la pastille,
+lu ni appui sur Scanner, même dans Réglages. Elle se rallume à l'appui sur
+Scanner, à Reprendre, au code lu suivant, ou quand on vise autre chose (une
+fois tant que rien n'est lu) ; sinon la pastille en bas de l'aperçu propose
+de la rallumer. Allumée à la main, elle reste allumée. Éteinte à la main,
+elle reste éteinte jusqu'à l'arrêt de la caméra, Réglages de départ ou une
+nouvelle coche de l'option, ou jusqu'à Allumer la lampe dans la pastille,
 qui relance la lampe automatique. La puissance de la lampe n'est pas réglable.
 
 Écarter deux doigts sur l'aperçu zoome (pincement du pavé tactile sur PC).

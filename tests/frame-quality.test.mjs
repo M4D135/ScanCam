@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ADVICE_LIMITS, centreSample, createAdvisor, measureFrame, pictureChange } from '../src/frame-quality.js';
+import { ADVICE_LIMITS, centreSample, createAdvisor, measureFrame, pictureChange, usableGrid } from '../src/frame-quality.js';
 
 /** RGBA image from a luma function. */
 function image(width, height, luma) {
@@ -115,4 +115,12 @@ test('the sample is a centred square of the visible part, at most 320 pixels', (
   assert.deepEqual(centreSample({ x: 0, y: 0, width: 1920, height: 1080 }), { x: 800, y: 380, width: 320, height: 320 });
   assert.deepEqual(centreSample({ x: 480, y: 270, width: 960, height: 540 }), { x: 852, y: 432, width: 216, height: 216 });
   assert.deepEqual(centreSample({ x: 0, y: 0, width: 30, height: 20 }), { x: 7, y: 2, width: 16, height: 16 });
+});
+
+test('a grid is usable for comparison only when light enough', () => {
+  assert.equal(usableGrid(null), false);
+  assert.equal(usableGrid([]), false);
+  assert.equal(usableGrid(new Array(16).fill(3)), false, 'nearly black');
+  assert.equal(usableGrid(new Array(16).fill(ADVICE_LIMITS.movedFloor)), true);
+  assert.equal(usableGrid(new Array(16).fill(30)), true);
 });

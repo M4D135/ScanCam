@@ -84,6 +84,15 @@ export function measureFrame({ data, width, height }) {
   };
 }
 
+function gridMean(grid) {
+  return grid.reduce((total, value) => total + value, 0) / grid.length;
+}
+
+/** Is this grid of measureFrame light enough to be compared with another? */
+export function usableGrid(grid, floor = ADVICE_LIMITS.movedFloor) {
+  return Boolean(grid?.length) && gridMean(grid) >= floor;
+}
+
 /**
  * How much the picture changed between two grids of measureFrame: the mean
  * gap between their cells, each grid divided by its own mean, so that the
@@ -91,11 +100,9 @@ export function measureFrame({ data, width, height }) {
  * dark to tell.
  */
 export function pictureChange(before, after, floor = ADVICE_LIMITS.movedFloor) {
-  if (!before || !after || before.length !== after.length || !before.length) return null;
-  const mean = (grid) => grid.reduce((total, value) => total + value, 0) / grid.length;
-  const a = mean(before);
-  const b = mean(after);
-  if (!(a >= floor && b >= floor)) return null;
+  if (!usableGrid(before, floor) || !usableGrid(after, floor) || before.length !== after.length) return null;
+  const a = gridMean(before);
+  const b = gridMean(after);
   let gap = 0;
   for (let i = 0; i < before.length; i += 1) gap += Math.abs(before[i] / a - after[i] / b);
   return gap / before.length;
