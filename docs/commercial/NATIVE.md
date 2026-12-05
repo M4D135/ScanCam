@@ -148,6 +148,69 @@ Sur le poste Linux de travail, XML Android, plist iOS et métadonnées JSON ont 
 
 Sur un iPhone et au moins deux Android réels : caméra et recadrage/redressement, première utilisation hors ligne sur appareil, séries `O0I1`/zéros/tirets sans correction et variations d'éclairage, sauvegarde XLSX/JSON avec réouverture, partage et annulation, rotation/arrière-plan/arrêt forcé, mise à jour d'une installation 1.7.2, compte Store absent, achat annulé/en attente/confirmé, acquittement, restauration, remboursement, changement de compte, perte de réseau après achat. Les tests CI n'ont effectué aucun achat réel ou Sandbox et ne démontrent ni la qualité OCR sur des étiquettes physiques ni les performances de la caméra. Traiter la signature Android exposée, configurer les produits et produire des archives de distribution signées avec les comptes autorisés restent des prérequis distincts.
 
+## Captures des applications natives — qualification supplémentaire
+
+État de ce complément : **harness ajouté, exécution et examen des images en attente de CI**. Les résultats OCR ci-dessus restent les preuves déjà obtenues. Aucun succès de capture native n'est déduit de la présence des nouveaux tests.
+
+`NativeScreenshotsInstrumentedTest` (Android) et `NativeScreenshotTests` (iOS) ouvrent la véritable application, attendent son pont v2 et interrogent ses capacités et ses droits natifs. Ils saisissent sept matériels fictifs par les formulaires ordinaires, puis fournissent `examples/qr-demo.png` à l'importeur d'image réel, depuis leurs seules ressources de test. Ils n'écrivent pas directement l'inventaire dans `localStorage`, ne remplacent pas `ScanCamHost`, ne créent aucun droit et ne codent aucun prix. Une installation ayant déjà des matériels est refusée pour préserver son contenu ; une session avec droit Store acquis est également refusée, afin d'éviter une confusion avec un éventuel test StoreKit local précédent.
+
+Chaque appareil parcourt les versions **française et anglaise** des écrans scanner, inventaire, fiche matériel et fichiers. Le scanner est capturé après import de l'image QR fictive, avec la caméra arrêtée. Un neuvième cliché présente le véritable sélecteur natif d'export Excel, en complément des huit écrans de l'application. Cette dernière image prouve sa présentation ; elle ne prouve pas une sauvegarde aboutie. Aucun paiement, restauration d'achat ou image de caméra physique n'est simulé pour ces captures.
+
+Android utilise `UiAutomation.takeScreenshot()`. iOS synchronise des points d'arrêt de test avec `xcrun simctl io screenshot` ; les PNG viennent du système du simulateur, sans rendu HTML Chromium ni reconstruction d'une interface. Les dimensions et empreintes des PNG, le modèle, la version de l'OS, l'identifiant de l'application, l'empreinte du HTML et les réponses réelles du pont sont consignés dans `qa.json`. Aucun redimensionnement graphique n'est effectué.
+
+### Android
+
+Sur un émulateur CI neuf, par exemple `pixel_2` / API 34 / `google_apis` / x86_64, conserver la coupure réseau avant lancement et l'assertion existante :
+
+```sh
+cd android
+./gradlew --no-daemon -PscancamUnsigned=true -PscancamStoreEdition=true \
+  -Pandroid.testInstrumentationRunnerArguments.requireOffline=true \
+  -Pandroid.testInstrumentationRunnerArguments.captureNativeScreenshots=true \
+  connectedDebugAndroidTest
+adb pull /sdcard/Android/data/fr.estrasse.scancam.debug/files/native-screenshots ../artifacts/native-android
+```
+
+Le test ML Kit existant reste exécuté séparément par le même runner et conserve son rapport. Sans `captureNativeScreenshots=true`, le test de capture est ignoré ; ses ressources et son code restent dans l'APK d'instrumentation. Les captures portent sur l'application debug réelle, dont l'identifiant figure dans le rapport.
+
+### iPhone et iPad
+
+Après génération du projet Xcode et du HTML embarqué, lancer le pilote sur des simulateurs dédiés disponibles, avec Xcode 26.2 sélectionné. Les labels sont libres ; les profils prévus sont iPhone 17 Pro, iPhone 17 Pro Max et iPad Pro 13 pouces. La résolution effectivement obtenue est lue dans chaque PNG.
+
+```sh
+python3 ios/scripts/capture-native-screenshots.py \
+  --udid "$SIMULATOR_UDID" --label iphone-medium \
+  --output artifacts/native-ios/iphone-medium
+```
+
+Répéter avec les labels `iphone-large` et `ipad13` et leurs UDID. Le pilote compile pour les tests, active uniquement `NativeScreenshotTests` dans une copie du fichier `.xctestrun`, et attend les points de capture. Le test utilise `XCTSkip` pendant un `xcodebuild test` ordinaire : aucune attente du pilote n'y est introduite. Les tests Swift/Vision ordinaires et leurs résultats restent distincts. Les ressources fictives, le JavaScript de conduite et la synchronisation sont exclusivement dans la cible `ScanCamTests` ; l'application de production ne reçoit aucun crochet de test.
+
+Le pilote conserve le journal Xcode, le résultat `.xcresult`, le rapport du test et les PNG, y compris les éléments disponibles en cas d'échec. Les installations et dossiers de preuve doivent être frais pour chaque nouvelle qualification. Les validations accessibles avant CI sont les syntaxes JavaScript/Python et `git diff --check` ; le smoke DOM local n'a pas pu démarrer, le binaire Chromium étant absent et son téléchargement ayant été refusé par l'environnement.
+
+## Achat iOS avec StoreKit Testing local
+
+`StoreKitIntegrationTests` exerce le service de production `NativePurchases`
+avec `SKTestSession` et le produit non consommable de
+`ScanCamTests/Fixtures/ScanCamLocal.storekit`. Le fichier appartient uniquement
+au bundle de tests ; son libellé et son prix fictifs ne configurent aucun
+produit App Store Connect. Aucun compte de magasin ni paiement réel n'est
+nécessaire pour ce mode de test Apple.
+
+La séquence contrôle la découverte, l'achat vérifié et terminé, une nouvelle
+instance du service, la restauration explicite sans seconde transaction,
+puis le remboursement local et l'événement de révocation. Elle vérifie
+l'environnement `.xcode`, borne les attentes et nettoie les transactions
+même en cas d'échec. La CI désactive le parallélisme des tests iOS, car cette
+session StoreKit de test est partagée. Les captures suivantes refusent un
+droit Store acquis afin de conserver leur état de découverte explicite.
+
+**État lors de l'ajout :** fixture JSON et sources relues ; compilation et
+exécution attendues dans la nouvelle CI. Ce contrôle ne qualifie pas le
+catalogue réel, les reçus de la sandbox Apple, le prix France ou une
+restauration entre appareils. Apple distingue ces environnements dans sa
+[documentation de test des achats](https://developer.apple.com/documentation/storekit/testing-at-all-stages-of-development-with-xcode-and-the-sandbox),
+consultée le 5 décembre 2026.
+
 ## Sources officielles consultées le 4 décembre 2026
 
 - [Play Billing : intégration](https://developer.android.com/google/play/billing/integrate), [notes de version](https://developer.android.com/google/play/billing/release-notes), [validation et acquittement](https://developer.android.com/google/play/billing/security).

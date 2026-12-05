@@ -166,6 +166,74 @@ un **MSIX non signé**. Il ne crée ni certificat, ni achat, ni soumission,
 ni release. Le répertoire de disposition du paquet est conservé pour
 l'enregistrement de développement autorisé et les essais OCR.
 
+## Test d'intégration du véritable hôte Windows
+
+Le nouveau pilote externe `windows/integration/smoke.mjs` lance successivement
+les **exécutables Release publiés** des éditions gratuite et découverte Store.
+Il utilise le Playwright déjà verrouillé dans `package-lock.json`, le runtime
+WebView2 installé et Windows PowerShell 5.1 pour l'automatisation du sélecteur
+Windows. Il n'installe pas un second navigateur et ne remplace aucun service
+natif. Les fichiers de `windows/integration/` sont exclus du contenu publié
+par le projet : aucun accès de test n'est ajouté au code C# ou au HTML livré.
+
+Après les deux constructions, depuis la racine du dépôt sous Windows :
+
+```powershell
+node windows/integration/smoke.mjs
+# Pour cibler une seule édition déjà construite :
+node windows/integration/smoke.mjs store
+```
+
+Le lancement reçoit uniquement dans son environnement enfant les variables
+officielles `WEBVIEW2_USER_DATA_FOLDER` et
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`. Un répertoire temporaire propre au
+test isole les données ; le débogueur écoute un port aléatoire sur loopback.
+Avant toute saisie ou capture, le pilote contrôle dans Windows que le runtime
+descend bien du processus lancé, que son `--user-data-dir` effectif appartient
+à ce répertoire et que ce même processus possède le port, exclusivement sur
+`127.0.0.1` ou `::1`. Microsoft documente le remplacement du paramètre de
+`CreateAsync` par cette variable d'environnement. Aucun réglage du registre
+ou de l'environnement global n'est changé.
+
+Le test refuse de démarrer lorsqu'une instance ScanCam existe déjà. Il ne la
+ferme pas et n'efface pas un profil utilisateur. Sa fermeture et son nettoyage
+ne ciblent que son propre processus et le dossier temporaire portant son
+marqueur unique. Les deux éditions sont exécutées séparément, conformément
+au verrou d'instance de l'application.
+
+| Contrôle effectif | Preuve attendue |
+| --- | --- |
+| Origine HTTPS locale et version | URL exacte, contexte sécurisé, version du PE et du lecteur, SHA-256 du HTML réellement servi identique au HTML publié |
+| Pont natif réel | Objet figé, protocole v2, réponses corrélées, édition et limites exactes ; OCR et achats indisponibles, aucun droit acheté ni prix inventé |
+| Collecte puis relecture | Formulaire de l'interface, identifiant fictif, série longue avec zéros, référence `O0I1-DEMO` ; une fiche, deux lectures et deux entrées du journal |
+| Annulation native | Vrai `SaveFileDialog`, bouton Annuler via UI Automation, réponse native `cancelled`, inventaire intact et aucun export créé |
+| Sauvegarde native | JSON produit par le bouton de l'interface, chemin choisi dans le vrai sélecteur, réponse `ok`, fichier rouvert puis listes et journal comparés |
+| Persistance | Fermeture normale de WPF puis second lancement dans le même profil isolé ; données et journal inchangés |
+
+Les rapports se trouvent dans `windows/output/integration/`, avec un
+`summary.json` par édition, les versions observées, empreintes, réponses
+natives et résultats de chaque étape. Le JSON exporté et les PNG sont
+conservés. Les images du contenu viennent du **vrai contrôle WebView2 de
+l'application WPF**, avec les données fictives saisies. Une capture de la
+fenêtre ou du sélecteur système est ajoutée si le bureau Windows est
+interactif et si la fenêtre cible peut être placée au premier plan ; à défaut,
+le rapport conserve la raison et ne présente pas une capture Chromium de
+substitution. Les éventuelles dimensions tronquées par le bureau du runner
+sont signalées : ces PNG ne sont pas automatiquement des visuels de magasin.
+
+**État lors de l'ajout du pilote :** syntaxe JavaScript vérifiée ; exécution
+Windows complète en attente de la CI qui incorpore ces fichiers. Un échec du
+lancement, de l'isolation, du pont, du sélecteur ou de la persistance donne
+un code de sortie non nul. Les artefacts sont à récupérer même en cas d'échec.
+Ce parcours ne qualifie ni caméra physique, ni OCR Windows, ni achat ou
+restauration Microsoft Store, ni installation MSIX, ni machine ARM64.
+
+Références : [variables officielles WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/webview2-idl),
+[Playwright et WebView2](https://playwright.dev/docs/webview2),
+[automatisation native et WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/how-to/webdriver),
+[ValuePattern](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.valuepattern.setvalue)
+et [InvokePattern](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.invokepattern).
+
 ## Validation
 
 Exécution locale effectuée sur Linux Debian 13, SDK .NET 10.0.404 et runtime

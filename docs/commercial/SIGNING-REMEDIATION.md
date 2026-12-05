@@ -13,7 +13,8 @@ L’audit local a confirmé qu’un conteneur versionné contient une **clé pri
 | Empreinte SHA-256 du certificat attendue par le workflow historique | `fca795e784bb16ecab133f6f976d6f3dfac0636ef5e42a364bfc191dc23aa786` |
 | Source de cette empreinte publique | Vérification `apksigner` dans `.github/workflows/android.yml`, corroborée par l’audit du conteneur ; aucun mot de passe ni clé privée reproduit ici |
 | Inscription effective à Play App Signing | **Non vérifiée** ; ne pas supposer que la clé exposée est seulement une clé d’envoi |
-| Certificats réellement installés, parc, versions et canaux | À inventorier ; aucun appareil utilisateur n’a été inspecté pour ce plan |
+| APK GitHub publiés | Cinq APK vérifiés le 5 décembre 2026 ; même paquet et certificat historique. Versions, sommes et schémas sont dans l'[inventaire public](ANDROID-DISTRIBUTION-INVENTORY.md). |
+| Certificats réellement installés, parc et autres canaux | À inventorier ; aucun appareil utilisateur ni état de compte Play n’a été inspecté pour ce plan |
 
 Une modification du mot de passe du conteneur, sa suppression du dernier commit ou le passage du dépôt en privé ne rendraient pas secrètes les copies déjà disponibles. La nouvelle politique de signature doit donc être traitée séparément du nettoyage du dépôt.
 
@@ -22,6 +23,14 @@ Une modification du mot de passe du conteneur, sa suppression du dernier commit 
 La CI commerciale utilise déjà `scancamUnsigned=true` et les builds Store ne lisent pas la configuration historique. **L’ancien workflow `android.yml` reste un chemin de signature/publication** sur `main`, `android` et les tags `v*` : avant toute reprise de ces circuits, préparer et faire appliquer son remplacement ou sa suspension. Ne pas déclencher une release historique pour « tester » la remédiation.
 
 L’inventaire doit contenir seulement des métadonnées et certificats publics : canal d’origine de chaque famille d’installation (APK GitHub, MDM, Play, autre magasin), version/code de version, OS/API, identifiant du paquet, empreinte SHA-256 de l’APK et de son signataire, schémas de signature, éventuelle lignée de rotation, dépendances à des permissions de signature et propriétaire de la distribution. Garder les sauvegardes métier hors des tickets publics.
+
+L'[inventaire des distributions publiques](ANDROID-DISTRIBUTION-INVENTORY.md)
+complète désormais ce plan pour les APK GitHub. La stable 1.7.2 et la préversion
+ont des octets différents mais le même paquet, le même certificat et le même
+`versionCode` 10702. Une recette de migration doit identifier le fichier de
+départ par son empreinte, puis couvrir les deux variantes. Le candidat 1.8.0
+déclare 10800 ; ce numéro supérieur ne suffit pas à démontrer une mise à jour
+compatible avant choix de la signature finale et essai de conservation des données.
 
 Pour un APK déjà obtenu légitimement, le contrôle suivant est en lecture seule ; remplacer le nom indicatif par le fichier réel :
 

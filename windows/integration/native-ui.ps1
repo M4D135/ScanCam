@@ -1,0 +1,218 @@
+# External test driver only. This file is never included in ScanCam's publish output.
+# Windows PowerShell 5.1 provides the .NET Framework UI Automation client assemblies.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][ValidateSet('preflight', 'inspect', 'capture', 'save', 'cancel', 'close')][string]$Mode,
+    [int]$TargetProcessId,
+    [string]$ExpectedExecutable,
+    [string]$TestRoot,
+    [int]$DebugPort,
+    [string]$OutputDirectory,
+    [string]$Destination,
+    [string]$Screenshot
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+
+if ($Mode -eq 'preflight') {
+    $os = Get-CimInstance Win32_OperatingSystem
+    [ordered]@{
+        userInteractive = [Environment]::UserInteractive
+        sessionId = [Diagnostics.Process]::GetCurrentProcess().SessionId
+        operatingSystem = $os.Caption
+        operatingSystemVersion = $os.Version
+        powershell = $PSVersionTable.PSVersion.ToString()
+        alreadyRunning = @(Get-Process -Name ScanCam -ErrorAction SilentlyContinue).Count
+    } | ConvertTo-Json -Compress
+    exit 0
+}
+
+if (-not (Test-Path -LiteralPath (Join-Path $TestRoot '.scancam-native-smoke'))) { throw 'The isolated test directory marker is missing.' }
+$target = Get-Process -Id $TargetProcessId -ErrorAction SilentlyContinue
+if (-not $target) {
+    if ($Mode -eq 'close') { @{ exited = $true } | ConvertTo-Json -Compress; exit 0 }
+    throw 'The launched ScanCam process has exited.'
+}
+if (-not [string]::Equals([IO.Path]::GetFullPath($target.Path), [IO.Path]::GetFullPath($ExpectedExecutable), [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Refusing to operate on an executable other than the one launched by this test.'
+}
+
+if ($Mode -eq 'inspect') {
+    # Check the effective runtime command line, not merely the requested environment.
+    # Only descendants of this test's WPF process are considered; no other profile is read.
+    $processes = @(Get-CimInstance Win32_Process)
+    $descendants = [Collections.Generic.HashSet[int]]::new()
+    [void]$descendants.Add($TargetProcessId)
+    do {
+        $changed = $false
+        foreach ($candidate in $processes) {
+            if ($descendants.Contains([int]$candidate.ParentProcessId) -and $descendants.Add([int]$candidate.ProcessId)) { $changed = $true }
+        }
+    } while ($changed)
+    $browsers = @($processes | Where-Object {
+        $descendants.Contains([int]$_.ProcessId) -and $_.Name -ieq 'msedgewebview2.exe' -and $_.CommandLine -notmatch '(?:^|\s)--type='
+    })
+    if ($browsers.Count -ne 1) { throw "Expected one WebView2 browser child; observed $($browsers.Count)." }
+    $runtime = $browsers[0]
+    $match = [regex]::Match($runtime.CommandLine, '--user-data-dir=(?:"(?<quoted>[^"]+)"|(?<plain>\S+))', 'IgnoreCase')
+    if (-not $match.Success) { throw 'The runtime did not expose its effective user data directory.' }
+    $effective = if ($match.Groups['quoted'].Success) { $match.Groups['quoted'].Value } else { $match.Groups['plain'].Value }
+    $effective = [IO.Path]::GetFullPath($effective).TrimEnd('\')
+    $isolated = [IO.Path]::GetFullPath((Join-Path $TestRoot 'profile')).TrimEnd('\')
+    if (-not ($effective.Equals($isolated, [StringComparison]::OrdinalIgnoreCase) -or $effective.StartsWith($isolated + '\', [StringComparison]::OrdinalIgnoreCase))) {
+        throw 'Isolation check failed: the runtime is not using this test profile. No inventory action is permitted.'
+    }
+    $listeners = @(Get-NetTCPConnection -State Listen -LocalPort $DebugPort -ErrorAction Stop)
+    if ($listeners.Count -eq 0) { throw 'The debugging listener was not found.' }
+    foreach ($listener in $listeners) {
+        if ($listener.LocalAddress -notin @('127.0.0.1', '::1') -or $listener.OwningProcess -ne $runtime.ProcessId) {
+            throw 'The debugging listener must belong to this WebView2 child and bind only to loopback.'
+        }
+    }
+    [ordered]@{
+        appProcessId = $TargetProcessId
+        appSessionId = $target.SessionId
+        appFileVersion = $target.MainModule.FileVersionInfo.FileVersion
+        appProductVersion = $target.MainModule.FileVersionInfo.ProductVersion
+        runtimeProcessId = $runtime.ProcessId
+        runtimeFileVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($runtime.ExecutablePath).FileVersion
+        effectiveProfile = $effective
+        profileIsolated = $true
+        listenerAddresses = @($listeners.LocalAddress)
+        debugPort = $DebugPort
+    } | ConvertTo-Json -Depth 4 -Compress
+    exit 0
+}
+
+if ($Mode -eq 'close') {
+    if (-not $target.CloseMainWindow()) { throw 'The test application did not accept a normal close request.' }
+    if (-not $target.WaitForExit(20000)) { throw 'The test application did not close within 20 seconds.' }
+    @{ exited = $true; graceful = $true } | ConvertTo-Json -Compress
+    exit 0
+}
+
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class ScanCamSmokeWindows {
+    public delegate bool EnumCallback(IntPtr hwnd, IntPtr state);
+    [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] public static extern bool EnumWindows(EnumCallback callback, IntPtr state);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int length);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int command);
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+}
+'@
+[void][ScanCamSmokeWindows]::SetProcessDPIAware()
+
+function Find-SaveDialog {
+    $found = [Collections.Generic.List[IntPtr]]::new()
+    $callback = [ScanCamSmokeWindows+EnumCallback] {
+        param([IntPtr]$handle, [IntPtr]$unused)
+        $owner = [uint32]0
+        [void][ScanCamSmokeWindows]::GetWindowThreadProcessId($handle, [ref]$owner)
+        if ($owner -eq $TargetProcessId -and [ScanCamSmokeWindows]::IsWindowVisible($handle)) {
+            $caption = [Text.StringBuilder]::new(512)
+            [void][ScanCamSmokeWindows]::GetWindowText($handle, $caption, $caption.Capacity)
+            if ($caption.ToString() -like '*Save*ScanCam*') { $found.Add($handle) }
+        }
+        return $true
+    }
+    [void][ScanCamSmokeWindows]::EnumWindows($callback, [IntPtr]::Zero)
+    if ($found.Count -gt 1) { throw 'More than one ScanCam save dialog is present; refusing an ambiguous target.' }
+    if ($found.Count -eq 1) { return $found[0] }
+    return [IntPtr]::Zero
+}
+
+function Save-WindowCapture([IntPtr]$handle) {
+    if (-not $Screenshot) { return @{ status = 'not-requested' } }
+    if (-not [Environment]::UserInteractive) { return @{ status = 'unavailable'; reason = 'No interactive Windows desktop.' } }
+    try {
+        if ([ScanCamSmokeWindows]::IsIconic($handle)) { [void][ScanCamSmokeWindows]::ShowWindow($handle, 9) }
+        [void][ScanCamSmokeWindows]::SetForegroundWindow($handle)
+        Start-Sleep -Milliseconds 250
+        if ([ScanCamSmokeWindows]::GetForegroundWindow() -ne $handle) { throw 'The target window could not be foregrounded; no unrelated desktop is captured.' }
+        $rect = [ScanCamSmokeWindows+Rect]::new()
+        if (-not [ScanCamSmokeWindows]::GetWindowRect($handle, [ref]$rect)) { throw 'Window bounds could not be read.' }
+        $bounds = [Drawing.Rectangle]::FromLTRB($rect.Left, $rect.Top, $rect.Right, $rect.Bottom)
+        $visible = [Drawing.Rectangle]::Intersect($bounds, [Windows.Forms.SystemInformation]::VirtualScreen)
+        if ($visible.Width -lt 100 -or $visible.Height -lt 100) { throw 'No usable visible window area.' }
+        $bitmap = [Drawing.Bitmap]::new($visible.Width, $visible.Height)
+        $graphics = [Drawing.Graphics]::FromImage($bitmap)
+        try {
+            $graphics.CopyFromScreen($visible.Location, [Drawing.Point]::Empty, $visible.Size)
+            $bitmap.Save($Screenshot, [Drawing.Imaging.ImageFormat]::Png)
+        } finally { $graphics.Dispose(); $bitmap.Dispose() }
+        return @{ status = 'captured'; path = $Screenshot; width = $visible.Width; height = $visible.Height; clipped = ($visible -ne $bounds); source = 'Windows desktop, actual foreground application window' }
+    } catch { return @{ status = 'unavailable'; reason = $_.Exception.Message } }
+}
+
+if ($Mode -eq 'capture') {
+    $target.Refresh()
+    if ($target.MainWindowHandle -eq [IntPtr]::Zero) { throw 'The WPF main window is unavailable.' }
+    Save-WindowCapture $target.MainWindowHandle | ConvertTo-Json -Depth 4 -Compress
+    exit 0
+}
+
+$deadline = [DateTime]::UtcNow.AddSeconds(25)
+$dialogHandle = [IntPtr]::Zero
+do {
+    $dialogHandle = Find-SaveDialog
+    if ($dialogHandle -ne [IntPtr]::Zero) { break }
+    Start-Sleep -Milliseconds 100
+} while ([DateTime]::UtcNow -lt $deadline)
+if ($dialogHandle -eq [IntPtr]::Zero) { throw 'The real ScanCam SaveFileDialog did not appear within 25 seconds.' }
+$dialog = [Windows.Automation.AutomationElement]::FromHandle($dialogHandle)
+$capture = Save-WindowCapture $dialogHandle
+$scope = [Windows.Automation.TreeScope]::Descendants
+
+function Find-Control([string]$id, $type) {
+    $condition = [Windows.Automation.AndCondition]::new(
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, $id),
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, $type))
+    $matchingControls = $dialog.FindAll($scope, $condition)
+    if ($matchingControls.Count -ne 1) { return $null }
+    return $matchingControls[0]
+}
+
+if ($Mode -eq 'save') {
+    $destinationPath = [IO.Path]::GetFullPath($Destination)
+    $allowed = [IO.Path]::GetFullPath($OutputDirectory).TrimEnd('\') + '\'
+    if (-not $destinationPath.StartsWith($allowed, [StringComparison]::OrdinalIgnoreCase) -or (Test-Path -LiteralPath $destinationPath)) {
+        throw 'Exports must use a new file inside this test output directory.'
+    }
+    $name = Find-Control '1001' ([Windows.Automation.ControlType]::Edit)
+    if (-not $name) {
+        $hostCondition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, 'FileNameControlHost')
+        $nameHost = $dialog.FindFirst($scope, $hostCondition)
+        if ($nameHost) {
+            $editCondition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)
+            $name = $nameHost.FindFirst($scope, $editCondition)
+        }
+    }
+    if (-not $name) { throw 'The native file-name edit control was not found; no keyboard input is sent to another window.' }
+    $value = $name.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
+    $value.SetValue($destinationPath)
+    $button = Find-Control '1' ([Windows.Automation.ControlType]::Button)
+} else {
+    $button = Find-Control '2' ([Windows.Automation.ControlType]::Button)
+}
+if (-not $button) { throw 'A unique native Save/Cancel button was not found.' }
+$invoke = $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
+$invoke.Invoke()
+$deadline = [DateTime]::UtcNow.AddSeconds(15)
+while ([ScanCamSmokeWindows]::IsWindowVisible($dialogHandle) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
+if ([ScanCamSmokeWindows]::IsWindowVisible($dialogHandle)) { throw 'The native save dialog did not close after its action.' }
+@{ action = $Mode; nativeDialog = $true; screenshot = $capture } | ConvertTo-Json -Depth 4 -Compress

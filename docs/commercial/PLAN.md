@@ -58,3 +58,26 @@ Le [plan de remédiation de signature](SIGNING-REMEDIATION.md) décrit les cas P
 APK directs, anciens appareils, sauvegardes et autorisations précises nécessaires.
 Les essais caméra physiques, paiements sandbox et signatures finales restent des
 critères distincts du build et des tests logiciels.
+
+## Poursuite de qualification — 5 décembre 2026
+
+La reprise part du commit documentaire `1cfc279`, après la CI commune réussie
+`47448875342`. Les travaux suivants complètent les preuves sans modifier les
+canaux de distribution existants :
+
+- Capturer les parcours FR/EN dans les vrais hôtes Android, iPhone et iPad,
+  avec un jeu fictif injecté uniquement par les cibles de test. Vérifier les
+  dimensions, les écrans et la provenance des captures obtenues.
+- Lancer les deux exécutables Windows publiés sur le runner Windows. Vérifier
+  le pont natif, la saisie/relecture, la persistance après relancement et les
+  exports via le dialogue natif dans des profils de test isolés.
+- Exercer l'achat, la restauration et la révocation iOS avec StoreKit Testing
+  local et le service natif réel. Le produit fictif appartient uniquement au
+  bundle de tests ; cet essai ne valide ni le catalogue ni la sandbox App Store.
+- Inventorier les APK déjà publiés, leurs versions internes et leurs certificats
+  publics afin de préciser la continuité des mises à jour Android. L'état Play
+  App Signing doit être lu dans la console réelle avant toute décision de clé.
+
+L'accès au navigateur connecté n'est pas disponible dans cette session ; aucun
+état de compte ou de console Store n'est donc déduit de ces essais. Les résultats
+de ce lot seront ajoutés aux documents de validation après exécution de la CI.

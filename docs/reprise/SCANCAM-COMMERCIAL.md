@@ -25,8 +25,10 @@ binaire. Aucun changement applicatif non committé n'est attendu à la livraison
 Historique utile : `dfc2def` baseline/plan, `cd4dc2c` données/fichiers, `60ba6e5`
 mobiles, `825f758` Windows, `4eaeab7` interface/découverte/CI, `20b5ab1`
 droits hors ligne et qualification, `3f1793c` focus clavier et version visible.
-Les branches locales `work/scancam-commercial-local-checkpoint-*` conservent
-les commits locaux intermédiaires ; ne pas les supprimer pour reprendre.
+Lorsqu'elles sont présentes, les branches locales
+`work/scancam-commercial-local-checkpoint-*` conservent les commits locaux
+intermédiaires ; ne pas les supprimer pour reprendre. Un nouveau clone ne les
+recrée pas automatiquement.
 
 Le CLI Git peut lire le dépôt mais n'a pas d'identifiant pour pousser dans cet
 environnement. La sauvegarde utilise l'accès GitHub connecté : `create_blob`

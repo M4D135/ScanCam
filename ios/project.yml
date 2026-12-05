@@ -42,6 +42,11 @@ targets:
     platform: iOS
     sources:
       - path: ScanCamTests
+        excludes:
+          - "Fixtures/**"
+      - path: ScanCamTests/Fixtures
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: ScanCam
     settings:

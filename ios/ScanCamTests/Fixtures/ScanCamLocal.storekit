@@ -1,0 +1,32 @@
+{
+  "identifier": "C773A108",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "0.01",
+      "familyShareable": false,
+      "internalID": "5CA10CA1",
+      "localizations": [
+        {
+          "description": "Local automated test only. Fictional price, no payment or App Store configuration.",
+          "displayName": "ScanCam LOCAL TEST unlock",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "fr.estrasse.scancam.unlock",
+      "referenceName": "LOCAL TEST ONLY - fictional price and transactions",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": {
+    "_failTransactionsEnabled": false,
+    "_locale": "en_US",
+    "_storefront": "USA",
+    "_storeKitErrors": []
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}
