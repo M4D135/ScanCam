@@ -19,7 +19,7 @@ $record = [ordered]@{
     format = 'scancam-standard-user-launcher/v1'
     startedAt = [DateTime]::UtcNow.ToString('o')
     status = 'running'
-    mechanism = 'SAFER_LEVELID_NORMALUSER, CreateRestrictedToken(DISABLE_MAX_PRIVILEGE | LUA_TOKEN), Medium integrity, CreateProcessAsUser; unchanged caller when already standard'
+    mechanism = 'SAFER and LUA restricted token, verified Medium integrity; AsUser or WithToken using an already enabled privilege; child opens its own logs'
     timeoutSeconds = 900
     stdout = $stdout
     stderr = $stderr
@@ -48,8 +48,12 @@ try {
     if ('ScanCamStandardUserLauncher' -as [type]) {
         $record.saferToken = [ScanCamStandardUserLauncher]::SaferToken
         $record.derivedToken = [ScanCamStandardUserLauncher]::DerivedToken
+        $record.childToken = [ScanCamStandardUserLauncher]::ChildToken
         $record.luaRestrictionApplied = [ScanCamStandardUserLauncher]::LuaRestrictionApplied
         $record.tokenStage = [ScanCamStandardUserLauncher]::TokenStage
+        $record.creationApi = [ScanCamStandardUserLauncher]::CreationApi
+        $record.primaryCreationError = [ScanCamStandardUserLauncher]::PrimaryCreationError
+        $record.callerCanImpersonate = [ScanCamStandardUserLauncher]::CallerCanImpersonate
         $record.childProcessId = [ScanCamStandardUserLauncher]::ChildProcessId
         $record.timedOut = [ScanCamStandardUserLauncher]::TimedOut
     }

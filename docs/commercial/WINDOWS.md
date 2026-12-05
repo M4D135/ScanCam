@@ -212,8 +212,19 @@ pour retirer les privilèges restants et demander un jeton LUA. Aucun flag
 à Medium et la relit, sans jamais l'augmenter. Le rapport distingue le jeton
 SAFER du jeton final et consigne l'étape exacte atteinte ; tous les critères
 Medium, non administrateur et non élevé restent obligatoires.
-`CreateProcessAsUser` lance Node suspendu dans la même session ; son jeton
-effectif est contrôlé avant de reprendre l'exécution. Aucun compte, registre,
+`CreateProcessAsUser` tente le lancement suspendu dans la même session.
+Si cette API renvoie précisément l'erreur 1314 et si le privilège
+`SeImpersonatePrivilege` est déjà activé chez l'appelant, la reprise emploie
+`CreateProcessWithTokenW` avec le même jeton vérifié et `logonFlags=0`.
+Le helper ne demande ni n'active aucun privilège. Il utilise un
+`STARTUPINFO` simple, sans héritage de handles, `HANDLE_LIST`,
+`STARTF_USESTDHANDLES` ou `EXTENDED_STARTUPINFO_PRESENT`. Un petit enfant
+Node de test ouvre ses propres journaux avec ses droits standard, puis
+lance le pilote avec ces seuls descripteurs. Le bloc d'environnement Unicode
+du parent est copié explicitement, sans être modifié ni journalisé.
+
+Le jeton effectif de l'enfant est relu avant de reprendre l'exécution.
+Aucun compte, registre,
 politique, ACL ou fichier publié n'est modifié. Un job Windows ne contient
 que le pilote et ses descendants et les termine si le pilote dépasse
 15 minutes. Son code de sortie et ses journaux sont conservés dans
@@ -307,6 +318,15 @@ pour obtenir artificiellement un succès. Le filtre LUA supplémentaire
 décrit ci-dessus est développé et attend son exécution ; la qualification
 du contexte standard et les huit contrôles de parcours restent en attente.
 
+CI9 prouve désormais le résultat du filtre : le jeton final est **Medium,
+RID 8192, non administrateur et non élevé**. Son contrôle réussit.
+La création du processus échoue ensuite avec l'erreur Windows **1314,
+privilège requis absent**, avant tout enfant. Les huit contrôles restent
+non exécutés ; cette preuve de jeton dérivé n'est pas une preuve de lancement
+de ScanCam. L'alternative `CreateProcessWithTokenW` décrite plus haut est
+ajoutée au helper et attend son passage CI, avec les mêmes contrôles sur
+l'enfant suspendu avant reprise.
+
 Un échec du lancement, de l'isolation, du pont, du sélecteur ou de la
 persistance donne un code de sortie non nul. Les artefacts sont à récupérer
 même en cas d'échec.
@@ -326,6 +346,11 @@ et [InvokePattern](https://learn.microsoft.com/en-us/dotnet/api/system.windows.a
 [SaferComputeTokenFromLevel](https://learn.microsoft.com/en-us/windows/win32/api/winsafer/nf-winsafer-safercomputetokenfromlevel)
 et [CreateProcessAsUser](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessasuserw),
 [CreateRestrictedToken et flags LUA](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-createrestrictedtoken).
+
+Pour la reprise après erreur 1314 :
+[CreateProcessWithTokenW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-createprocesswithtokenw),
+[conditions d'héritage de HANDLE_LIST](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute)
+et [ResumeThread](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-resumethread).
 
 ## Validation
 
@@ -402,6 +427,18 @@ avant extraction bornée : **291 324 619 octets**, SHA-256
 `0a6096864fa2ac9e2598d2fbca5b8b56d62f65ada2b464fcf313d8d6aadac070`.
 Les deux HTML embarqués conservent les 1 764 853 octets et l'empreinte
 `5de2925a7922b00c7020b2440acb4c1154b4471bacf3979f60e856df3b4b5dcc` de CI7.
+
+Le [neuvième passage CI, exécution 47495236739](https://github.com/M4D135/ScanCam/actions/runs/47495236739),
+au commit `1e1967e464c680c53d3343666e7f89cb579c42cb`, construit les deux
+éditions et réussit leurs contrôles de protocole et le probe WebView2.
+Le job Windows `145596772706` échoue dans le lanceur externe après acceptation
+du jeton LUA, avant tout enfant. L'[artefact 15922097340](https://github.com/M4D135/ScanCam/actions/runs/47495236739/artifacts/15922097340)
+a été vérifié avant extraction bornée : **291 332 210 octets**, SHA-256
+`8b52eb28fddcb8ba8fd41e993072710b13407bc13dea125042fdd73683f9c4c0`.
+Il contient le rapport du lanceur, le probe et deux journaux vides ; aucun
+PNG ni export. Le HTML actualisé pour les libellés de l'interface est
+identique dans les deux publications : **1 769 783 octets**, SHA-256
+`362aa8186c202e88c079c48374c1f12d884f39c26a6e0933d468380746c06136`.
 
 ### Archives finales du candidat, reconstruites le 4 décembre 2026
 

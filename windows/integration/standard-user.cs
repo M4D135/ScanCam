@@ -12,19 +12,21 @@ public static class ScanCamStandardUserLauncher
 {
     public static ScanCamProcessSecurityStatus SaferToken;
     public static ScanCamProcessSecurityStatus DerivedToken;
+    public static ScanCamProcessSecurityStatus ChildToken;
     public static int ChildProcessId;
     public static bool TimedOut;
     public static bool LuaRestrictionApplied;
     public static string TokenStage;
+    public static string CreationApi;
+    public static int PrimaryCreationError;
+    public static bool CallerCanImpersonate;
 
-    [StructLayout(LayoutKind.Sequential)] private struct SecurityAttributes { public int length; public IntPtr descriptor; public int inherit; }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct StartupInfo {
         public int size; public string reserved; public string desktop; public string title;
         public int x, y, xSize, ySize, xChars, yChars, fill, flags;
         public short show, reservedBytes; public IntPtr reservedPointer, stdin, stdout, stderr;
     }
-    [StructLayout(LayoutKind.Sequential)] private struct StartupInfoEx { public StartupInfo info; public IntPtr attributes; }
     [StructLayout(LayoutKind.Sequential)] private struct ProcessInformation { public IntPtr process, thread; public int processId, threadId; }
     [StructLayout(LayoutKind.Sequential)] private struct SidAndAttributes { public IntPtr sid; public uint attributes; }
     [StructLayout(LayoutKind.Sequential)] private struct BasicLimitInformation {
@@ -45,14 +47,13 @@ public static class ScanCamStandardUserLauncher
     private static extern bool CreateRestrictedToken(IntPtr source, uint flags, uint disableSidCount, IntPtr disabledSids, uint deletePrivilegeCount, IntPtr deletedPrivileges, uint restrictSidCount, IntPtr restrictedSids, out IntPtr token);
     [DllImport("advapi32.dll", SetLastError = true)] private static extern bool SetTokenInformation(IntPtr token, int informationClass, IntPtr information, int size);
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool CreateProcessAsUser(IntPtr token, string application, StringBuilder command, IntPtr processAttributes, IntPtr threadAttributes, bool inheritHandles, uint flags, IntPtr environment, string directory, ref StartupInfoEx startup, out ProcessInformation information);
+    private static extern bool CreateProcessAsUser(IntPtr token, string application, StringBuilder command, IntPtr processAttributes, IntPtr threadAttributes, bool inheritHandles, uint flags, IntPtr environment, string directory, ref StartupInfo startup, out ProcessInformation information);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern bool CreateProcessWithTokenW(IntPtr token, uint logonFlags, string application, StringBuilder command, uint flags, IntPtr environment, string directory, ref StartupInfo startup, out ProcessInformation information);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool CreateProcess(string application, StringBuilder command, IntPtr processAttributes, IntPtr threadAttributes, bool inheritHandles, uint flags, IntPtr environment, string directory, ref StartupInfoEx startup, out ProcessInformation information);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr CreateFile(string path, uint access, uint share, ref SecurityAttributes attributes, uint disposition, uint flags, IntPtr template);
-    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool InitializeProcThreadAttributeList(IntPtr list, int count, int flags, ref IntPtr size);
-    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool UpdateProcThreadAttribute(IntPtr list, uint flags, IntPtr attribute, IntPtr value, IntPtr size, IntPtr previous, IntPtr returnedSize);
-    [DllImport("kernel32.dll")] private static extern void DeleteProcThreadAttributeList(IntPtr list);
+    private static extern bool CreateProcess(string application, StringBuilder command, IntPtr processAttributes, IntPtr threadAttributes, bool inheritHandles, uint flags, IntPtr environment, string directory, ref StartupInfo startup, out ProcessInformation information);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)] private static extern IntPtr GetEnvironmentStringsW();
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)] private static extern bool FreeEnvironmentStringsW(IntPtr environment);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr CreateJobObject(IntPtr attributes, string name);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool SetInformationJobObject(IntPtr job, int informationClass, ref ExtendedLimitInformation information, int length);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
@@ -92,12 +93,16 @@ public static class ScanCamStandardUserLauncher
         if (caller.isSystem) throw new InvalidOperationException("This desktop test must not run as SYSTEM.");
         if (!File.Exists(node)) throw new FileNotFoundException("The selected Node executable is missing.", node);
         if (!File.Exists(script)) throw new FileNotFoundException("The external smoke script is missing.", script);
+        string childScript = Path.Combine(Path.GetDirectoryName(script), "standard-user-child.mjs");
+        if (!File.Exists(childScript)) throw new FileNotFoundException("The test-only logging child is missing.", childScript);
         IntPtr level = IntPtr.Zero, token = IntPtr.Zero, job = IntPtr.Zero;
-        IntPtr input = IntPtr.Zero, output = IntPtr.Zero, error = IntPtr.Zero, handles = IntPtr.Zero, attributes = IntPtr.Zero;
-        bool initializedAttributes = false, assigned = false;
+        IntPtr environment = IntPtr.Zero;
+        bool assigned = false;
         ProcessInformation process = new ProcessInformation();
-        SaferToken = null; DerivedToken = null; ChildProcessId = 0; TimedOut = false;
+        SaferToken = null; DerivedToken = null; ChildToken = null; ChildProcessId = 0; TimedOut = false;
         LuaRestrictionApplied = false; TokenStage = "caller-inspected";
+        CreationApi = "not-started"; PrimaryCreationError = 0;
+        CallerCanImpersonate = ScanCamProcessSecurity.HasEnabledPrivilege(Process.GetCurrentProcess().Id, "SeImpersonatePrivilege");
         try {
             if (!caller.standardUser) {
                 Check(SaferCreateLevel(2, 0x20000, 1, out level, IntPtr.Zero)); // USER / NORMALUSER / OPEN
@@ -122,54 +127,59 @@ public static class ScanCamStandardUserLauncher
             if (!DerivedToken.standardUser) throw new InvalidOperationException("The derived token is not Medium integrity without elevation or Administrator membership.");
             TokenStage = "derived-token-accepted";
 
-            var security = new SecurityAttributes { length = Marshal.SizeOf(typeof(SecurityAttributes)), inherit = 1 };
-            input = CreateFile("NUL", 0x80000000, 3, ref security, 3, 0x80, IntPtr.Zero); CheckHandle(input);
-            output = CreateFile(stdout, 0x40000000, 3, ref security, 1, 0x80, IntPtr.Zero); CheckHandle(output);
-            error = CreateFile(stderr, 0x40000000, 3, ref security, 1, 0x80, IntPtr.Zero); CheckHandle(error);
-            IntPtr size = IntPtr.Zero;
-            InitializeProcThreadAttributeList(IntPtr.Zero, 1, 0, ref size);
-            if (size == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
-            attributes = Marshal.AllocHGlobal(size);
-            Check(InitializeProcThreadAttributeList(attributes, 1, 0, ref size)); initializedAttributes = true;
-            handles = Marshal.AllocHGlobal(3 * IntPtr.Size);
-            Marshal.WriteIntPtr(handles, 0, input); Marshal.WriteIntPtr(handles, IntPtr.Size, output); Marshal.WriteIntPtr(handles, 2 * IntPtr.Size, error);
-            Check(UpdateProcThreadAttribute(attributes, 0, new IntPtr(0x20002), handles, new IntPtr(3 * IntPtr.Size), IntPtr.Zero, IntPtr.Zero)); // HANDLE_LIST: only the three log handles
-
             job = CreateJobObject(IntPtr.Zero, null); CheckHandle(job);
             var limits = new ExtendedLimitInformation(); limits.basic.flags = 0x2000; // KILL_ON_JOB_CLOSE: only this test and its descendants
             Check(SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(typeof(ExtendedLimitInformation))));
-            var startup = new StartupInfoEx {
-                info = new StartupInfo { size = Marshal.SizeOf(typeof(StartupInfoEx)), desktop = "winsta0\\default", flags = 0x100, stdin = input, stdout = output, stderr = error },
-                attributes = attributes
-            };
-            var command = new StringBuilder(Quote(node) + " " + Quote(script));
+            // WithToken has no bInheritHandles parameter. Use plain STARTUPINFO,
+            // no HANDLE_LIST or standard handles; the verified child opens logs.
+            var startup = new StartupInfo { size = Marshal.SizeOf(typeof(StartupInfo)), desktop = "winsta0\\default", flags = 0x1, show = 0 };
+            var command = new StringBuilder(Quote(node) + " " + Quote(childScript) + " " + Quote(stdout) + " " + Quote(stderr));
             foreach (string edition in editions ?? new string[0]) {
                 if (edition != "free" && edition != "store") throw new ArgumentException("Unknown edition.");
                 command.Append(" ").Append(edition);
             }
-            const uint flags = 0x00000004 | 0x00000400 | 0x00080000 | 0x08000000; // SUSPENDED, UNICODE_ENVIRONMENT, EXTENDED_STARTUPINFO, NO_WINDOW
+            string commandText = command.ToString();
+            if (commandText.Length >= 1024) throw new PathTooLongException("The test launcher exceeds CreateProcessWithTokenW's documented command length.");
+            // WithToken otherwise rebuilds an environment from the profile. Copy
+            // this process's Unicode environment without changing or logging it.
+            environment = GetEnvironmentStringsW(); CheckHandle(environment);
+            const uint flags = 0x00000004 | 0x00000400 | 0x08000000; // SUSPENDED, UNICODE_ENVIRONMENT, NO_WINDOW
+            CreationApi = token == IntPtr.Zero ? "CreateProcessW" : "CreateProcessAsUserW";
+            TokenStage = "creating-child";
             bool created = token == IntPtr.Zero
-                ? CreateProcess(node, command, IntPtr.Zero, IntPtr.Zero, true, flags, IntPtr.Zero, directory, ref startup, out process)
-                : CreateProcessAsUser(token, node, command, IntPtr.Zero, IntPtr.Zero, true, flags, IntPtr.Zero, directory, ref startup, out process);
-            Check(created); ChildProcessId = process.processId;
+                ? CreateProcess(node, command, IntPtr.Zero, IntPtr.Zero, false, flags, environment, directory, ref startup, out process)
+                : CreateProcessAsUser(token, node, command, IntPtr.Zero, IntPtr.Zero, false, flags, environment, directory, ref startup, out process);
+            if (!created) {
+                PrimaryCreationError = Marshal.GetLastWin32Error();
+                if (token == IntPtr.Zero || PrimaryCreationError != 1314 || !CallerCanImpersonate)
+                    throw new Win32Exception(PrimaryCreationError);
+                if (process.process != IntPtr.Zero) throw new InvalidOperationException("A failed creation unexpectedly returned a process handle.");
+                CreationApi = "CreateProcessWithTokenW";
+                command = new StringBuilder(commandText); // A previous CreateProcess call may mutate its buffer.
+                // logonFlags=0: same verified token, never LOGON_NETCREDENTIALS_ONLY.
+                Check(CreateProcessWithTokenW(token, 0, node, command, flags, environment, directory, ref startup, out process));
+            }
+            ChildProcessId = process.processId;
             // Nothing executes until the actual child token and its owned lifetime are verified.
-            if (!ScanCamProcessSecurity.DescribeProcess(process.processId).standardUser)
+            ChildToken = ScanCamProcessSecurity.DescribeProcess(process.processId);
+            if (!ChildToken.standardUser)
                 throw new InvalidOperationException("The child process did not receive the verified standard-user token.");
             TokenStage = "child-token-accepted";
             Check(AssignProcessToJobObject(job, process.process)); assigned = true;
-            if (ResumeThread(process.thread) == 0xffffffff) throw new Win32Exception(Marshal.GetLastWin32Error());
+            uint suspendCount = ResumeThread(process.thread);
+            if (suspendCount == 0xffffffff) throw new Win32Exception(Marshal.GetLastWin32Error());
+            if (suspendCount != 1) throw new InvalidOperationException("The newly created child did not have exactly one suspended thread count.");
+            TokenStage = "child-running";
             uint result = WaitForSingleObject(process.process, timeout);
             if (result == 0x102) { TimedOut = true; throw new TimeoutException("The standard-user smoke test exceeded its deadline."); }
             if (result != 0) throw new Win32Exception(Marshal.GetLastWin32Error());
-            uint code; Check(GetExitCodeProcess(process.process, out code)); return unchecked((int)code);
+            uint code; Check(GetExitCodeProcess(process.process, out code)); TokenStage = "child-exited"; return unchecked((int)code);
         } finally {
             if (!assigned && process.process != IntPtr.Zero) TerminateProcess(process.process, 1);
             Close(ref job); // Also closes any surviving test children after errors/timeouts.
             Close(ref process.thread); Close(ref process.process);
-            if (initializedAttributes) DeleteProcThreadAttributeList(attributes);
-            if (attributes != IntPtr.Zero) Marshal.FreeHGlobal(attributes);
-            if (handles != IntPtr.Zero) Marshal.FreeHGlobal(handles);
-            Close(ref input); Close(ref output); Close(ref error); Close(ref token);
+            if (environment != IntPtr.Zero) FreeEnvironmentStringsW(environment);
+            Close(ref token);
             if (level != IntPtr.Zero) SaferCloseLevel(level);
         }
     }
