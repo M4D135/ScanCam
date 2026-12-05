@@ -14,7 +14,8 @@ import {
 import { createManualScanner } from './manual-scan.js';
 import { normalizeScanShortcut, shortcutFromEvent, presetScanShortcut, matchesScanShortcut, restoredScanShortcut } from './scan-shortcuts.js';
 import { connectHost, hardwareKeyEvent, HARDWARE_KEYS } from './platform.js';
-import { cameraZoomValue, digitalCrop, digitalLevel, watchPinch, zoomLabel } from './pinch-zoom.js';
+import { cameraZoomValue, digitalCrop, digitalLevel, watchPinch, zoomBase, zoomLabel } from './pinch-zoom.js';
+import { ADVICE_LIMITS, centreSample, createAdvisor, measureFrame, pictureChange, usableGrid } from './frame-quality.js';
 
 const $ = (id) => document.getElementById(id);
 // Keep the original storage namespace so the rename retains existing user data.
@@ -27,7 +28,7 @@ const PREFS_KEY = 'scanlibre.preferences.v1';
 const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
 const MAX_CSV_BYTES = 5 * 1024 * 1024;
 const ui = Object.fromEntries([
-  'cameraSelect', 'formatSelect', 'startCamera', 'stopCamera', 'imageInput',
+  'cameraSelect', 'formatSelect', 'startCamera', 'cameraToggle', 'imageInput',
   'importImage', 'video', 'previewCanvas', 'overlayCanvas', 'viewport', 'zoomReset',
   'emptyState', 'scanStatus', 'engineStatus', 'resultText', 'detectedFormat',
   'resultTime', 'fieldCards', 'copyResult', 'openLink', 'autoCopy', 'copyMode',
@@ -40,12 +41,12 @@ const ui = Object.fromEntries([
   'beepVolume', 'beepVolumeValue', 'testSound', 'uiScale',
   'motionPreference', 'densityPreference', 'resultContent',
   'recentReads', 'emptyRecent',
-  'closeHelp', 'stopCameraLabel',
+  'closeHelp', 'cameraToggleLabel', 'focusRing', 'scanAdvice', 'scanAdviceText', 'scanAdviceAction', 'autoTorch',
   'historySelection', 'selectAllHistory', 'selectAllHistoryLabel', 'selectionSummary',
   'clearSelection', 'moveSelection', 'deleteSelection', 'deleteSelectionConfirm',
   'deleteSelectionTitle', 'deleteSelectionHint', 'cancelDeleteSelection', 'confirmDeleteSelection', 'historyTimezone',
   'scanMode', 'scanModeManual', 'scanModeAuto', 'manualScan', 'manualScanLabel', 'scannerHint',
-  'torchToggle', 'torchLabel', 'scanGuideLabel', 'manualTimeout', 'scanShortcut',
+  'torchToggle', 'scanGuideLabel', 'manualTimeout', 'scanShortcut',
   'shortcutLearn', 'shortcutTest', 'shortcutCancel', 'shortcutStatus',
   'historyPagePrevious', 'historyPageNext', 'historyPageStatus',
   'cameraControlPrev', 'cameraControlNext', 'cameraControlPage',
@@ -78,12 +79,20 @@ const state = {
   storageWarned: false,
   cameraController: null, cameraApplying: false, scanAbort: null, imageAbort: null,
   zoom: freshZoom(),
+  // Light and sharpness advice under the preview. The automatic lamp: lit by itself (torchAuto,
+  // torchLitAt, torchRelit after a move), put out by hand (torchUserOff), put out for lack of use
+  // and waiting for a new aim (torchIdle). scanActivityAt: last code seen, press or (re)start.
+  advice: '', qualityTimer: 0, focusTimer: 0, focusRingTimer: 0, focusedAt: 0, lightAdvice: null,
+  torchAuto: false, torchLitAt: 0, torchRelit: false, torchUserOff: false, torchIdle: null, scanActivityAt: 0,
   detectionRevision: 0, scanCycle: 0, scanValidated: false, manualNotice: '', customShortcut: null,
   shortcutSession: null, shortcutTimer: 0, shortcutSelection: 'space', pressedKeys: new Set(),
   historyPage: 0, historyPageSize: 1, historyFitFrame: 0, cameraControlPage: 0,
 };
 const frameCanvas = document.createElement('canvas');
 const frameContext = frameCanvas.getContext('2d', { willReadFrequently: true });
+const qualityCanvas = document.createElement('canvas');
+const qualityContext = qualityCanvas.getContext('2d', { willReadFrequently: true });
+const advisor = createAdvisor();
 let clipboardQueue = Promise.resolve();
 let workspace;
 let manualScanner;
@@ -169,18 +178,30 @@ function status(text, kind = 'idle') {
   if (ui.viewport.dataset.state !== kind) ui.viewport.dataset.state = kind;
 }
 
+/** The camera is opening or running, or images are being imported: the camera button stops or cancels. */
+function captureActive() {
+  return state.starting || state.running || state.importing;
+}
+
+/** The camera button never leaves its place: it starts the camera, or stops and cancels what is under way. */
+function toggleCamera() {
+  if (captureActive()) stopAll();
+  else ui.startCamera.click();
+}
+
 function setControls() {
   const focused = document.activeElement;
-  const active = state.starting || state.running || state.importing;
+  const active = captureActive();
   ui.startCamera.disabled = !state.ready || state.starting || state.running || state.importing;
-  ui.stopCamera.disabled = !active;
   ui.startCamera.hidden = active;
-  ui.stopCamera.hidden = !active;
-  ui.stopCameraLabel.textContent = state.running ? 'Arrêter' : 'Annuler';
-  const stopLabel = state.importing ? 'Annuler l’import d’images'
+  // Always shown, so the top row never shifts: play while the camera is off.
+  ui.cameraToggle.dataset.camera = active ? 'on' : 'off';
+  ui.cameraToggle.disabled = !active && ui.startCamera.disabled;
+  ui.cameraToggleLabel.textContent = !active ? 'Activer' : state.running ? 'Arrêter' : 'Annuler';
+  const toggleLabel = !active ? 'Activer la caméra' : state.importing ? 'Annuler l’import d’images'
     : state.starting ? 'Annuler l’ouverture de la caméra' : 'Arrêter la caméra';
-  ui.stopCamera.setAttribute('aria-label', stopLabel);
-  ui.stopCamera.title = stopLabel;
+  ui.cameraToggle.setAttribute('aria-label', toggleLabel);
+  ui.cameraToggle.title = toggleLabel;
   ui.importImage.disabled = !state.ready || state.importing || state.starting;
   ui.cameraSelect.disabled = state.starting || state.importing;
   ui.formatSelect.disabled = state.importing;
@@ -217,18 +238,14 @@ function setControls() {
   ui.viewport.toggleAttribute('data-zoomable', state.running);
   syncCameraZoom();
   for (const button of document.querySelectorAll('[data-action]')) {
-    const control = { 'start-camera': ui.startCamera, 'stop-camera': ui.stopCamera, 'import-image': ui.importImage }[button.dataset.action];
-    if (control) button.disabled = control.disabled;
+    const disabled = { 'start-camera': ui.startCamera.disabled, 'stop-camera': !active, 'import-image': ui.importImage.disabled }[button.dataset.action];
+    if (disabled !== undefined) button.disabled = disabled;
   }
   workspace?.setActivity({ running: state.running, starting: state.starting, importing: state.importing });
-  const nextFocus = focused === ui.startCamera && active ? (state.running && manual ? ui.manualScan : ui.stopCamera)
-    : focused === ui.stopCamera && !active ? ui.startCamera : null;
+  // The big button hides once the camera opens: keep the focus nearby.
+  const nextFocus = focused === ui.startCamera && active ? (state.running && manual ? ui.manualScan : ui.cameraToggle) : null;
   if (nextFocus && !nextFocus.disabled && nextFocus.getClientRects().length) nextFocus.focus({ preventScroll: true });
   syncHost();
-}
-
-function cssColor(element, property = 'background-color') {
-  return element ? getComputedStyle(element).getPropertyValue(property).trim() : '';
 }
 
 /**
@@ -246,18 +263,15 @@ function syncHost() {
     !document.hidden && ui.helpPanel.hidden;
   const keys = learning ? [...HARDWARE_KEYS] : aiming ? triggerKeys : [];
   const page = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
-  const mobile = workspace.isMobile;
   host.setState({
     // Only these keys leave their system role (volume, camera app).
     armed: keys.length > 0,
     keys,
     camera: state.running || state.starting,
     light: document.documentElement.dataset.theme === 'light',
-    colors: {
-      page,
-      top: mobile ? cssColor(document.querySelector('.app-topbar')) || page : page,
-      bottom: mobile ? cssColor(document.querySelector('.workspace-nav')) || page : page,
-    },
+    // The header is see-through and the mobile tab bar floats above the
+    // bottom edge: the page colour fills the system bar bands on both sides.
+    colors: { page, top: page, bottom: page },
   });
 }
 
@@ -354,6 +368,7 @@ function savePreferences() {
     beep: ui.beepEnabled.checked,
     keepHistory: ui.keepHistory.checked,
     tryHarder: ui.tryHarder.checked,
+    autoLamp: ui.autoTorch.checked,
     volume: normalizeVolume(ui.beepVolume.value),
     resolution: ui.cameraResolution.value,
     frameRate: ui.cameraFrameRate.value,
@@ -426,6 +441,8 @@ function loadPreferences() {
     document.documentElement.dataset.theme = prefs.theme === 'light' ? 'light' : 'dark';
     if (['all', 'DataMatrix', 'QRCode', 'linear'].includes(prefs.mode)) ui.formatSelect.value = prefs.mode;
     ui.autoCopy.checked = prefs.autoCopy === true;
+    // On unless turned off (the 1.7.3 test builds saved « autoTorch: false »).
+    ui.autoTorch.checked = prefs.autoLamp !== false;
     if (ui.copyMode && ['raw', 'serial', 'product'].includes(prefs.copyMode)) ui.copyMode.value = prefs.copyMode;
     ui.beepEnabled.checked = prefs.beep !== false;
     // An installed app keeps its history by default: Android may close it in
@@ -1065,11 +1082,13 @@ function undoLastRead() {
   refreshVisibleLists();
   persist();
   toast(result.undone ? 'Lecture annulée' : 'Ce code n’est plus dans la liste');
-  (ui.manualScan.hidden ? ui.startCamera.hidden ? ui.stopCamera : ui.startCamera : ui.manualScan).focus({ preventScroll: true });
+  (ui.manualScan.hidden ? ui.startCamera.hidden ? ui.cameraToggle : ui.startCamera : ui.manualScan).focus({ preventScroll: true });
 }
 
 function confirmCameraScan() {
   state.scanValidated = true;
+  advisor.reset();
+  renderAdvice(null);
   ui.overlayCanvas.hidden = true;
   workspace.confirmScan();
   updateScanGuide();
@@ -1173,19 +1192,19 @@ function videoCrop() {
 }
 
 function renderZoomBadge() {
-  const zoomed = state.running && !ui.video.hidden && state.zoom.shown > 1.001;
+  const zoomed = state.running && !ui.video.hidden && Math.abs(state.zoom.shown - 1) > 0.001;
   ui.zoomReset.hidden = !zoomed;
   if (!zoomed) return;
   const label = zoomLabel(state.zoom.shown);
   if (ui.zoomReset.textContent !== label) ui.zoomReset.textContent = label;
-  ui.zoomReset.setAttribute('aria-label', `Zoom ${label} : revenir à la vue entière`);
+  ui.zoomReset.setAttribute('aria-label', `Zoom ${label} : revenir à ×1`);
 }
 
 /** Follow a zoom changed elsewhere (Réglages → Commandes) when no gesture is under way. */
 function syncCameraZoom(description) {
   if (!state.zoom.gesture && state.zoom.pending === null && state.zoom.level === 1) {
     const control = cameraZoomControl(description);
-    state.zoom.shown = control && Number.isFinite(control.value) ? control.value / control.min : 1;
+    state.zoom.shown = control && Number.isFinite(control.value) ? control.value / zoomBase(control) : 1;
   }
   renderZoomBadge();
 }
@@ -1253,7 +1272,7 @@ function beginZoom() {
   if (!state.running || ui.video.hidden || !ui.video.videoWidth) return false;
   const control = state.zoom.level === 1 ? cameraZoomControl() : null;
   state.zoom.gesture = control
-    ? { control, start: Number.isFinite(control.value) ? control.value : control.min }
+    ? { control, start: Number.isFinite(control.value) ? control.value : zoomBase(control) }
     : { control: null, start: state.zoom.level };
   return true;
 }
@@ -1265,8 +1284,10 @@ function changeZoom(ratio) {
     setScreenZoom(gesture.start * ratio);
     return;
   }
-  const value = cameraZoomValue(gesture.control, gesture.start * ratio);
-  state.zoom.shown = value / gesture.control.min;
+  // A pinch stops at ×1: the ultra wide lens (×0,5) stays a choice made in Réglages.
+  const base = zoomBase(gesture.control);
+  const value = cameraZoomValue(gesture.control, Math.max(Math.min(base, gesture.start), gesture.start * ratio));
+  state.zoom.shown = value / base;
   renderZoomBadge();
   requestCameraZoom(value);
 }
@@ -1277,19 +1298,252 @@ function endZoom() {
   if (camera && !state.zoom.applying) renderCameraSettings();
 }
 
+/** Keyboard focus to the main scanner button, when the control that held it goes away. */
+function focusScannerButton() {
+  ui.startCamera.closest('.scanner-actions')?.querySelector('button:not([hidden]):not(:disabled)')?.focus({ preventScroll: true });
+}
+
 function resetZoom() {
   // The badge hides itself: keep the keyboard focus on the main scanner button.
   const focused = document.activeElement === ui.zoomReset;
   if (state.zoom.level > 1) setScreenZoom(1);
   const control = cameraZoomControl();
-  if (control && Number.isFinite(control.value) && control.value > control.min) {
+  const base = control ? zoomBase(control) : 1;
+  if (control && Number.isFinite(control.value) && Math.abs(control.value - base) > 0.001) {
     state.zoom.shown = 1;
     renderZoomBadge();
-    requestCameraZoom(control.min);
+    requestCameraZoom(base);
   }
-  if (focused && ui.zoomReset.hidden && isScannerSurface()) {
-    ui.startCamera.closest('.scanner-actions')?.querySelector('button:not([hidden]):not(:disabled)')?.focus({ preventScroll: true });
+  if (focused && ui.zoomReset.hidden && isScannerSurface()) focusScannerButton();
+}
+
+/** Twice a second, judge the light and the sharpness at the centre of the picture. */
+function scheduleQualityCheck() {
+  clearTimeout(state.qualityTimer);
+  state.qualityTimer = setTimeout(checkQuality, 500);
+}
+
+function checkQuality() {
+  state.qualityTimer = 0;
+  if (!state.running) return;
+  if (document.hidden || !isScannerSurface() || ui.video.hidden || ui.video.readyState < 2 || !ui.video.videoWidth) {
+    // Nothing judged out of sight (Réglages, a dialog), but the automatic lamp
+    // unused there still goes out after the same time.
+    state.lightAdvice = null;
+    advisor.reset();
+    renderAdvice(null);
+    updateAutoLamp(null, performance.now());
+  } else {
+    try {
+      const area = centreSample(videoCrop());
+      if (qualityCanvas.width !== area.width) qualityCanvas.width = area.width;
+      if (qualityCanvas.height !== area.height) qualityCanvas.height = area.height;
+      qualityContext.drawImage(ui.video, area.x, area.y, area.width, area.height, 0, 0, area.width, area.height);
+      const now = performance.now();
+      const measure = measureFrame(qualityContext.getImageData(0, 0, area.width, area.height));
+      state.lightAdvice = advisor.update(measure, now);
+      updateAutoLamp(measure, now);
+      renderAdvice(state.lightAdvice);
+    } catch {
+      state.lightAdvice = null;
+      renderAdvice(null);
+    }
   }
+  scheduleQualityCheck();
+}
+
+const ADVICE_TEXT = Object.freeze({
+  lamp: 'Peu de lumière', dark: 'Peu de lumière : approche une lampe',
+  refocus: 'Image floue', blur: 'Image floue : recule un peu',
+});
+// Still blurry this soon after a focus: the code is too close, refocusing again won't help.
+const REFOCUS_MEMORY_MS = 20000;
+
+/** One short advice at the bottom of the preview: light first, then sharpness. */
+function renderAdvice(advice) {
+  let kind = '';
+  const paused = ui.scanMode.value === 'auto' && state.autoPaused;
+  if (advice && state.running && !state.scanValidated && !paused) {
+    const description = state.cameraController?.describe();
+    const torch = description?.controls.find((entry) => entry.key === 'torch');
+    const lamp = torch && !torch.disabled ? torch : null;
+    if (advice.dark && lamp?.value !== true && !state.torchAuto) kind = lamp ? 'lamp' : 'dark';
+    else if (advice.blurry) {
+      const refocused = state.focusedAt && performance.now() - state.focusedAt < REFOCUS_MEMORY_MS;
+      kind = description?.pointFocus && !refocused ? 'refocus' : 'blur';
+    }
+  }
+  if (state.advice === kind) return;
+  const focused = ui.scanAdvice.contains(document.activeElement);
+  state.advice = kind;
+  ui.scanAdvice.hidden = !kind;
+  if (kind) {
+    const action = kind === 'lamp' ? 'Allumer la lampe' : kind === 'refocus' ? 'Mise au point' : '';
+    ui.scanAdviceText.textContent = ADVICE_TEXT[kind];
+    ui.scanAdviceAction.textContent = action;
+    ui.scanAdviceAction.hidden = !action;
+    ui.scanAdvice.classList.toggle('has-action', Boolean(action));
+  }
+  // The pill, or its button, goes away: the keyboard is not left on a hidden button.
+  if (focused && (ui.scanAdvice.hidden || ui.scanAdviceAction.hidden)) focusScannerButton();
+}
+
+function followAdvice() {
+  // With « Lampe automatique », the lamp lit from the advice also goes out once unused, and the
+  // automatic lamp works again even if it had been put out by hand.
+  if (state.advice === 'lamp' && ui.autoTorch.checked) {
+    state.torchUserOff = false;
+    void lightAutoLamp();
+  } else if (state.advice === 'lamp') void applyCameraSetting('torch', true);
+  else if (state.advice === 'refocus') {
+    const box = ui.video.getBoundingClientRect();
+    focusPicture({ x: 0.5, y: 0.5 }, box.left + box.width / 2, box.top + box.height / 2);
+  }
+  advisor.reset();
+  renderAdvice(null);
+}
+
+// « Lampe automatique »: how long it stays lit with nothing read, and how long
+// the camera takes to settle once it is out.
+const AUTO_LAMP_IDLE_MS = 15000;
+const AUTO_LAMP_SETTLE_MS = 1500;
+
+/** The lamp of the running camera, or null without one. */
+function lampControl(description = state.cameraController?.describe()) {
+  const torch = description?.active && description.controls.find((entry) => entry.key === 'torch');
+  return torch && !torch.disabled ? torch : null;
+}
+
+/** Should the automatic lamp light now? A dark picture, the reading on, nothing against it. `moved`: after its idle time, the picture changed. */
+function autoLampWanted(advice, moved = false) {
+  const lamp = lampControl();
+  return Boolean(advice?.dark && lamp && lamp.value !== true && ui.autoTorch.checked && state.running &&
+    !state.torchUserOff && (moved || !state.torchIdle) && !state.cameraApplying && !(ui.scanMode.value === 'auto' && state.autoPaused));
+}
+
+function lightAutoLamp(relit = false) {
+  state.torchAuto = true;
+  state.torchRelit = relit;
+  state.torchLitAt = performance.now();
+  state.torchIdle = null;
+  return applyCameraSetting('torch', true, 'auto');
+}
+
+/**
+ * The automatic lamp lights when the picture stays dark. It goes out at a
+ * pause, or when nothing has been read for a while (no code seen in Auto, no
+ * press in Manuel). It lights again at the next reading activity, or once the
+ * picture clearly changes (aiming elsewhere), but after such a move only once
+ * without a reading. A lamp lit or put out by hand is never touched.
+ */
+function updateAutoLamp(measure, now) {
+  const lamp = lampControl();
+  // Never during a reading or another camera change: either would be cancelled,
+  // and a zoom or a focus can put the lamp out for a moment.
+  if (!lamp || state.cameraApplying || state.cameraController?.busy() || manualScanner?.isBusy) return;
+  if (state.torchAuto) {
+    if (lamp.value !== true) state.torchAuto = false;
+    else if ((ui.scanMode.value === 'auto' && state.autoPaused) ||
+        now - Math.max(state.scanActivityAt, state.torchLitAt) >= AUTO_LAMP_IDLE_MS) {
+      state.torchAuto = false;
+      // Relit by a move and still unused: only a reading will light it again.
+      const motion = !state.torchRelit || state.scanActivityAt > state.torchLitAt;
+      state.torchIdle = { since: now, grid: null, moves: 0, moved: false, motion };
+      void applyCameraSetting('torch', false, 'auto');
+    }
+    return;
+  }
+  // Out of sight, no picture: nothing lights.
+  if (!measure) return;
+  const idle = state.torchIdle;
+  if (idle && state.scanActivityAt > idle.since) state.torchIdle = null;
+  else if (idle) {
+    if (!idle.motion || now - idle.since < AUTO_LAMP_SETTLE_MS) return;
+    if (!idle.moved) {
+      if (!idle.grid) { idle.grid = measure.grid; return; }
+      // Compared with the picture settled without the lamp; a change must hold
+      // for a second. Too dark to compare, that picture gives way to any picture
+      // light enough: something else is in view.
+      const change = usableGrid(idle.grid) ? pictureChange(idle.grid, measure.grid)
+        : usableGrid(measure.grid) ? Infinity : null;
+      idle.moves = change !== null && change >= ADVICE_LIMITS.moved ? idle.moves + 1 : 0;
+      idle.moved = idle.moves >= 2;
+    }
+    // The move is kept until the picture is dark, then lights the lamp as the one relight.
+    if (idle.moved && autoLampWanted(state.lightAdvice, true)) void lightAutoLamp(true);
+    return;
+  }
+  if (autoLampWanted(state.lightAdvice)) void lightAutoLamp();
+}
+
+/** Point of the camera picture under a screen position (0–1 from its top left), or null outside it. */
+function pictureAt(clientX, clientY) {
+  const box = ui.video.getBoundingClientRect();
+  const { videoWidth: width, videoHeight: height } = ui.video;
+  const scale = Math.min(box.width / width, box.height / height);
+  if (!(scale > 0)) return null;
+  const left = box.left + (box.width - width * scale) / 2;
+  const top = box.top + (box.height - height * scale) / 2;
+  const x = (clientX - left) / (width * scale);
+  const y = (clientY - top) / (height * scale);
+  return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
+}
+
+function showFocusRing(clientX, clientY) {
+  const ring = ui.focusRing;
+  const box = ui.viewport.getBoundingClientRect();
+  ring.style.left = `${Math.round(clientX - box.left)}px`;
+  ring.style.top = `${Math.round(clientY - box.top)}px`;
+  ring.hidden = false;
+  ring.classList.remove('is-active');
+  void ring.offsetWidth; // Restart the animation on a new tap.
+  ring.classList.add('is-active');
+  clearTimeout(state.focusRingTimer);
+  state.focusRingTimer = setTimeout(() => {
+    ring.hidden = true;
+    ring.classList.remove('is-active');
+  }, 1200);
+}
+
+/** Focus there now, then go back to continuous focus at the centre, as a camera app does. */
+function focusPicture(point, clientX, clientY) {
+  const controller = state.cameraController;
+  if (!state.running || !controller?.describe().pointFocus) return;
+  showFocusRing(clientX, clientY);
+  state.focusedAt = performance.now();
+  advisor.reset();
+  renderAdvice(null);
+  const token = state.cameraToken;
+  controller.focusAt(point.x, point.y).catch(() => { /* A refused point leaves the focus as it was. */ });
+  clearTimeout(state.focusTimer);
+  state.focusTimer = setTimeout(() => {
+    if (token === state.cameraToken && state.cameraController === controller) {
+      controller.focusAt(0.5, 0.5, { mode: 'continuous' }).catch(() => {});
+    }
+  }, 4000);
+}
+
+/** A short single touch (or click) on the picture focuses there, where the camera allows it. */
+function watchTapFocus() {
+  let tap = null;
+  ui.viewport.addEventListener('pointerdown', (event) => {
+    // A second finger turns the gesture into a pinch.
+    const second = tap && event.timeStamp - tap.time < 1000;
+    tap = null;
+    if (second || (event.pointerType === 'mouse' && event.button !== 0) || event.target.closest?.('button')) return;
+    tap = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp };
+  });
+  ui.viewport.addEventListener('pointermove', (event) => {
+    if (tap?.id === event.pointerId && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 12) tap = null;
+  });
+  ui.viewport.addEventListener('pointerup', (event) => {
+    const done = tap?.id === event.pointerId && event.timeStamp - tap.time < 500;
+    tap = null;
+    if (!done || !state.running || ui.video.hidden || !ui.video.videoWidth) return;
+    const point = pictureAt(event.clientX, event.clientY);
+    if (point) focusPicture(point, event.clientX, event.clientY);
+  });
+  ui.viewport.addEventListener('pointercancel', () => { tap = null; });
 }
 
 function cameraFrameSize(width, height) {
@@ -1325,6 +1579,9 @@ function cancelCameraReading() {
 function beginCameraReading() {
   cancelCameraReading();
   state.scanValidated = false;
+  // Start, mode change, Pause or Reprendre: a new aim for the automatic lamp.
+  state.scanActivityAt = performance.now();
+  state.torchIdle = null;
   workspace?.clearScanConfirmation();
   state.manualNotice = '';
   ui.overlayCanvas.hidden = true;
@@ -1341,7 +1598,7 @@ function beginCameraReading() {
   updateScanGuide();
   setControls();
   if (ui.scanMode.value !== 'auto' && isScannerSurface() &&
-      [ui.startCamera, ui.stopCamera, ui.scanModeManual, ui.scanModeAuto].includes(document.activeElement) && !ui.manualScan.disabled) {
+      [ui.startCamera, ui.cameraToggle, ui.scanModeManual, ui.scanModeAuto].includes(document.activeElement) && !ui.manualScan.disabled) {
     ui.manualScan.focus({ preventScroll: true });
   }
 }
@@ -1400,6 +1657,7 @@ async function captureManualFrame() {
 }
 
 function manualStateChanged(event) {
+  state.scanActivityAt = performance.now();
   if (state.running && ui.scanMode.value !== 'auto' && isScannerSurface()) {
     if (event.status === 'scanning') {
       state.scanValidated = false;
@@ -1433,6 +1691,17 @@ function triggerManualScan() {
       ui.scanMode.value === 'auto' || ui.video.readyState < 2 || !ui.helpPanel.hidden) return false;
   message();
   prepareSound();
+  // A press is a new aim: in the dark, the automatic lamp lights first, then the reading starts.
+  state.torchIdle = null;
+  state.scanActivityAt = performance.now();
+  if (autoLampWanted(state.lightAdvice)) {
+    // Only on the same camera: stopped or replaced meanwhile, the press is void.
+    const { cameraToken: token, cameraController: controller } = state;
+    void lightAutoLamp().then(() => {
+      if (state.cameraToken === token && state.cameraController === controller) triggerManualScan();
+    });
+    return true;
+  }
   void manualScanner.trigger({ timeoutMs: Number(ui.manualTimeout.value) });
   return true;
 }
@@ -1443,7 +1712,6 @@ function renderTorchButton(description = state.cameraController?.describe()) {
   const available = Boolean(control && !control.disabled);
   ui.torchToggle.disabled = !available || state.cameraApplying || Boolean(manualScanner?.isBusy);
   ui.torchToggle.setAttribute('aria-pressed', String(on));
-  ui.torchLabel.textContent = on ? 'Allumée' : 'Lampe';
   const label = !description?.active ? 'Active la caméra pour utiliser la lampe'
     : !available ? 'Lampe indisponible pour cette caméra ou ce navigateur'
       : on ? 'Éteindre la lampe' : 'Allumer la lampe';
@@ -1622,9 +1890,22 @@ function renderCameraSettings(description = state.cameraController?.describe()) 
   }
 }
 
-async function applyCameraSetting(key, value) {
+/** source « auto »: the automatic lamp. Anything else comes from the user. */
+async function applyCameraSetting(key, value, source = 'user') {
   const controller = state.cameraController;
   if (!controller || state.cameraApplying) return;
+  if (source !== 'auto' && (key === 'torch' || key === 'reset')) {
+    // A lamp lit by hand stays lit; put out by hand, the automatic lamp leaves
+    // it out for this session. « Réglages de départ » rearms it, as at the start.
+    state.torchAuto = false;
+    state.torchIdle = null;
+    state.torchUserOff = key === 'torch' && value === false;
+  }
+  if (source !== 'auto' && (key === 'focusMode' || key === 'focusDistance' || key === 'reset')) {
+    // A focus chosen by hand is not undone by the return to continuous focus after a tap.
+    clearTimeout(state.focusTimer);
+    state.focusTimer = 0;
+  }
   const focused = document.activeElement;
   state.cameraApplying = true;
   manualScanner?.cancel();
@@ -1633,10 +1914,17 @@ async function applyCameraSetting(key, value) {
   try {
     if (key === 'reset') await controller.reset();
     else await controller.set(key, value);
-    if (controller === state.cameraController) toast(key === 'reset' ? 'Réglages de départ restaurés'
-      : key === 'torch' ? (value ? 'Lampe allumée' : 'Lampe éteinte') : 'Réglage caméra appliqué');
+    // « Lampe automatique » unticked during its change: the lamp goes back as it was then.
+    const undone = source === 'auto' && !ui.autoTorch.checked && controller === state.cameraController;
+    if (undone) await controller.set('torch', !value);
+    if (controller === state.cameraController && !undone) toast(key === 'reset' ? 'Réglages de départ restaurés'
+      : key !== 'torch' ? 'Réglage caméra appliqué'
+        : source === 'auto' ? (value ? 'Lampe allumée : image sombre' : 'Lampe éteinte : rien à lire')
+          : value ? 'Lampe allumée' : 'Lampe éteinte');
   } catch (error) {
     if (controller === state.cameraController) {
+      // Refused: the automatic lamp stops trying for this session; the advice still offers it.
+      if (source === 'auto') { state.torchAuto = false; state.torchUserOff = true; }
       message(error?.message || 'La caméra a refusé ce réglage ; ses valeurs actuelles ont été conservées.', 'warning');
     }
   } finally {
@@ -1645,8 +1933,15 @@ async function applyCameraSetting(key, value) {
       renderCameraSettings();
       setControls();
       const target = $(key === 'reset' ? 'resetCameraSettings' : `camera-${key}`);
-      if (workspace?.screen === 'settings') target?.focus({ preventScroll: true });
-      else if (focused === ui.torchToggle && !ui.manualScan.hidden && !ui.manualScan.disabled) ui.manualScan.focus({ preventScroll: true });
+      const active = document.activeElement;
+      const lost = !active || active === document.body || !active.isConnected || Boolean(active.closest('[hidden]'));
+      if (workspace?.screen === 'settings') {
+        // The automatic lamp also goes out there: the keyboard stays on the control it was on, redrawn.
+        if (source !== 'auto') target?.focus({ preventScroll: true });
+        else if (lost && focused?.id) $(focused.id)?.focus({ preventScroll: true });
+      } else if (focused === ui.torchToggle && !ui.manualScan.hidden && !ui.manualScan.disabled) ui.manualScan.focus({ preventScroll: true });
+      // Asked from the advice pill, gone meanwhile while Scanner was off: the keyboard goes to Scanner.
+      else if (focused === ui.scanAdviceAction && lost && isScannerSurface()) focusScannerButton();
     }
   }
 }
@@ -1665,6 +1960,19 @@ function releaseCamera(update = true) {
   state.cameraController = null;
   state.cameraApplying = false;
   state.cameraControlPage = 0;
+  clearTimeout(state.qualityTimer);
+  clearTimeout(state.focusTimer);
+  state.qualityTimer = 0;
+  state.torchAuto = false;
+  state.torchRelit = false;
+  state.torchLitAt = 0;
+  state.torchUserOff = false;
+  state.torchIdle = null;
+  state.scanActivityAt = 0;
+  state.lightAdvice = null;
+  state.focusedAt = 0;
+  advisor.reset();
+  renderAdvice(null);
   clearZoom();
   state.visibleCodes.clear();
   if (state.stream) for (const track of state.stream.getTracks()) track.stop();
@@ -1744,14 +2052,17 @@ async function startCamera() {
     stream = await navigator.mediaDevices.getUserMedia({ video: constraints, audio: false });
     if (token !== state.cameraToken) { stream.getTracks().forEach((track) => track.stop()); return; }
     state.stream = stream;
+    // Show the video before it starts: WebKit sizes a video that starts
+    // playing while hidden from a stale box, and keeps it small afterwards.
+    ui.video.hidden = false;
     ui.video.srcObject = stream;
     await ui.video.play();
     if (token !== state.cameraToken) { stream.getTracks().forEach((track) => track.stop()); return; }
     state.starting = false;
     state.running = true;
     state.seen.clear();
-    ui.video.hidden = false;
     ui.emptyState.hidden = true;
+    relayoutVideo();
     status('Préparation de la caméra…', 'loading');
     const track = stream.getVideoTracks()[0];
     const controller = createCameraController(track);
@@ -1775,6 +2086,7 @@ async function startCamera() {
       state.cameraApplying = false;
       renderCameraSettings();
       beginCameraReading();
+      scheduleQualityCheck();
     }
   } catch (error) {
     if (stream) stream.getTracks().forEach((track) => track.stop());
@@ -1813,7 +2125,11 @@ async function scanFrame(token, cycle) {
         ui.scanMetrics.textContent = `${size.width} × ${size.height} · analyse ${Math.round(performance.now() - started)} ms`;
         let accepted = false;
         for (const result of results) accepted = acceptResult(result, 'camera') || accepted;
-        if (accepted) confirmCameraScan();
+        // Only a reading keeps the automatic lamp lit: a code left in view, already read, does not.
+        if (accepted) {
+          state.scanActivityAt = performance.now();
+          confirmCameraScan();
+        }
         // In automatic mode a new empty view rearms the guide. A code still in
         // view must neither redraw its old outline nor repeat the confirmation.
         else if (!results.length) state.scanValidated = false;
@@ -2342,12 +2658,16 @@ function bindEvents() {
   document.addEventListener('click', (event) => {
     const button = event.target.closest('[data-action]');
     if (!button || button.disabled) return;
-    const control = { 'start-camera': ui.startCamera, 'stop-camera': ui.stopCamera, 'import-image': ui.importImage }[button.dataset.action];
+    if (button.dataset.action === 'stop-camera') {
+      if (captureActive()) stopAll();
+      return;
+    }
+    const control = { 'start-camera': ui.startCamera, 'import-image': ui.importImage }[button.dataset.action];
     if (control && !control.disabled) control.click();
   });
   ui.startCamera.addEventListener('click', () => { void prepareSound(); void startCamera(); });
   ui.autoPause.addEventListener('click', toggleAutoPause);
-  ui.stopCamera.addEventListener('click', stopAll);
+  ui.cameraToggle.addEventListener('click', toggleCamera);
   ui.manualScan.addEventListener('click', triggerManualScan);
   ui.scanModeManual.addEventListener('click', () => changeScanMode('manual'));
   ui.scanModeAuto.addEventListener('click', () => changeScanMode('auto'));
@@ -2355,8 +2675,10 @@ function bindEvents() {
   ui.manualTimeout.addEventListener('change', savePreferences);
   ui.torchToggle.addEventListener('click', () => {
     const control = state.cameraController?.describe().controls.find((entry) => entry.key === 'torch');
-    if (control && !control.disabled && !ui.torchToggle.disabled) void applyCameraSetting('torch', !control.value);
+    if (!control || control.disabled || ui.torchToggle.disabled) return;
+    void applyCameraSetting('torch', !control.value);
   });
+  ui.scanAdviceAction.addEventListener('click', followAdvice);
   ui.scanShortcut.addEventListener('change', () => {
     if (ui.scanShortcut.value === 'custom' && !state.customShortcut) {
       ui.scanShortcut.value = state.shortcutSelection;
@@ -2389,7 +2711,9 @@ function bindEvents() {
   ui.densityPreference.addEventListener('change', () => { workspace.applyDensity(ui.densityPreference.value); savePreferences(); });
   ui.video.addEventListener('resize', updateScanGuide);
   watchPinch(ui.viewport, { start: beginZoom, change: changeZoom, end: endZoom });
+  watchTapFocus();
   for (const type of ['loadedmetadata', 'resize', 'playing']) ui.video.addEventListener(type, relayoutVideo);
+  // Watch the preview, not the video: the nudge resizes the video, and would call itself forever.
   if ('ResizeObserver' in window) new ResizeObserver(relayoutVideo).observe(ui.viewport);
   followKeyboard();
   ui.zoomReset.addEventListener('click', resetZoom);
@@ -2520,7 +2844,7 @@ function bindEvents() {
   });
   ui.helpToggle.addEventListener('click', () => toggleHelp());
   ui.closeHelp?.addEventListener('click', () => toggleHelp(false));
-  for (const control of [ui.formatSelect, ui.autoCopy, ui.copyMode, ui.beepEnabled, ui.keepHistory, ui.tryHarder].filter(Boolean)) {
+  for (const control of [ui.formatSelect, ui.autoCopy, ui.copyMode, ui.beepEnabled, ui.keepHistory, ui.tryHarder, ui.autoTorch].filter(Boolean)) {
     control.addEventListener('change', () => {
       savePreferences();
       if (control === ui.keepHistory) applyMemorySetting();
@@ -2530,6 +2854,12 @@ function bindEvents() {
         state.detectionRevision += 1; ui.overlayCanvas.hidden = true;
       }
       if (control === ui.formatSelect) { state.seen.clear(); state.visibleCodes.clear(); }
+      if (control === ui.autoTorch) {
+        // Unticked, the option leaves a lit lamp lit, now in the user's hands; ticked again, it starts afresh.
+        state.torchAuto = false;
+        state.torchIdle = null;
+        state.torchUserOff = false;
+      }
     });
   }
   document.addEventListener('keydown', (event) => {

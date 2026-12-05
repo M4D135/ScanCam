@@ -1,10 +1,20 @@
-# Validation de ScanCam 1.7.2
+# Validation de ScanCam 1.7.3
+
+État de qualification du **5 décembre 2026** (1.7.3). Lampe automatique qui s’allume dans le noir et s’éteint quand elle ne sert plus, pastille de conseil (lampe, mise au point), mise au point au toucher sur Android, lampe et zoom ensemble sur iPhone. Voir la première section.
 
 État de qualification du **4 décembre 2026** (1.7.2). Sur téléphone, l’écran Scanner prend un aspect de verre translucide, le gros bouton est moins haut et l’aperçu plus grand ; sur iPhone, l’image de la caméra est redessinée à pleine taille quand l’aperçu ou le flux change de taille. Voir la première section.
 
 État de qualification du **4 décembre 2026**. La version 1.7.0 ajoute le zoom au pincement sur l’aperçu et place le dernier code lu en bas de l’aperçu, ou en haut au choix ; voir sa section. Les sections suivantes reprennent les qualifications précédentes.
 
 État de qualification du **3 décembre 2026**. La version 1.6.0 remplace l’historique par des listes et un journal, et affiche le résultat sous l’aperçu au lieu d’un écran séparé. Cette qualification porte sur le **lecteur web** ; l’APK 1.6.0 sera compilé et qualifié après la revue de la maquette. Les qualifications antérieures ci-dessous restent attachées à leur version et à leur date.
+
+## Qualification 1.7.3 (lecteur web, iPhone) — 5 décembre 2026
+
+- `npm test` : 146 tests réussis, 1 ignoré. Les tests de la caméra simulent WebKit (un seul groupe de réglages appliqué, groupe ignoré en entier), une lampe éteinte par la chaleur, une coupure brève de la lampe pendant un zoom et une mise au point ignorée.
+- Chrome sans écran (macOS), caméra et vidéo simulées, comportements iPhone et Android : 24 scénarios réussis (zoom, lampe, lampe automatique, pastille, mise au point au toucher, clavier). Lampe automatique : allumage dans le noir, extinction après 15 s sans lecture (y compris dans Réglages) et à la Pause, rallumage à l’appui sur Scanner, à Reprendre ou une seule fois quand on vise ailleurs, lampe allumée ou éteinte à la main respectée. Les 7 scénarios des derniers correctifs échouent sur la version précédente.
+- Mise en page de la barre d’outils mesurée de 320 à 1280 px de large, lampe allumée et éteinte : aucun débordement ni libellé coupé.
+- Code relu par ChatGPT en deux passes ; chaque remarque vérifiée dans le code avant correction.
+- iPhone réel : builds précédentes installées et essayées pendant la mise au point ; la build finale (10719) n’a pas pu être installée, l’iPhone n’étant pas joignable. Android réel (Galaxy A18) : essai prévu, non encore fait. Aucun essai sur téléphone n’est revendiqué pour cette build.
 
 ## Qualification 1.7.2 (lecteur web et iPhone) — 4 décembre 2026
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DIGITAL_ZOOM_MAX, digitalCrop, digitalLevel, cameraZoomValue, zoomLabel, watchPinch,
+  DIGITAL_ZOOM_MAX, digitalCrop, digitalLevel, cameraZoomValue, zoomBase, zoomLabel, watchPinch,
 } from '../src/pinch-zoom.js';
 
 test('without enlargement the whole frame is analysed', () => {
@@ -112,4 +112,17 @@ test('a trackpad pinch (ctrl + wheel) zooms; a plain wheel is left alone', async
   assert.ok(first.defaultPrevented, 'the page itself is not zoomed');
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.deepEqual(calls, ['start', 1.649, 2.718, 'end']);
+});
+
+test('×1 is the main lens, even when the camera can widen to ×0,5', () => {
+  // iPhone triple camera as WebKit reports it: ultra wide at 0.5, main lens at 1.
+  assert.equal(zoomBase({ min: 0.5, max: 10, value: 1 }), 1);
+  assert.equal(zoomBase({ min: 1, max: 8 }), 1);
+  // A camera whose range starts above 1 keeps its own start as ×1.
+  assert.equal(zoomBase({ min: 2, max: 8 }), 2);
+  // A range entirely below 1 has no main lens to refer to.
+  assert.equal(zoomBase({ min: 0.5, max: 0.9 }), 0.5);
+  assert.equal(zoomBase({}), 1);
+  assert.equal(zoomBase(null), 1);
+  assert.equal(zoomLabel(1 / zoomBase({ min: 0.5, max: 10 })), '×1,0');
 });

@@ -46,6 +46,17 @@ export function cameraZoomValue(control, value) {
   return next;
 }
 
+/**
+ * Camera zoom shown as ×1. A camera made of several lenses can advertise a
+ * range that starts below 1 (×0,5 for the ultra wide lens of an iPhone triple
+ * camera); its ×1 stays the usual view of the main lens.
+ */
+export function zoomBase(control) {
+  const { min, max } = control || {};
+  if (!(min > 0)) return 1;
+  return min < 1 && max >= 1 ? 1 : min;
+}
+
 /** « ×2,5 » relative to the widest view. */
 export function zoomLabel(value, base = 1) {
   const ratio = base > 0 && Number.isFinite(value) ? value / base : 1;

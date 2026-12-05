@@ -258,7 +258,8 @@ test('a fulfilled but ignored hardware request is reported as failure rather tha
   const track = new FakeTrack({ apply: () => {} });
   const controller = createCameraController(track);
   await assert.rejects(controller.set('zoom', 2), /n’a pas confirmé/u);
-  assert.equal(track.getConstraints().advanced.at(-1).zoom, 2, 'requested value is not the actual value');
+  // The previous constraints are asked again: the ignored value does not stay on the track.
+  assert.ok(!(track.getConstraints().advanced || []).some((set) => set.zoom === 2));
   assert.equal(control(controller.describe(), 'zoom').value, 1);
   track.apply = (constraints, camera) => camera.applyHardware(constraints);
   await controller.set('brightness', 55);
@@ -333,4 +334,233 @@ test('destroying or ending a track cancels queued changes and suppresses stale c
     assert.equal(controller.describe().active, false);
     assert.equal(track.readyState, stop === 'destroy' ? 'live' : 'ended', 'the owner remains responsible for stopping its track');
   }
+});
+
+test('a tap focuses on a point where the browser allows it, and keeps the other settings', async () => {
+  const track = new FakeTrack({ caps: { ...capabilities, focusMode: ['manual', 'single-shot', 'continuous'] } });
+  const supported = { focusMode: true, zoom: true, torch: true, pointsOfInterest: true };
+  const controller = createCameraController(track, { supportedConstraints: supported });
+  assert.equal(controller.describe().pointFocus, true);
+  await controller.set('zoom', 2);
+  await controller.focusAt(0.25, 1.4);
+  const last = track.calls.at(-1);
+  assert.equal(last.advanced.length, 1);
+  const [entry] = last.advanced;
+  assert.deepEqual(entry.pointsOfInterest, [{ x: 0.25, y: 1 }]);
+  assert.equal(entry.focusMode, 'single-shot');
+  // The zoom chosen before stays imposed, in the same set.
+  assert.equal(entry.zoom, 2);
+  assert.equal(last.deviceId.exact, 'mock-device-private');
+  // Back to continuous focus on the centre: one point only, never stacked.
+  await controller.focusAt(0.5, 0.5, { mode: 'continuous' });
+  const centre = track.calls.at(-1).advanced;
+  assert.equal(centre.length, 1);
+  assert.deepEqual(centre[0].pointsOfInterest, [{ x: 0.5, y: 0.5 }]);
+  assert.equal(centre[0].focusMode, 'continuous');
+  // A zoom change afterwards keeps the point.
+  await controller.set('zoom', 3);
+  assert.ok(track.calls.at(-1).advanced.some((block) => block.pointsOfInterest));
+});
+
+test('no point focus without browser support or an automatic focus mode; a refusal is reported', async () => {
+  const plain = createCameraController(new FakeTrack(), { supportedConstraints: { focusMode: true, zoom: true } });
+  assert.equal(plain.describe().pointFocus, false);
+  await assert.rejects(plain.focusAt(0.5, 0.5), { name: 'NotSupportedError' });
+  const manualOnly = createCameraController(new FakeTrack({ caps: { ...capabilities, focusMode: ['manual'] } }),
+    { supportedConstraints: { focusMode: true, pointsOfInterest: true } });
+  assert.equal(manualOnly.describe().pointFocus, false);
+  // iPhone (WebKit): no pointsOfInterest in the supported constraints.
+  assert.equal(describeCamera(new FakeTrack(), { supportedConstraints: { focusMode: true, zoom: true, torch: true } }).pointFocus, false);
+  const refusing = new FakeTrack({ apply: async () => { throw Object.assign(new Error('no'), { name: 'OverconstrainedError' }); } });
+  const controller = createCameraController(refusing, { supportedConstraints: { focusMode: true, pointsOfInterest: true } });
+  assert.equal(controller.describe().pointFocus, true);
+  await assert.rejects(controller.focusAt(0.1, 0.9), { name: 'OverconstrainedError' });
+  // The queue stays usable after a refusal.
+  refusing.apply = null;
+  await controller.focusAt(0.1, 0.9);
+  assert.deepEqual(refusing.calls.at(-1).advanced.at(-1).pointsOfInterest, [{ x: 0.1, y: 0.9 }]);
+});
+
+const pointCaps = { ...capabilities, focusMode: ['manual', 'single-shot', 'continuous'] };
+const pointSupport = { focusMode: true, zoom: true, torch: true, pointsOfInterest: true };
+
+test('a tap the camera drops gives the zoom back and is not recorded', async () => {
+  // The set holding the point is dropped whole; what is no longer asked goes back to its default.
+  const track = new FakeTrack({ caps: pointCaps, apply: (constraints, camera) => {
+    camera.settings.zoom = defaults.zoom;
+    camera.applyHardware({ ...constraints, advanced: (constraints.advanced || []).filter((set) => !set.pointsOfInterest) });
+  } });
+  const controller = createCameraController(track, { supportedConstraints: pointSupport });
+  await controller.set('zoom', 2);
+  await assert.rejects(controller.focusAt(0.2, 0.2), { name: 'NotSupportedError', message: /n’a pas appliqué ce point/u });
+  assert.equal(track.settings.zoom, 2, 'the zoom is asked again');
+  assert.ok(!(track.calls.at(-1).advanced || []).some((set) => set.pointsOfInterest), 'the point is not kept');
+  await controller.set('zoom', 3);
+  assert.equal(track.settings.zoom, 3);
+  assert.ok(!(track.calls.at(-1).advanced || []).some((set) => set.pointsOfInterest), 'nor carried into the next edit');
+  controller.destroy();
+});
+
+test('a lamp the phone put out sinks neither the next zoom nor a tap', async () => {
+  // A hot phone puts the lamp out; WebKit then drops any set that still asks for it.
+  let hot = false;
+  const track = new FakeTrack({ caps: pointCaps, apply: (constraints, camera) => {
+    if (hot && (constraints.advanced || []).some((set) => set.torch === true)) return;
+    camera.applyHardware(constraints);
+  } });
+  const controller = createCameraController(track, { supportedConstraints: pointSupport });
+  await controller.set('torch', true);
+  hot = true;
+  track.settings.torch = false;
+  const after = await controller.set('zoom', 2);
+  assert.deepEqual([track.settings.zoom, track.settings.torch], [2, false], 'the zoom applies at the first try');
+  assert.equal(control(after, 'torch').value, false);
+  assert.ok(track.calls.at(-1).advanced.every((set) => set.torch !== true), 'the lamp is no longer asked');
+  // Same for a tap, the lamp being lit again and put out again.
+  hot = false;
+  await controller.set('torch', true);
+  hot = true;
+  track.settings.torch = false;
+  await controller.focusAt(0.3, 0.6);
+  const [entry] = track.calls.at(-1).advanced;
+  assert.deepEqual([entry.pointsOfInterest, entry.torch, entry.zoom], [[{ x: 0.3, y: 0.6 }], false, 2]);
+  controller.destroy();
+});
+
+test('a lamp off for a moment during a zoom stays asked; one the phone put out does not come back by surprise', async () => {
+  // Chrome-like: each value applies on its own. First the lamp blinks off for 60 ms while zooming.
+  let hot = false;
+  let blink = false;
+  const track = new FakeTrack({ apply: (constraints, camera) => {
+    camera.applyHardware({ ...constraints, advanced: (constraints.advanced || []).map((set) => (hot ? { ...set, torch: false } : set)) });
+    if (blink) {
+      camera.settings.torch = false;
+      setTimeout(() => { camera.settings.torch = true; }, 60);
+    }
+  } });
+  const controller = createCameraController(track);
+  await controller.set('torch', true);
+  blink = true;
+  await controller.set('zoom', 2);
+  blink = false;
+  await controller.set('zoom', 3);
+  assert.deepEqual([track.settings.zoom, track.settings.torch], [3, true], 'a short blink is not taken for a lamp gone out');
+  assert.equal(track.calls.at(-1).advanced[0].torch, true);
+  // Then the phone puts the lamp out (heat) and ignores it while hot; the zoom still applies.
+  hot = true;
+  track.settings.torch = false;
+  await controller.set('zoom', 2);
+  hot = false;
+  await controller.set('zoom', 3);
+  assert.deepEqual([track.settings.zoom, track.settings.torch], [3, false], 'once cooled, a zoom does not light it again');
+  controller.destroy();
+});
+
+test('a tap the camera ignores without a trace is not recorded: the focus mode tells', async () => {
+  // The set holding the point is dropped whole and nothing moves, zoom and lamp included.
+  const track = new FakeTrack({ caps: pointCaps, apply: (constraints, camera) => {
+    if (!(constraints.advanced || []).some((set) => set.pointsOfInterest)) camera.applyHardware(constraints);
+  } });
+  const controller = createCameraController(track, { supportedConstraints: pointSupport });
+  await controller.set('zoom', 2);
+  await assert.rejects(controller.focusAt(0.2, 0.2), { name: 'NotSupportedError', message: /n’a pas appliqué ce point/u });
+  await controller.set('zoom', 3);
+  assert.equal(track.settings.zoom, 3, 'the next zoom is not sunk by the point');
+  assert.ok(!(track.calls.at(-1).advanced || []).some((set) => set.pointsOfInterest));
+  controller.destroy();
+});
+
+test('a tap on a camera that does not report its focus mode is not carried into later requests', async () => {
+  const track = new FakeTrack({ caps: pointCaps });
+  const read = track.getSettings.bind(track);
+  track.getSettings = () => { const settings = read(); delete settings.focusMode; return settings; };
+  const controller = createCameraController(track, { supportedConstraints: pointSupport });
+  await controller.focusAt(0.7, 0.3);
+  assert.deepEqual(track.calls.at(-1).advanced.at(-1).pointsOfInterest, [{ x: 0.7, y: 0.3 }], 'the point is asked');
+  await controller.set('zoom', 2);
+  assert.ok(!(track.calls.at(-1).advanced || []).some((set) => set.pointsOfInterest), 'but not carried, being unconfirmed');
+  controller.destroy();
+});
+
+test('a lamp gone out, in a dropped set that took the zoom along, does not cost the zoom', async () => {
+  // WebKit-like: a set still asking for the lamp of a hot phone is dropped, and the zoom goes back to its default.
+  let hot = false;
+  const track = new FakeTrack({ caps: pointCaps, apply: (constraints, camera) => {
+    if (hot && (constraints.advanced || []).some((set) => set.torch === true)) {
+      Object.assign(camera.settings, { zoom: defaults.zoom, torch: false });
+      return;
+    }
+    camera.applyHardware(constraints);
+  } });
+  const controller = createCameraController(track, { supportedConstraints: pointSupport });
+  await controller.set('zoom', 2);
+  await controller.set('torch', true);
+  hot = true;
+  await controller.focusAt(0.4, 0.4);
+  assert.deepEqual([track.settings.zoom, track.settings.torch, track.settings.focusMode], [2, false, 'single-shot'],
+    'the tap applies, with the zoom kept and the lamp left out');
+  await controller.set('zoom', 3);
+  assert.deepEqual([track.settings.zoom, track.settings.torch], [3, false], 'the next zoom at the first try');
+  controller.destroy();
+});
+
+test('busy() is true while a request is queued or under way', async () => {
+  let release;
+  const track = new FakeTrack({ apply: (constraints, camera) => new Promise((resolve) => {
+    release = () => { camera.applyHardware(constraints); resolve(); };
+  }) });
+  const controller = createCameraController(track);
+  assert.equal(controller.busy(), false);
+  const pending = controller.set('zoom', 2);
+  assert.equal(controller.busy(), true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  release();
+  await pending;
+  assert.equal(controller.busy(), false);
+  controller.destroy();
+});
+
+test('« Réglages de départ » after a tap gives back the starting focus, without the point', async () => {
+  const track = new FakeTrack({ caps: pointCaps });
+  const controller = createCameraController(track, { supportedConstraints: pointSupport });
+  await controller.focusAt(0.2, 0.8);
+  assert.equal(track.settings.focusMode, 'single-shot');
+  await controller.reset();
+  assert.equal(track.settings.focusMode, 'continuous');
+  assert.ok(!(track.calls.at(-1).advanced || []).some((set) => set.pointsOfInterest), 'the point is dropped');
+  controller.destroy();
+});
+
+test('every setting stays in one advanced set: WebKit (iPhone) applies only the first one', async () => {
+  const track = new FakeTrack({ apply: (constraints, camera) => {
+    camera.applyHardware({ ...constraints, advanced: (constraints.advanced || []).slice(0, 1) });
+  } });
+  const controller = createCameraController(track);
+  await controller.set('zoom', 2);
+  await controller.set('torch', true);
+  assert.deepEqual([track.settings.zoom, track.settings.torch], [2, true], 'the lamp after a zoom');
+  await controller.set('zoom', 3);
+  assert.deepEqual([track.settings.zoom, track.settings.torch], [3, true], 'a zoom with the lamp on');
+  assert.equal(track.constraints.advanced.length, 1);
+  await controller.set('torch', false);
+  await controller.set('zoom', 1);
+  assert.deepEqual([track.settings.zoom, track.settings.torch], [1, false]);
+  controller.destroy();
+});
+
+test('a setting the camera ignores does not take the others with it', async () => {
+  // The lamp is unavailable (a hot phone): a set asking for it is dropped whole,
+  // and the hardware goes back to its defaults for what is no longer asked.
+  const track = new FakeTrack({ apply: (constraints, camera) => {
+    for (const key of ['zoom', 'torch']) camera.settings[key] = defaults[key];
+    camera.applyHardware({ ...constraints, advanced: (constraints.advanced || []).filter((set) => set.torch !== true) });
+  } });
+  const controller = createCameraController(track);
+  await controller.set('zoom', 2);
+  await assert.rejects(controller.set('torch', true), /n’a pas confirmé/u);
+  assert.deepEqual([track.settings.zoom, track.settings.torch], [2, false], 'the zoom is asked again');
+  assert.equal(control(controller.describe(), 'zoom').value, 2);
+  await controller.set('zoom', 3);
+  assert.equal(track.settings.zoom, 3, 'the refused lamp is not asked again with the next edit');
+  controller.destroy();
 });

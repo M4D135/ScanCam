@@ -39,8 +39,9 @@ défilement global des pages, sur PC comme sur mobile.
 Scanner donne la place à l'aperçu et à un seul gros bouton, toujours au même
 endroit en bas, sous le pouce : Activer la caméra, puis Scanner en Manuel,
 ou Pause / Reprendre en Auto. Les commandes secondaires sont en haut, loin du
-pouce : Manuel / Auto, Image, Lampe et Arrêter. Sous le gros bouton :
-le dernier code lu et sa liste. Téléphone en paysage (grands
+pouce, et ne bougent pas : Manuel / Auto, Image, le bouton caméra (lecture
+caméra éteinte, Arrêter quand elle tourne) et, dans le coin, Lampe. Sous le
+gros bouton : le dernier code lu et sa liste. Téléphone en paysage (grands
 téléphones compris), l'aperçu passe à gauche, les commandes sur une ligne
 et le gros bouton à droite.
 Sur PC, la colonne de droite montre la liste active : ses compteurs, ses
@@ -114,11 +115,32 @@ confirmées ; une commande refusée ou ignorée est signalée. Attendre la fin
 d'une recherche manuelle ou d'un réglage en cours pour le basculer.
 Arrêter ou remplacer la caméra libère sa piste vidéo et son éclairage.
 Un flash physique ne garantit pas que le navigateur puisse le commander.
+Le bouton Lampe est plus large que ses voisins : jaune ambré quand la lampe
+peut s'allumer, jaune plein quand elle est allumée (icône seule sur un petit
+téléphone).
+Quand l'image reste sombre, la lampe s'allume seule (option Lampe
+automatique, activée par défaut dans Réglages > Lecture). Elle s'éteint quand
+elle ne sert plus : à la Pause du mode Auto, ou après 15 secondes sans code
+lu ni appui sur Scanner, même dans Réglages. Elle se rallume à l'appui sur
+Scanner, à Reprendre, au code lu suivant, ou quand on vise autre chose (une
+fois tant que rien n'est lu) ; sinon la pastille en bas de l'aperçu propose
+de la rallumer. Allumée à la main, elle reste allumée. Éteinte à la main,
+elle reste éteinte jusqu'à l'arrêt de la caméra, Réglages de départ ou une
+nouvelle coche de l'option, ou jusqu'à Allumer la lampe dans la pastille,
+qui relance la lampe automatique. La puissance de la lampe n'est pas réglable.
 
 Écarter deux doigts sur l'aperçu zoome (pincement du pavé tactile sur PC).
 Le zoom de la caméra est utilisé quand le navigateur l'expose ; sinon l'image
 est agrandie à l'écran jusqu'à ×4 et seule la partie visible est analysée.
-La pastille ×2,0 indique le zoom ; la toucher revient à la vue entière.
+La pastille ×2,0 indique le zoom ; la toucher revient à ×1. Sur iPhone, ×1
+est l'objectif principal ; l'ultra grand-angle (×0,5) se choisit dans
+Réglages > Commandes.
+
+Si l'image reste floue, la pastille le signale. Sur Android, toucher l'aperçu
+fait la mise au point à cet endroit (un carré jaune le montre) ; le bouton
+Mise au point la refait au centre. Sur iPhone, ou si l'image reste floue,
+reculer un peu : chaque objectif a une distance minimale de mise au point.
+Pour un petit code, reculer et zoomer plutôt qu'approcher le téléphone.
 
 Réglages > Caméra permet de choisir la source vidéo, la résolution et la
 cadence. Full HD est proposé au départ. Les informations de capture indiquent
@@ -132,7 +154,8 @@ les valeurs de départ de cette session caméra.
 LECTURE, SON ET AFFICHAGE
 
 Dans Réglages > Lecture, choisir le format, le profil de lecture,
-la zone de recherche du mode Auto et l'option Lecture renforcée.
+la zone de recherche du mode Auto, l'option Lecture renforcée et la Lampe
+automatique.
 Essayer Précision pour une petite étiquette. Les profils Équilibré et Précision
 renforcent aussi le contraste local des étiquettes pâles ; conserver Lecture
 renforcée activée pour ces codes. Une image floue ou masquée par un reflet
