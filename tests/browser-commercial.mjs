@@ -463,6 +463,25 @@ try {
       await noOverflow(page, 'English files dialog in light theme');
       await screenshot(page, 'simulated-english-light-files.png', 'Actual English export interface in light theme; fictional inventory and simulated native services');
     });
+    await check('Collapsed navigation keeps translated accessible names and code count at 100 and 200 percent text size', async () => {
+      await closeDialog(page);
+      const before = await rawSnapshot(page);
+      await page.setViewportSize({ width: 1032, height: 900 });
+      for (const scale of ['100', '200']) {
+        await settings(page, 'appearance'); await page.locator('#uiScale').selectOption(scale);
+        assert.equal(await page.locator('#navListsLabel').isVisible(), false, 'The regression must exercise an icon-only navigation rail.');
+        const navigation = page.getByRole('navigation', { name: 'ScanCam screens', exact: true });
+        await navigation.getByRole('button', { name: 'Lists 2', exact: true }).click();
+        assert.equal(await page.locator('html').getAttribute('data-screen'), 'lists');
+        await navigation.getByRole('button', { name: 'Scan', exact: true }).click();
+        assert.equal(await page.locator('html').getAttribute('data-screen'), 'scanner');
+        await navigation.getByRole('button', { name: 'Settings', exact: true }).click();
+        assert.equal(await page.locator('html').getAttribute('data-screen'), 'settings');
+      }
+      await settings(page, 'appearance'); await page.locator('#uiScale').selectOption('100');
+      await page.setViewportSize({ width: 390, height: 844 });
+      assert.equal(await rawSnapshot(page), before);
+    });
     await check('English reload can switch inventory labels and accessibility names back to French without changing data', async () => {
       const before = await rawSnapshot(page);
       await settings(page, 'appearance'); await page.locator('#languageSelect').selectOption('fr');
@@ -476,6 +495,11 @@ try {
       assert.equal(await page.locator('#exportScope option[value="all"]').textContent(), 'Toutes les listes');
       assert.equal(await rawSnapshot(page), before);
       assert.equal(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)).language, PREFS_KEY), 'fr');
+      await closeDialog(page); await page.setViewportSize({ width: 1032, height: 900 });
+      await page.getByRole('navigation', { name: 'Écrans de ScanCam', exact: true })
+        .getByRole('button', { name: 'Listes 2', exact: true }).click();
+      assert.equal(await page.locator('html').getAttribute('data-screen'), 'lists');
+      assert.equal(await rawSnapshot(page), before);
     });
   });
 

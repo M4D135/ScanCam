@@ -7,14 +7,16 @@ Il embarque le même `dist/ScanCam.html` que les autres éditions. Le projet
 cible .NET 10 LTS et Windows 10 version 2004 ou ultérieure, x64 ou ARM64.
 Cette cible de compilation n'est pas une qualification matérielle.
 
-Au dixième passage CI, les deux véritables applications WPF ont démarré
+Au onzième passage CI, les deux véritables applications WPF ont démarré
 sous un jeton standard vérifié, avec WebView2 **158.0.4370.45**, un profil
 temporaire effectif et un port de diagnostic exclusivement loopback.
-**Deux contrôles sur huit ont réussi par édition** ; le troisième s'est
-arrêté sur une relecture `fetch` du pilote interdite par la CSP du document.
-Les réponses du pont, la collecte, l'export et la persistance ne sont donc
-pas encore qualifiés par ce passage. Les captures réelles et cette limite
-sont détaillées ci-dessous.
+**Quatre contrôles sur huit ont réussi par édition** : environnement,
+lancement, document/pont natif réel et collecte manuelle avec relecture.
+Le cinquième atteint le vrai sélecteur Windows, puis le pilote échoue à
+identifier son bouton Annuler. L'annulation, l'export et la persistance
+ne sont donc pas encore qualifiés. Les fenêtres sont désormais capturées
+en entier à **1008 × 704**, sans redimensionnement de pixels ; ce n'est pas
+une preuve de capture au format 1366 × 768.
 
 Au début de ce lot, l'environnement Linux ne possédait ni .NET, ni Windows,
 ni WebView2, ni les outils de signature Windows. Les résultats effectivement
@@ -278,6 +280,20 @@ le même SHA-256 que le fichier publié. Il ne sérialise pas le DOM et ne
 réexécute pas de `fetch` dans la page : la politique livrée
 `connect-src 'none'` reste appliquée, sans désactivation ni interception.
 
+Après l'échec UI Automation de CI11, le pilote consigne les propriétés
+d'au plus 128 boutons, éditeurs et listes combinées du seul dialogue natif
+de ce processus. Il ne relève pas les éléments de la liste de fichiers ou
+les valeurs des champs. Le ciblage exige un contrôle unique, visible et
+activé, par identifiant ou par libellé exact déjà observé (`Save`, `Cancel`,
+`File name:`). Le nom de fichier peut aussi être le seul éditeur du conteneur
+`FileNameControlHost`. Le processus et, lorsqu'il existe, le HWND enfant
+doivent correspondre au dialogue exact. `InvokePattern` reste obligatoire
+pour les boutons, et le champ de nom doit offrir un `ValuePattern` modifiable :
+après saisie, le chemin relu doit être la destination neuve autorisée dans le
+dossier du test. Aucun clic global, raccourci clavier ou appel simulant le
+résultat du sélecteur n'est utilisé. Un diagnostic JSON borné accompagne
+la capture même si la sélection échoue ; cette reprise attend sa relance.
+
 Les rapports se trouvent dans `windows/output/integration/`, avec un
 `summary.json` par édition, les versions observées, empreintes, réponses
 natives et résultats de chaque étape. Le JSON exporté et les PNG sont
@@ -373,6 +389,34 @@ surface WebView2 de **1028 × 749**, fenêtre de **966 × 738** tronquée par
 le bureau (`clipped: true`). Aucune donnée ni réponse native n'est simulée.
 La reprise adapte la fenêtre du test au bureau, sans étirer ces images.
 
+CI11 confirme le contrôle CDP : le document principal chargé contient les
+**1 769 783 octets attendus**, avec le SHA-256 exact de la publication.
+L'origine est HTTPS locale et sécurisée ; `ScanCamHost` est figé, annonce
+Windows et le protocole 2, et échange de vraies réponses natives corrélées.
+Les éditions annoncées correspondent aux deux configurations. Les limites
+fichier/image et les trois MIME sont conformes ; OCR et achats restent
+indisponibles, `owned` est faux et aucun prix n'est fabriqué. L'état natif
+est `discovery` pour l'édition gratuite et `unavailable` pour la variante
+Store non associée.
+
+Le formulaire manuel enregistre puis relit la même fiche deux fois :
+**une fiche, un compteur de deux lectures et deux entrées du journal**,
+avec la série longue commençant par des zéros et la référence `O0I1-DEMO`
+conservées exactement. Le vrai `SaveFileDialog` s'ouvre ensuite. Son image
+montre les boutons `Save` et `Cancel`, mais la sélection initiale fondée
+uniquement sur l'ID UIA `2` échoue ; son rapport ne permet pas de distinguer
+l'absence de cet ID d'une ambiguïté. La reprise décrite ci-dessus observe
+les contrôles et les cible plus précisément.
+
+**Par édition dans CI11 : quatre contrôles réussis, un échoué, trois non
+atteints ; aucun export.** Le bureau mesure **1024 × 768**, la zone de travail
+**1024 × 720** et la fenêtre ajustée **1008 × 704** à la position `(8,8)`.
+Les captures de fenêtre portent `clipped: false` ; la surface WebView2
+mesure **992 × 665**, à l'échelle 1. Cinq PNG par édition sont conservés :
+inventaire et état d'échec en vues WebView2/fenêtre, ainsi que le dialogue
+natif. Les résultats restent ceux d'une VM Windows Server 2025, sans caméra
+physique ni magasin associé.
+
 Un échec du lancement, de l'isolation, du pont, du sélecteur ou de la
 persistance donne un code de sortie non nul. Les artefacts sont à récupérer
 même en cas d'échec.
@@ -402,6 +446,10 @@ Pour la reprise après CI10 : [ressources du document via CDP](https://chromedev
 [directive CSP connect-src](https://www.w3.org/TR/CSP3/#directive-connect-src),
 [SetWindowPos](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowpos)
 et [zone de travail Windows](https://learn.microsoft.com/en-us/dotnet/api/system.windows.forms.screen.workingarea).
+
+Pour le ciblage du dialogue : [portée des AutomationId](https://learn.microsoft.com/en-us/dotnet/framework/ui-automation/use-the-automationid-property),
+[TryGetCurrentPattern](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.trygetcurrentpattern)
+et [IsChild](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-ischild).
 
 ## Validation
 
@@ -506,6 +554,19 @@ Le HTML a été rouvert indépendamment dans les deux publications :
 `362aa8186c202e88c079c48374c1f12d884f39c26a6e0933d468380746c06136`,
 identique à l'empreinte attendue de ce commit. Le changement de pilote
 proposé après cet échec n'affecte ni cette CSP ni les binaires distribués.
+
+Le [onzième passage CI, exécution 47497202618](https://github.com/M4D135/ScanCam/actions/runs/47497202618),
+au commit `b6bdb5ae73e421f6a35acf40777603b71bf6764e`, cible uniquement Windows.
+Les builds, contrôles du protocole et prérequis réussissent. Le job
+`145602904751` atteint le cinquième contrôle et conserve les preuves du
+document, du pont réel, de la collecte et des fenêtres décrites plus haut.
+L'[artefact 15922604859](https://github.com/M4D135/ScanCam/actions/runs/47497202618/artifacts/15922604859)
+a été contrôlé avant extraction bornée : **292 035 862 octets**, SHA-256
+`a8ab1806db5403f5fff909ff484e33682fc98b5d77d10a64d9ac18ebce91c138`.
+Les diagnostics et les dix PNG sont dans `artifacts/ci11-windows/`. Le HTML
+rouvert dans les deux publications reste identique aux **1 769 783 octets**
+et au SHA-256 `362aa8186c202e88c079c48374c1f12d884f39c26a6e0933d468380746c06136`
+attendus, également retrouvés par le contrôle du document exécuté via CDP.
 
 ### Archives locales du candidat, reconstruites le 4 décembre 2026
 

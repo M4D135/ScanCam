@@ -111,7 +111,7 @@ for (const edition of editions) {
   const executable = join(publish, 'ScanCam.exe');
   const summary = {
     format: 'scancam-windows-native-smoke/v1', startedAt: new Date().toISOString(), commit, edition,
-    appVersion: packageJson.version, runId, status: 'running', cases: [], launches: [], screenshots: [], files: [], pageErrors: [],
+    appVersion: packageJson.version, runId, status: 'running', cases: [], launches: [], screenshots: [], nativeDialogs: [], files: [], pageErrors: [],
     plannedScope: 'Actual Release WPF executable and installed WebView2; real native bridge and file picker; fictional inventory entered through DOM controls. Successful checks are listed individually in cases.',
     simulatedServices: [],
     notVerified: ['physical camera', 'Windows OCR (portable package has no identity)', 'Store purchase or restore', 'MSIX installation or update', 'physical Windows PC', 'ARM64'],
@@ -202,9 +202,18 @@ for (const edition of editions) {
     const destination = join(output, name);
     const screenshotPath = join(output, `${runId}-${mode}-dialog.png`);
     await page.locator('#backupInventory').click();
-    const operation = await native(mode, { ...helperArgs(), OutputDirectory: output, Destination: destination, Screenshot: screenshotPath });
+    let operation;
+    try {
+      operation = await native(mode, { ...helperArgs(), OutputDirectory: output, Destination: destination, Screenshot: screenshotPath }, 60000);
+    } finally {
+      const diagnosticPath = screenshotPath.replace(/\.png$/u, '.json');
+      try {
+        const diagnostic = JSON.parse((await readFile(diagnosticPath, 'utf8')).replace(/^\uFEFF/u, ''));
+        summary.nativeDialogs.push({ path: relative(ROOT, diagnosticPath).replaceAll('\\', '/'), ...diagnostic });
+        if (diagnostic.screenshot) summary.screenshots.push({ ...diagnostic.screenshot, path: diagnostic.screenshot.path ? relative(ROOT, diagnostic.screenshot.path).replaceAll('\\', '/') : undefined, fictionalData: true });
+      } catch (error) { summary.nativeDialogs.push({ action: mode, diagnosticUnavailable: error.message }); }
+    }
     assert.equal(operation.nativeDialog, true);
-    summary.screenshots.push({ ...operation.screenshot, path: operation.screenshot.path ? relative(ROOT, operation.screenshot.path).replaceAll('\\', '/') : undefined, fictionalData: true });
     await page.waitForFunction((key) => window[key].length > 0, observerKey, { timeout: 15000 });
     const replies = await page.evaluate((key) => window[key].splice(0), observerKey);
     assert.equal(replies.length, 1, 'Exactly one correlated native file response is expected.');

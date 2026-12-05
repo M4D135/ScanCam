@@ -2,7 +2,7 @@
 
 ## Résultat et portée
 
-Le parcours natif d’achat du produit non consommable ScanCam a réussi dans **StoreKit Testing local dans Xcode**, lors de CI6 puis de CI7. CI7 exécute ce test seul sur une VM et un simulateur neufs. La répétition CI9 a ensuite échoué pendant la restauration, comme détaillé ci-dessous. Les deux réussites restent rattachées à leurs commits ; elles ne valent pas qualification automatique d’un futur binaire.
+Le parcours natif d’achat du produit non consommable ScanCam a réussi dans **StoreKit Testing local dans Xcode**, lors de CI6 puis de CI7. CI7 exécute ce test seul sur une VM et un simulateur neufs. La répétition CI9 a ensuite échoué pendant la restauration. Après le correctif de fermeture du service, **CI12 valide les deux tests de cycle mais échoue pendant l’achat**, avant la restauration. Les réussites antérieures restent rattachées à leurs commits ; elles ne qualifient pas automatiquement le candidat courant.
 
 Le test appelle directement le service Swift de production `NativePurchases`. Il vérifie l’achat, la fin de transaction, la restauration dans une nouvelle instance du service, puis la réception d’un remboursement simulé et la révocation du droit. La fixture est locale ; son prix **0,01 USD, affiché `$0.01`, est fictif**. Il ne prouve aucun tarif réel, notamment le tarif commercial envisagé de 2,99 €.
 
@@ -39,7 +39,47 @@ La troisième assertion, « unwaited expectation » pour le remboursement, est s
 
 Preuve téléchargée et vérifiée : [artefact 15923005566](https://github.com/M4D135/ScanCam/actions/runs/47495236739/artifacts/15923005566), **65 949 855 octets**, SHA-256 `1021e8042607d7527c3500346954b29b04e6f9a21d29af1b6ee3c60846b9cd9d`. Le journal est `tmp/scancam-ios-storekit.log` ; le xcresult se termine par `Test-ScanCam-2026.12.05_07-41-09-+0000.xcresult`. La [preuve CI7 versionnée](evidence/storekit-ci7.json) reste inchangée et décrit sa propre réussite.
 
-Le correctif postérieur à CI9 ferme les publications et mutations, invalide les générations et garde la finalisation des transactions vérifiées du produit non consommable configuré, même reçues après fermeture. Une garde du pont empêche aussi l’envoi à une page fermée. [NativePurchasesLifecycleTests.swift](../../ios/ScanCamTests/NativePurchasesLifecycleTests.swift) suspend un catalogue, ferme le service puis libère sa réponse afin de vérifier ce cycle. L’attente de remboursement est créée après la restauration et le test local trace désormais l’entrée/sortie du véritable chargeur StoreKit. Les bornes restent inchangées ; ces changements doivent encore passer leur qualification native et ne démontrent pas la résolution du timeout.
+Le correctif postérieur à CI9 ferme les publications et mutations, invalide les générations et garde la finalisation des transactions vérifiées du produit non consommable configuré, même reçues après fermeture. Une garde du pont empêche aussi l’envoi à une page fermée. [NativePurchasesLifecycleTests.swift](../../ios/ScanCamTests/NativePurchasesLifecycleTests.swift) suspend un catalogue, ferme le service puis libère sa réponse afin de vérifier ce cycle. L’attente de remboursement est créée après la restauration et le test local trace désormais l’entrée/sortie du véritable chargeur StoreKit. Les bornes restent inchangées. Les deux tests de cycle passent dans CI12 ; le parcours StoreKit complet reste en échec, comme décrit ci-dessous.
+
+## CI12 : fermeture vérifiée, achat encore en échec
+
+Le [job StoreKit CI12, 145603797036](https://github.com/M4D135/ScanCam/actions/runs/47497492170/job/145603797036), au commit `6d446c2a62ec1fb82d0a05bc3cb4169e090ca11b`, compile les sources corrigées puis échoue : **un test, deux assertions en échec, zéro échec inattendu**, durée XCTest **25,609 s**. La suite va de **09:13:05,735 à 09:13:31,345**, heure de Paris le 5 décembre 2026 ; les journaux bruts restent en UTC.
+
+Les nouvelles traces du chargeur appellent le véritable `Product.products(for:)`. Elles distinguent cette fois le chargement du catalogue de l’appel d’achat :
+
+| Étape observée | Résultat CI12 |
+| --- | --- |
+| Catalogue initial | Produit trouvé, tâche non annulée ; 0,131298 s |
+| État initial | `discovery`, `owned=false`, `source=none`, prix fictif `$0.01` |
+| Catalogue relu avant l’achat | Produit trouvé, tâche non annulée ; 0,069895 s |
+| Dernier événement du service avant timeout | `purchasing`, `owned=false`, `source=none` |
+| Appel complet `purchase()` | Aucun résultat avant l’expiration de l’attente configurée à 20 s |
+| Restauration et remboursement | Non atteints |
+| Nettoyage local | `transactions: []` |
+
+Au timeout, `SKTestSession` contient une transaction du produit `fr.estrasse.scancam.unlock`, identifiant `0`, état brut `1` (`SKPaymentTransactionState.purchased`), sans incident de paiement déclaré, sans attente Ask to Buy et sans remboursement. Le service n’a pourtant pas reçu de résultat d’achat observable : il n’émet ni `purchased` ni `unavailable`. L’application et sa scène sont actives, la fenêtre clé est visible, aucun contrôleur n’est présenté, `disableDialogs=true` et les achats interrompus sont désactivés. L’état d’une transaction locale ne remplace pas le retour complet du service : les assertions sur la vérification `.xcode` et les transactions inachevées n’ont pas été atteintes dans CI12.
+
+**L’attente se situe après le catalogue.** D’après l’ordre du [code d’achat](../../ios/ScanCam/NativePurchases.swift) et des traces, elle précède le retour observable de `Product.purchase()`, la publication `purchased` et la finalisation du chemin d’achat. L’origine de cette attente n’est pas établie. Les six messages génériques XPC `DownloadFailed` présents dans le journal n’identifient pas à eux seuls une erreur StoreKit ni sa cause. Aucun nouveau passage à l’identique, allongement de délai ou achat injecté par `session.buyProduct()` n’a été utilisé pour transformer ce résultat en réussite.
+
+La lecture du démarrage montre aussi un service de l’application créé par `ScannerViewController` avant le chargement de la page, avec son propre observateur `Transaction.updates`. Le message « Page prête, pont actif » précède l’événement de trace `local session configured`. Ce chevauchement avec la préparation de `SKTestSession` mérite un diagnostic ; il ne démontre pas qu’il provoque l’échec. Aucune configuration du schéma ni source de production n’a été modifiée à partir de cette seule hypothèse.
+
+### Tests distincts de fermeture du service
+
+La [suite Swift ordinaire CI12, job 145603797234](https://github.com/M4D135/ScanCam/actions/runs/47497492170/job/145603797234), réussit au même commit : **12 tests effectifs réussis et un test de capture ignoré**, zéro échec. Elle exécute les deux nouveaux tests de cycle :
+
+- `testLateCatalogueCannotPublishAfterClose`, **0,013 s** : un catalogue maintenu en attente reçoit sa réponse après `close()` ; aucun événement ni changement du snapshot n’est autorisé. Les appels ultérieurs d’achat, de restauration et de catalogue ne relancent aucune opération sur ce service fermé.
+- `testClosePreservesExistingLegacyEntitlement`, **0,005 s** : la fermeture répétée conserve le droit hérité et n’émet aucun événement ni chargement de catalogue.
+
+Ces tests apportent une preuve déterministe du comportement de fermeture qu’ils couvrent. Le journal StoreKit CI12 ne contient par ailleurs aucun callback de service après son événement `cleanup`. Cette absence observée ne prouve pas tous les scénarios de réponse StoreKit tardive ; notamment, CI12 n’a pas atteint l’achat vérifié puis sa fermeture, la restauration ou la révocation.
+
+### Intégrité des preuves CI12
+
+- [Artefact StoreKit 15923352207](https://github.com/M4D135/ScanCam/actions/runs/47497492170/artifacts/15923352207) : **62 442 993 octets**, SHA-256 téléchargé et vérifié `b53073ea8dcf7a1bbb733ebf7aa1ec1958752c66cc711af1b2613277dcbb40da`.
+- Journal `tmp/scancam-ios-storekit.log`, SHA-256 `3178ce1ea537a8c63073e9a784d2c0f21ac3bb0d861d79ad1d60a38ecd4ba0de` ; **16 événements JSON** de transition, dont l’état au timeout et le nettoyage.
+- Rapport Xcode : `Test-ScanCam-2026.12.05_08-08-54-+0000.xcresult`. Ses diagnostics texte ont également été lus ; les traces système binaires restent disponibles dans l’archive pour analyse avec les outils macOS.
+- [Artefact de la suite ordinaire 15923710361](https://github.com/M4D135/ScanCam/actions/runs/47497492170/artifacts/15923710361) : SHA-256 vérifié `b0a258a8f78b6f5819472013280acfe91277bcbcc1fbcf666e40f0f855a943ba`. Son journal `tmp/scancam-ios-test.log` porte le SHA-256 `68394d3068691632d653ca00363806362ffc117541ae95be0d3c0f37a50448ea`.
+
+La chronologie versionnée CI7 reste intacte et décrit uniquement sa réussite historique. Les résultats CI12 ne sont pas assimilés à une preuve sandbox ou à un achat de production.
 
 ## Assertions passées dans CI6 et CI7
 

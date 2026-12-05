@@ -168,6 +168,7 @@ public static class ScanCamSmokeWindows {
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int length);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool IsChild(IntPtr parent, IntPtr child);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
     [DllImport("user32.dll", SetLastError=true)] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
@@ -282,44 +283,148 @@ do {
 } while ([DateTime]::UtcNow -lt $deadline)
 if ($dialogHandle -eq [IntPtr]::Zero) { throw 'The real ScanCam SaveFileDialog did not appear within 25 seconds.' }
 $dialog = [Windows.Automation.AutomationElement]::FromHandle($dialogHandle)
-$capture = Save-WindowCapture $dialogHandle
 $scope = [Windows.Automation.TreeScope]::Descendants
+$allowed = [IO.Path]::GetFullPath($OutputDirectory).TrimEnd('\') + '\'
+$diagnosticPath = [IO.Path]::ChangeExtension([IO.Path]::GetFullPath($Screenshot), '.json')
+if (-not $diagnosticPath.StartsWith($allowed, [StringComparison]::OrdinalIgnoreCase) -or (Test-Path -LiteralPath $diagnosticPath)) {
+    throw 'Native dialog diagnostics must use a new file inside this test output directory.'
+}
+if ($dialog.Current.ProcessId -ne $TargetProcessId -or [IntPtr]::new($dialog.Current.NativeWindowHandle) -ne $dialogHandle) {
+    throw 'The UI Automation root does not match the test-owned native dialog.'
+}
+$evidence = [ordered]@{ format = 'scancam-native-file-dialog/v1'; action = $Mode; status = 'observed'
+    dialog = @{ name = $dialog.Current.Name; className = $dialog.Current.ClassName; processId = $dialog.Current.ProcessId; nativeHandle = $dialogHandle.ToInt64() }
+    screenshot = (Save-WindowCapture $dialogHandle); controls = @(); selections = @() }
+$script:observedControls = @()
 
-function Find-Control([string]$id, $type) {
-    $condition = [Windows.Automation.AndCondition]::new(
-        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, $id),
-        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, $type))
-    $matchingControls = $dialog.FindAll($scope, $condition)
-    if ($matchingControls.Count -ne 1) { return $null }
-    return $matchingControls[0]
+function Describe-Control($element) {
+    $current = $element.Current
+    $parent = [Windows.Automation.TreeWalker]::RawViewWalker.GetParent($element)
+    $parentEvidence = $null
+    if ($parent) {
+        $parentEvidence = @{ automationId = $parent.Current.AutomationId; className = $parent.Current.ClassName
+            controlType = $parent.Current.ControlType.ProgrammaticName; nativeHandle = $parent.Current.NativeWindowHandle }
+    }
+    $invokePattern = $null; $valuePattern = $null
+    $hasInvoke = $element.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$invokePattern)
+    $hasValue = $element.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$valuePattern)
+    return @{ automationId = $current.AutomationId; name = $current.Name; className = $current.ClassName
+        controlType = $current.ControlType.ProgrammaticName; processId = $current.ProcessId; nativeHandle = $current.NativeWindowHandle
+        visible = (-not $current.IsOffscreen); enabled = $current.IsEnabled; invokePattern = $hasInvoke; valuePattern = $hasValue; parent = $parentEvidence }
 }
 
-if ($Mode -eq 'save') {
-    $destinationPath = [IO.Path]::GetFullPath($Destination)
-    $allowed = [IO.Path]::GetFullPath($OutputDirectory).TrimEnd('\') + '\'
-    if (-not $destinationPath.StartsWith($allowed, [StringComparison]::OrdinalIgnoreCase) -or (Test-Path -LiteralPath $destinationPath)) {
-        throw 'Exports must use a new file inside this test output directory.'
-    }
-    $name = Find-Control '1001' ([Windows.Automation.ControlType]::Edit)
-    if (-not $name) {
-        $hostCondition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, 'FileNameControlHost')
-        $nameHost = $dialog.FindFirst($scope, $hostCondition)
-        if ($nameHost) {
-            $editCondition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)
-            $name = $nameHost.FindFirst($scope, $editCondition)
+function Read-DialogControls {
+    # No file-list items, paths, values or unrelated windows are dumped. These
+    # control properties are scoped to this dialog and bounded before recording.
+    $condition = [Windows.Automation.OrCondition]::new([Windows.Automation.Condition[]]@(
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button),
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Edit),
+        [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::ComboBox)))
+    $found = $dialog.FindAll($scope, $condition)
+    if ($found.Count -gt 128) { throw 'The native dialog control inventory exceeds its diagnostic bound.' }
+    $script:observedControls = @($found | ForEach-Object { $_ })
+    $evidence.controls = @($script:observedControls | ForEach-Object { Describe-Control $_ })
+}
+
+function Test-UsableControl($element, $type) {
+    return $element.Current.ControlType -eq $type -and $element.Current.IsEnabled -and -not $element.Current.IsOffscreen
+}
+
+function Confirm-Control($element, [string]$purpose, [string]$strategy) {
+    if ($element.Current.ProcessId -ne $TargetProcessId) { throw 'The selected control belongs to another process.' }
+    $handle = [IntPtr]::new($element.Current.NativeWindowHandle)
+    if ($handle -ne [IntPtr]::Zero) {
+        $owner = [uint32]0
+        [void][ScanCamSmokeWindows]::GetWindowThreadProcessId($handle, [ref]$owner)
+        if ($owner -ne $TargetProcessId -or -not [ScanCamSmokeWindows]::IsChild($dialogHandle, $handle)) {
+            throw 'The selected native control is not a child of the exact test dialog.'
         }
     }
-    if (-not $name) { throw 'The native file-name edit control was not found; no keyboard input is sent to another window.' }
-    $value = $name.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
-    $value.SetValue($destinationPath)
-    $button = Find-Control '1' ([Windows.Automation.ControlType]::Button)
-} else {
-    $button = Find-Control '2' ([Windows.Automation.ControlType]::Button)
+    $evidence.selections += @{ purpose = $purpose; strategy = $strategy; control = (Describe-Control $element) }
+    return $element
 }
-if (-not $button) { throw 'A unique native Save/Cancel button was not found.' }
-$invoke = $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern)
-$invoke.Invoke()
-$deadline = [DateTime]::UtcNow.AddSeconds(15)
-while ([ScanCamSmokeWindows]::IsWindowVisible($dialogHandle) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
-if ([ScanCamSmokeWindows]::IsWindowVisible($dialogHandle)) { throw 'The native save dialog did not close after its action.' }
-@{ action = $Mode; nativeDialog = $true; screenshot = $capture } | ConvertTo-Json -Depth 4 -Compress
+
+function Find-Button([string]$id, [string]$observedName) {
+    $buttons = @($script:observedControls | Where-Object { Test-UsableControl $_ ([Windows.Automation.ControlType]::Button) })
+    $matchingButtons = @($buttons | Where-Object { $_.Current.AutomationId -eq $id })
+    if ($matchingButtons.Count -eq 1) { return Confirm-Control $matchingButtons[0] $Mode 'automation-id' }
+    $idCount = $matchingButtons.Count
+    # These exact English button labels were observed in the real CI11 dialog.
+    # Other locales can still use their control ID; no broad label match is used.
+    $matchingButtons = @($buttons | Where-Object { $_.Current.Name -ceq $observedName })
+    if ($matchingButtons.Count -eq 1) { return Confirm-Control $matchingButtons[0] $Mode 'observed-exact-label' }
+    if ($idCount -gt 1 -or $matchingButtons.Count -gt 1) { throw 'The visible, enabled native action remains ambiguous by both ID and observed exact label.' }
+    return $null
+}
+
+function Find-FileName {
+    $edits = @($script:observedControls | Where-Object { Test-UsableControl $_ ([Windows.Automation.ControlType]::Edit) })
+    $matchingEdits = @($edits | Where-Object { $_.Current.AutomationId -eq '1001' })
+    if ($matchingEdits.Count -eq 1) { return Confirm-Control $matchingEdits[0] 'file-name' 'automation-id' }
+    $idCount = $matchingEdits.Count
+    $hostCondition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, 'FileNameControlHost')
+    $hosts = $dialog.FindAll($scope, $hostCondition)
+    $hostEditCount = 0
+    if ($hosts.Count -eq 1) {
+        $editCondition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)
+        $matchingEdits = @($hosts[0].FindAll($scope, $editCondition) | Where-Object { Test-UsableControl $_ ([Windows.Automation.ControlType]::Edit) })
+        $hostEditCount = $matchingEdits.Count
+        if ($matchingEdits.Count -eq 1) { return Confirm-Control $matchingEdits[0] 'file-name' 'unique-edit-in-file-name-host' }
+    }
+    $matchingEdits = @($edits | Where-Object { $_.Current.Name -ceq 'File name:' })
+    if ($matchingEdits.Count -eq 1) { return Confirm-Control $matchingEdits[0] 'file-name' 'observed-exact-label' }
+    if ($idCount -gt 1 -or $hosts.Count -gt 1 -or $hostEditCount -gt 1 -or $matchingEdits.Count -gt 1) {
+        throw 'The native file-name edit remains ambiguous by ID, host and observed exact label.'
+    }
+    return $null
+}
+
+try {
+    $controlDeadline = [DateTime]::UtcNow.AddSeconds(10)
+    $button = $null; $name = $null
+    do {
+        $evidence.selections = @()
+        Read-DialogControls
+        if ($Mode -eq 'save') {
+            $name = Find-FileName
+            $button = Find-Button '1' 'Save'
+        } else { $button = Find-Button '2' 'Cancel' }
+        if ($button -and ($Mode -ne 'save' -or $name)) { break }
+        Start-Sleep -Milliseconds 200
+    } while ([DateTime]::UtcNow -lt $controlDeadline)
+    if (-not $button) { throw 'A unique visible and enabled native Save/Cancel button was not found; see the scoped dialog diagnostic.' }
+    if ($Mode -eq 'save') {
+        $destinationPath = [IO.Path]::GetFullPath($Destination)
+        if (-not $destinationPath.StartsWith($allowed, [StringComparison]::OrdinalIgnoreCase) -or (Test-Path -LiteralPath $destinationPath)) {
+            throw 'Exports must use a new file inside this test output directory.'
+        }
+        if (-not $name) { throw 'A unique native file-name edit was not found; no keyboard input is sent.' }
+        $value = $null
+        if (-not $name.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$value) -or $value.Current.IsReadOnly) {
+            throw 'The native file-name edit does not expose a writable ValuePattern.'
+        }
+        $value.SetValue($destinationPath)
+        if (-not [string]::Equals([IO.Path]::GetFullPath($value.Current.Value), $destinationPath, [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'The native file-name edit did not retain the exact test destination.'
+        }
+        $evidence.destinationVerified = $true
+    }
+    $invoke = $null
+    if (-not $button.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
+        throw 'The selected native button does not expose InvokePattern.'
+    }
+    $invoke.Invoke()
+    $evidence.status = 'invoked'
+    $deadline = [DateTime]::UtcNow.AddSeconds(15)
+    while ([ScanCamSmokeWindows]::IsWindowVisible($dialogHandle) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
+    if ([ScanCamSmokeWindows]::IsWindowVisible($dialogHandle)) { throw 'The native save dialog did not close after its action.' }
+    $evidence.status = 'completed'
+    @{ action = $Mode; nativeDialog = $true; screenshot = $evidence.screenshot; diagnostic = $diagnosticPath } | ConvertTo-Json -Depth 4 -Compress
+} catch {
+    $evidence.status = 'failed'; $evidence.error = $_.Exception.Message
+    throw
+} finally {
+    $stream = [IO.File]::Open($diagnosticPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+    $writer = [IO.StreamWriter]::new($stream, [Text.UTF8Encoding]::new($false))
+    try { $writer.WriteLine(($evidence | ConvertTo-Json -Depth 8)) } finally { $writer.Dispose() }
+}

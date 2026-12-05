@@ -30,11 +30,28 @@ final class NativeFilePickerUITests: XCTestCase {
             let web = app.webViews.firstMatch
             try await until("Real app WebView", seconds: 30) { web.exists }
             let lists = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lists")).firstMatch
+            let importImage = web.buttons["Open image"].firstMatch
+            var readyObservations = 0
+            // The real app disables image import until its decoder and boot
+            // sequence are ready. A WebView or its initial navigation markup
+            // alone can exist before preferences and controls have settled.
+            try await until("Real reader ready before native UI navigation", seconds: 30) {
+                guard self.visible(importImage, in: app), importImage.isEnabled,
+                      self.visible(lists, in: app) else { readyObservations = 0; return false }
+                readyObservations += 1
+                return readyObservations >= 2
+            }
+            report["readerReadyBeforeNavigation"] = true
             try await tapWhenReady(lists, in: app, description: "Lists navigation")
-            let fixture = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "DEMO • Fictional")).firstMatch
-            try await until("Persisted fictional inventory", seconds: 30) { self.visible(fixture, in: app) }
-            report["persistedFictionalInventoryVisible"] = true
+            // The list card is an accessible Button, not a StaticText. Require
+            // the actual destination view as well as the persisted fixture.
+            let fixture = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "DEMO • Fictional inventory")).firstMatch
             let files = web.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "inventoryFiles", "Files")).firstMatch
+            try await until("Lists view with eight persisted fictional records", seconds: 30) {
+                self.visible(files, in: app) && self.visible(fixture, in: app) && fixture.label.contains("8 codes")
+            }
+            report["persistedFictionalInventoryVisible"] = true
+            report["persistedFictionalInventoryLabel"] = fixture.label
             try await tapWhenReady(files, in: app, description: "Files")
             let excel = web.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "exportXlsx", "Export Excel")).firstMatch
             try await tapWhenReady(excel, in: app, description: "Export Excel")

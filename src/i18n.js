@@ -34,6 +34,8 @@ const EN = {
   'Activer': 'Start', 'Arrêter': 'Stop', 'Scanner': 'Scan', 'Analyse…': 'Analysing…', 'Manuel': 'Manual', 'Auto': 'Auto',
   'Ouvrir une image': 'Open image', 'Image': 'Image', 'Lampe': 'Torch', 'Pause': 'Pause', 'Reprendre': 'Resume',
   'Listes': 'Lists', 'Réglages': 'Settings', 'Nouvelle liste': 'New list', 'Importer': 'Import', 'Tout exporter': 'Export all',
+  'Navigation principale': 'Main navigation', 'Écrans de ScanCam': 'ScanCam screens',
+  'ScanCam, aller au scanner': 'ScanCam, go to scanner', 'Aller au contenu': 'Skip to content', 'Afficher l’aide': 'Show help',
   'Aucun code lu pour l’instant': 'No code read yet', 'Aucun code dans cette liste.': 'No codes in this list.',
   'Rechercher dans la liste': 'Search the list', 'Rechercher un code, une référence…': 'Search a code or reference…',
   'Rechercher dans le journal': 'Search the reading log', 'Rechercher un code, une liste…': 'Search a code or list…',

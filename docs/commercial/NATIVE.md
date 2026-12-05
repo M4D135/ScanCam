@@ -1,6 +1,33 @@
 # Applications mobiles — candidat 1.8.0
 
-État : **compilation, tests natifs et OCR réels réussis en CI sur le candidat `25a6a80acffd3589e7aba8d17e9a577ebfc7efb8`**, avec **Xcode 26.2 / SDK iOS 26.2** pour iOS. Android a été testé en émulateur hors ligne dès le premier lancement ; Vision a été testé en simulateur iOS. Les essais physiques et la recette des achats restent à effectuer. Les paquets de distribution sont non signés ; la validation technique n'est pas une validation des paiements ni une autorisation de publication.
+État : **builds et OCR natifs vérifiés**, avec une preuve Android dans la CI 9, tentative 2, et un nouveau candidat iOS dans la CI 12. **La série complète de captures et le test StoreKit local ne sont pas encore validés sur le dernier lot.** Les trois parcours iOS de la CI 12 conservent leurs huit vues applicatives, mais leur phase XCUITest échoue avant le sélecteur Fichiers. Le prochain passage doit reprendre les quatre cibles avec les libellés accessibles corrigés et le même nouveau HTML. Les paquets de distribution restent non signés ; ces essais ne constituent ni une validation des paiements réels ni une autorisation de publication.
+
+## Preuves récentes : CI 9 et CI 12
+
+Les résultats ci-dessous viennent des journaux et fichiers téléchargés, pas du seul statut du workflow. Un job ciblé réussi n'efface pas un échec d'un autre job du même run.
+
+| Preuve | Source et environnement | Résultat observé |
+| --- | --- | --- |
+| [Android CI 9, tentative 2, job 145600247444](https://github.com/M4D135/ScanCam/actions/runs/47495236739/job/145600247444) | Commit `1e1967e464c680c53d3343666e7f89cb579c42cb` ; API 34 / Android 14, émulateur `pixel_2`, `google_apis`, x86_64 ; réseau coupé avant le premier lancement | 9 tests unitaires ; 2 instrumentés, aucun échec/erreur/test ignoré, 36,198 s au total. ML Kit : 10,696 s ; parcours des captures : 22,431 s. Lint : 10 avertissements connus, aucune erreur. APK debug, release non signé et AAB non signé produits, audit des manifestes réussi. |
+| Captures Android CI 9 | Application debug réelle `fr.estrasse.scancam.debug` ; 9 PNG originaux en 1080 × 1920 | Empreintes et dimensions relues ; les neuf images ont été inspectées visuellement. Le vrai DocumentsUI montre la destination Downloads, le champ de nom et SAVE. Le bouton n'a pas été actionné : aucune sauvegarde finale n'est démontrée. |
+| [Build iOS CI 12, job 145603797234](https://github.com/M4D135/ScanCam/actions/runs/47497492170/job/145603797234) | Commit `6d446c2a62ec1fb82d0a05bc3cb4169e090ca11b` ; Xcode 26.2 / build 17C52 / SDK 26.2 ; iPhone 17 Pro, iOS 26.2 | 13 tests recensés, dont le test de capture volontairement ignoré : **12 tests effectifs réussis, zéro échec**. Les deux tests de cycle du service d'achats réussissent, ainsi que Vision réel. Build Release appareil et IPA non signée produits. |
+| Captures iOS CI 12 | iPhone 17 Pro, iPhone 17 Pro Max et iPad Pro 13 pouces ; simulateurs iOS 26.2 distincts | La première phase produit huit vues sur chaque cible. Les trois phases XCUITest échouent avant d'atteindre Fichiers ; aucun neuvième PNG n'est déclaré valide. Les preuves partielles et les arbres d'accessibilité sont conservés. |
+| StoreKit local CI 12 | Job distinct, session `.xcode` ; aucun compte Store | Achat non terminé dans la borne de 20 s ; restauration et révocation non atteintes dans cette exécution. Le [rapport dédié](STOREKIT-LOCAL-VALIDATION.md) décrit les réussites antérieures, les échecs et les limites. |
+
+Le premier job Android de la CI 9 avait échoué **avant compilation**, sur des réponses HTTP 429 de Maven Central. Une seule relance a ensuite réussi, sans changement de dépendances ni d'URL de dépôt. Le HTML des trois binaires Android et des deux archives iOS ci-dessus mesure **1 769 783 octets**, SHA-256 `362aa8186c202e88c079c48374c1f12d884f39c26a6e0933d468380746c06136`. Ces preuves sont conservées comme historique ; les captures finales doivent suivre la prochaine correction du HTML commun.
+
+Le diagnostic Vision de la CI 12 précise l'entrée réelle : **1 000 × 240 pixels**, `rendererScale=1`, PNG de **13 838 octets**. Le service répond `status:"ok"`, texte et ligne `SCANCAM 123456`, en **3,830155 s** ; le test XCTest complet dure 3,967 s. La borne native reste **15 s**. La CI 9 avait renvoyé un statut `failed` après 16,041 s sans journaliser sa réponse complète ; il n'est pas possible d'en attribuer rétrospectivement la cause exacte. Le fixture utilise désormais une échelle explicite et joint sa réponse native, ses pixels et sa durée au résultat de test. L'[API Apple du renderer](https://developer.apple.com/documentation/uikit/uigraphicsimagerendererformat/scale) indique qu'une échelle non précisée suit celle de l'écran ; taille en points et taille en pixels ne sont donc pas interchangeables.
+
+Les tests `testClosePreservesExistingLegacyEntitlement` et `testLateCatalogueCannotPublishAfterClose` réussissent respectivement en **0,005 s** et **0,013 s**. Le second contrôle une lecture de catalogue volontairement suspendue, libérée après `close()` : aucun callback ni changement de droit tardif n'est accepté. Ces tests de fermeture ne prouvent pas à eux seuls la fiabilité d'un achat StoreKit.
+
+| Archive vérifiée | Octets | SHA-256 |
+| --- | ---: | --- |
+| [Artefact Android CI 9, 15922414437](https://github.com/M4D135/ScanCam/actions/runs/47495236739/artifacts/15922414437) | 66 369 960 | `7afffba36eec7a67da8240c7af3887e2130dbf6e50e86abe6e1a280456c52c96` |
+| [Artefact candidat iOS CI 12, 15923710361](https://github.com/M4D135/ScanCam/actions/runs/47497492170/artifacts/15923710361) | 1 786 047 | `b0a258a8f78b6f5819472013280acfe91277bcbcc1fbcf666e40f0f855a943ba` |
+| IPA iOS CI 12 non signée | 937 362 | `40228a9c40a6d59ba009f55d462a7abb20b5c7181b8d9c509aaa5b0a995439be` |
+| Projet iOS CI 12 | 747 652 | `4cce64aaef62b1a5f4d5fc31d1aee82b187d82322820714e52da598366a6b5a8` |
+
+L'IPA de la CI 12 conserve `fr.estrasse.scancam`, version 1.8.0 / build 10800, `DTSDKName=iphoneos26.2`, `DTXcode=2620` et `DTXcodeBuild=17C52`. Aucun répertoire `_CodeSignature` n'y figure. Le SHA-256 du rapport original `qa.json` Android est `7d4dd66f9228f43fc4eaebac4141195b4ca0a5eb276276c6deecaf2d88491566`.
 
 ## Identités et éditions
 
@@ -114,15 +141,19 @@ L'argument `requireOffline=true` fait vérifier l'absence de réseau actif avant
 Sur Mac : générer le HTML, le copier dans `ios/ScanCam/Web/index.html`, exécuter `xcodegen generate` dans `ios`, puis :
 
 ```sh
-xcodebuild test -project ios/ScanCam.xcodeproj -scheme ScanCam -destination 'platform=iOS Simulator,name=iPhone 16' CODE_SIGNING_ALLOWED=NO SCANCAM_STORE_EDITION=YES
-xcodebuild build -project ios/ScanCam.xcodeproj -scheme ScanCam -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO SCANCAM_STORE_EDITION=YES
+export DEVELOPER_DIR=/Applications/Xcode_26.2.app/Contents/Developer
+xcodebuild test -project ios/ScanCam.xcodeproj -scheme ScanCam \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -parallel-testing-enabled NO \
+  -skip-testing:ScanCamTests/StoreKitIntegrationTests CODE_SIGNING_ALLOWED=NO SCANCAM_STORE_EDITION=YES
+xcodebuild build -project ios/ScanCam.xcodeproj -scheme ScanCam -configuration Release \
+  -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO SCANCAM_STORE_EDITION=YES
 ```
 
-Adapter le nom du simulateur à celui disponible. Une compilation non signée n'est pas un archive App Store valide. Pour la soumission et la recette Sandbox, il faut la bonne équipe Apple, le produit non consommable créé, les capacités et comptes de test configurés.
+Adapter le nom du simulateur à celui disponible. Le test StoreKit local est exécuté à part, avec `-only-testing:ScanCamTests/StoreKitIntegrationTests`, dans un simulateur dédié et sans parallélisme ; son résultat reste distinct de la suite ordinaire. Une compilation non signée n'est pas une archive App Store valide. Pour la soumission et la recette Sandbox, il faut la bonne équipe Apple, le produit non consommable créé, les capacités et comptes de test configurés.
 
-### Vérifications effectuées et preuves
+### Première qualification native — historique CI 4
 
-La [CI finale 47448875342](https://github.com/M4D135/ScanCam/actions/runs/47448875342) porte sur le commit `25a6a80acffd3589e7aba8d17e9a577ebfc7efb8`. Le changement depuis `3f1793c` concerne exclusivement le choix explicite de Xcode 26.2 et la vérification du SDK dans le workflow iOS ; le code applicatif et le HTML sont identiques. Les conclusions des jobs, leurs journaux et les rapports extraits des artefacts ont été lus ; les résultats ci-dessous ne sont pas déduits de la seule présence du code.
+La [CI 47448875342](https://github.com/M4D135/ScanCam/actions/runs/47448875342) porte sur le commit `25a6a80acffd3589e7aba8d17e9a577ebfc7efb8`. Le changement depuis `3f1793c` concerne exclusivement le choix explicite de Xcode 26.2 et la vérification du SDK dans le workflow iOS ; le code applicatif et le HTML sont identiques. Les conclusions des jobs, leurs journaux et les rapports extraits des artefacts ont été lus ; les résultats ci-dessous ne sont pas déduits de la seule présence du code.
 
 | Plateforme et preuve | Environnement attesté | Résultat observé |
 | --- | --- | --- |
@@ -140,7 +171,7 @@ Le ZIP de projet livré, `ScanCam-1.8.0-ios-project.zip`, met à jour le guide `
 
 Le lint Android conserve **10 avertissements** : `ApplySharedPref` (2), `RequiresFeature` (3), `DataExtractionRules` (1), `ObsoleteSdkInt` (1), `UseKtx` (3). Les builds Swift 5 sous Xcode 26.2 conservent des avertissements de capture `Sendable` autour de Vision et de `OCRJob`, ainsi qu'un avertissement de métadonnées App Intents absentes. Ces avertissements n'ont pas empêché les tests ou le build ; un changement ultérieur de mode de concurrence, notamment vers Swift 6, devra être revalidé.
 
-Historique : la [première CI Android](https://github.com/M4D135/ScanCam/actions/runs/47444896428/job/145431727577) a détecté le jeton d'offre nullable de Billing 9.1 ; le code exige désormais un jeton non vide fourni par le magasin, et les trois exécutions suivantes ont compilé avec succès. La [première CI iOS](https://github.com/M4D135/ScanCam/actions/runs/47444896428/job/145431727426) avait déjà validé compilation et tests Swift avant ajout du test Vision. Les deux tests OCR réels ont d'abord réussi dans [47446862939](https://github.com/M4D135/ScanCam/actions/runs/47446862939), puis dans [47447390992](https://github.com/M4D135/ScanCam/actions/runs/47447390992) avec le dernier HTML mais le SDK iOS 18.5. La CI finale ci-dessus conserve le même lecteur et revalide iOS avec le SDK 26.2.
+Historique : la [première CI Android](https://github.com/M4D135/ScanCam/actions/runs/47444896428/job/145431727577) a détecté le jeton d'offre nullable de Billing 9.1 ; le code exige désormais un jeton non vide fourni par le magasin, et les trois exécutions suivantes ont compilé avec succès. La [première CI iOS](https://github.com/M4D135/ScanCam/actions/runs/47444896428/job/145431727426) avait déjà validé compilation et tests Swift avant ajout du test Vision. Les deux tests OCR réels ont d'abord réussi dans [47446862939](https://github.com/M4D135/ScanCam/actions/runs/47446862939), puis dans [47447390992](https://github.com/M4D135/ScanCam/actions/runs/47447390992) avec le dernier HTML mais le SDK iOS 18.5. Cette CI 4 conserve le même lecteur historique et revalide iOS avec le SDK 26.2.
 
 Sur le poste Linux de travail, XML Android, plist iOS et métadonnées JSON ont été analysés syntaxiquement ; la compilation native locale était indisponible faute de SDK/compilateurs, et une tentative Gradle a échoué au téléchargement. Les preuves de compilation et d'exécution natives proviennent donc des runners CI décrits ci-dessus.
 
@@ -150,7 +181,7 @@ Sur un iPhone et au moins deux Android réels : caméra et recadrage/redressemen
 
 ## Captures des applications natives — qualification supplémentaire
 
-État de ce complément après la [CI 47490442697](https://github.com/M4D135/ScanCam/actions/runs/47490442697) : **parcours Android exécuté, collecte de ses images à corriger ; captures iOS non exécutées après un échec du test StoreKit local**. Aucun PNG mobile exploitable n'a été récupéré à ce stade. Les résultats OCR ci-dessus restent les preuves déjà obtenues ; aucun succès visuel n'est déduit de la présence ou de l'exécution des nouveaux tests.
+État après la [CI 12](https://github.com/M4D135/ScanCam/actions/runs/47497492170) : Android dispose d'une série complète inspectée dans la CI 9, tentative 2 ; les trois séries iOS de la CI 12 ne contiennent que huit vues applicatives chacune. Aucun sélecteur iOS de ce lot n'est déclaré validé. Le ZIP final de 36 captures n'est pas encore constitué : le HTML commun et les quatre séries doivent être requalifiés après correction de la navigation accessible.
 
 `NativeScreenshotsInstrumentedTest` (Android) et `NativeScreenshotTests` (iOS) ouvrent la véritable application, attendent son pont v2 et interrogent ses capacités et ses droits natifs. Ils saisissent sept matériels fictifs par les formulaires ordinaires, puis fournissent `examples/qr-demo.png` à l'importeur d'image réel, depuis leurs seules ressources de test. Ils n'écrivent pas directement l'inventaire dans `localStorage`, ne remplacent pas `ScanCamHost`, ne créent aucun droit et ne codent aucun prix. Une installation ayant déjà des matériels est refusée pour préserver son contenu ; une session avec droit Store acquis est également refusée, afin d'éviter une confusion avec un éventuel test StoreKit local précédent.
 
@@ -174,7 +205,7 @@ Le test écrit les captures dans `additionalTestOutputDir`, fourni par Gradle/UT
 
 Le test ML Kit existant reste exécuté séparément par le même runner et conserve son rapport. Sans `captureNativeScreenshots=true`, le test de capture est ignoré ; ses ressources et son code restent dans l'APK d'instrumentation. Les captures portent sur l'application debug réelle, dont l'identifiant figure dans le rapport.
 
-La première exécution de ce parcours, [CI 47490442697](https://github.com/M4D135/ScanCam/actions/runs/47490442697/job/145581721678), valide les deux tests instrumentés Android (ML Kit et parcours de captures ; zéro échec, erreur ou test ignoré). La collecte a ensuite échoué : les PNG se trouvaient dans le dossier externe de l'application, supprimé par UTP avant l'appel `adb pull`. Aucun PNG exploitable n'a donc été récupéré et aucune réussite visuelle n'est déduite de ce passage. Le test utilise désormais le répertoire géré ci-dessus ; la preuve visuelle attend sa nouvelle exécution.
+La première exécution de ce parcours, [CI 47490442697](https://github.com/M4D135/ScanCam/actions/runs/47490442697/job/145581721678), valide les deux tests instrumentés Android (ML Kit et parcours de captures ; zéro échec, erreur ou test ignoré). La collecte a ensuite échoué : les PNG se trouvaient dans le dossier externe de l'application, supprimé par UTP avant l'appel `adb pull`. Aucun PNG exploitable n'a donc été récupéré et aucune réussite visuelle n'est déduite de ce passage. Le répertoire géré a ensuite permis la récupération des images. La CI 9, tentative 2, fournit les neuf captures Android vérifiées ci-dessus, avec le vrai DocumentsUI prêt ; la sélection ne démontre toujours pas une sauvegarde effectuée.
 
 ### iPhone et iPad
 
@@ -186,11 +217,13 @@ python3 ios/scripts/capture-native-screenshots.py \
   --output artifacts/native-ios/iphone-medium
 ```
 
-Répéter avec les labels `iphone-large` et `ipad13` et leurs UDID. Le pilote compile pour les tests, active uniquement `NativeScreenshotTests` dans une copie du fichier `.xctestrun`, et attend les points de capture. Le test utilise `XCTSkip` pendant un `xcodebuild test` ordinaire : aucune attente du pilote n'y est introduite. Les tests Swift/Vision ordinaires et leurs résultats restent distincts. Les ressources fictives, le JavaScript de conduite et la synchronisation sont exclusivement dans la cible `ScanCamTests` ; l'application de production ne reçoit aucun crochet de test.
+Répéter avec les labels `iphone-large` et `ipad13` et leurs UDID. Le pilote active d'abord `NativeScreenshotTests` dans une copie du fichier `.xctestrun` du schéma `ScanCam`. Ce test utilise `XCTSkip` pendant une suite ordinaire. Une fois les huit PNG et leur rapport conservés, le pilote construit puis lance le schéma séparé **`ScanCamCaptureUI`**, qui contient uniquement `NativeFilePickerUITests`. Ce test relance l'application normale avec son inventaire fictif persistant, sans injection JavaScript. Le conteneur du runner UI est déduit de son véritable `Info.plist`, et son canal de synchronisation reste distinct de celui de l'application. Une erreur de compilation ou d'exécution de cette seconde phase préserve les huit premiers PNG et `appScreenshotsStatus`. Les deux cibles de tests et leurs ressources ne sont pas intégrées dans l'application de production.
 
-Le pilote conserve le journal Xcode, le résultat `.xcresult`, le rapport du test et les PNG, y compris les éléments disponibles en cas d'échec. Les installations et dossiers de preuve doivent être frais pour chaque nouvelle qualification. Les validations accessibles avant CI sont les syntaxes JavaScript/Python et `git diff --check` ; le smoke DOM local n'a pas pu démarrer, le binaire Chromium étant absent et son téléchargement ayant été refusé par l'environnement.
+Le pilote conserve le journal Xcode, les deux résultats `.xcresult`, les rapports et les PNG, y compris les preuves partielles en cas d'échec. Pour Fichiers, la postcondition exige un nom visible, une destination locale effectivement ouverte et Save visible, activé et atteignable ; elle est contrôlée avant la demande de capture puis après son acquittement. Le temporaire préparé par le véritable service est aussi identifié comme XLSX OOXML et comparé au nom visible. **Save n'est jamais actionné.** La documentation Apple distingue [existence](https://developer.apple.com/documentation/xcuiautomation/xcuielement/exists), [état activé](https://developer.apple.com/documentation/xcuiautomation/xcuielementattributes/isenabled) et [possibilité réelle d'atteindre un élément](https://developer.apple.com/documentation/xcuiautomation/xcuielement/ishittable). Les installations et dossiers de preuve doivent être frais pour chaque qualification ; aucune temporisation seule ne vaut preuve que le service Fichiers est prêt.
 
 Dans la [première CI de ce parcours iOS](https://github.com/M4D135/ScanCam/actions/runs/47490442697/job/145581721685), la cible de tests compile avec Xcode 26.2. Les dix tests précédents, dont Vision réel, réussissent ; `NativeScreenshotTests` est correctement ignoré pendant le passage ordinaire. Le nouveau test StoreKit local dépasse ensuite son attente d'achat de vingt secondes. Cette erreur arrête le job avant le lancement du pilote de captures et du build Release ; elle n'est pas présentée comme une validation Store ni comme un résultat visuel iOS. Le log et le `.xcresult` de cet échec sont conservés dans l'artefact de la CI.
+
+Dans la CI 12, les trois cibles compilent et les huit vues applicatives sont conservées. Sur grand iPhone, la navigation aboutit mais le test cherchait le mauvais rôle accessible pour la carte de liste : c'est un bouton. Sur iPad, le bouton de navigation expose seulement son compteur `8`, car son texte est masqué visuellement ; ce défaut de nom accessible doit être corrigé dans le HTML commun. Sur iPhone moyen, le journal atteste un tap sur Lists mais la vue reste Scan ; la cause précise n'est pas établie. Le correctif de test attend l'import d'image activable, puis exige la présence de Files et du vrai bouton de liste comportant huit codes. Le prochain passage doit confirmer ces transitions, puis les postconditions natives de Fichiers ; aucune de ces étapes à venir n'est annoncée comme réussie.
 
 ## Achat iOS avec StoreKit Testing local
 
@@ -209,17 +242,9 @@ même en cas d'échec. La CI désactive le parallélisme des tests iOS, car cett
 session StoreKit de test est partagée. Les parcours de capture refusent un
 droit Store acquis afin de conserver leur état de découverte explicite.
 
-**Premier résultat, CI 5 :** compilation et lecture du catalogue local réussies ;
-l'appel d'achat n'a pas rendu son résultat dans la borne de 20 secondes.
-Restauration et révocation ne sont pas encore atteintes. Les traces ajoutées
-relèvent les états réels du service, de la scène et de la session ; l'appel
-d'achat et la borne restent inchangés. La nouvelle CI exécute ce test dans une
-étape distincte après les captures, avec son propre journal, et un échec reste
-bloquant pour le job. Ce contrôle ne qualifie pas le
-catalogue réel, les reçus de la sandbox Apple, le prix France ou une
-restauration entre appareils. Apple distingue ces environnements dans sa
-[documentation de test des achats](https://developer.apple.com/documentation/storekit/testing-at-all-stages-of-development-with-xcode-and-the-sandbox),
-consultée le 5 décembre 2026.
+Les premiers essais de la CI 5 ont expiré pendant l'achat. Les CI 6 et 7 ont ensuite validé achat natif, environnement `.xcode`, transaction terminée, restauration dans une nouvelle instance, remboursement local et révocation. La CI 9 a de nouveau expiré pendant la restauration, et la CI 12 pendant l'achat, malgré des catalogues trouvés. Ces résultats ne sont pas remplacés par des achats simulés par JavaScript ni déclarés stables sur le dernier candidat. Le détail, les durées, les traces et les limites figurent dans [STOREKIT-LOCAL-VALIDATION.md](STOREKIT-LOCAL-VALIDATION.md).
+
+Le défaut distinct de publication tardive après `close()` observé dans la CI 9 a été corrigé dans le service natif et sa garde de livraison. Les tests de cycle de la CI 12 le contrôlent avec un catalogue suspendu ; aucune promesse de paiement réel ne découle de ce correctif. StoreKit est exécuté dans un job dédié et son échec reste visible indépendamment des builds et des captures. Ce contrôle ne qualifie ni le catalogue réel, ni les reçus de la sandbox Apple, ni le prix France, ni une restauration entre appareils. Apple distingue ces environnements dans sa [documentation de test des achats](https://developer.apple.com/documentation/storekit/testing-at-all-stages-of-development-with-xcode-and-the-sandbox), consultée le 5 décembre 2026.
 
 ## Sources officielles consultées le 4 décembre 2026
 
