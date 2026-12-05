@@ -1,0 +1,379 @@
+{
+  "schemaVersion": 1,
+  "kind": "scancam.storekit-local-validation",
+  "scope": {
+    "environment": "StoreKit Testing in Xcode",
+    "localSimulationOnly": true,
+    "nativeServiceCalledDirectly": true,
+    "productId": "fr.estrasse.scancam.unlock",
+    "productType": "nonConsumable",
+    "transactionEnvironmentAsserted": "xcode",
+    "fixtureDisplayPrice": "0.01",
+    "observedPrice": "$0.01",
+    "priceIsFictional": true,
+    "realCharge": false,
+    "legacyGrantEnabled": false
+  },
+  "execution": {
+    "runId": 47493731972,
+    "runUrl": "https://github.com/M4D135/ScanCam/actions/runs/47493731972",
+    "jobId": 145592024086,
+    "jobUrl": "https://github.com/M4D135/ScanCam/actions/runs/47493731972/job/145592024086",
+    "commit": "6fd6b84fa636f15c0a41374d71c267a172a4d896",
+    "jobName": "ios-storekit-iphone-medium / qualify",
+    "independentFreshVm": true,
+    "priorCaptureOrOrdinaryTestSteps": false,
+    "runner": "macos-15",
+    "xcodeVersion": "26.2",
+    "xcodeBuild": "17C52",
+    "simulator": "iPhone 17 Pro",
+    "simulatorRuntime": "com.apple.CoreSimulator.SimRuntime.iOS-26-2",
+    "storeEdition": true,
+    "codeSigningAllowed": false,
+    "parallelTestingEnabled": false,
+    "operationTimeoutSeconds": 20,
+    "refundCallbackTimeoutSeconds": 15
+  },
+  "result": {
+    "testName": "StoreKitIntegrationTests.testLocalNonConsumablePurchaseRestorationAndRefund",
+    "outcome": "passed",
+    "testsExecuted": 1,
+    "failures": 0,
+    "skipped": 0,
+    "testDurationSeconds": 4.578,
+    "suiteStartedAtUtc": "2026-12-05T07:33:11.452Z",
+    "suiteEndedAtUtc": "2026-12-05T07:33:16.032Z",
+    "operationDurationsSeconds": {
+      "Read empty local catalogue and entitlements": 2.005181,
+      "Purchase the local non-consumable": 1.082837,
+      "Verify the local transaction environment": 0.03576,
+      "Verify purchase completion": 0.006816,
+      "Explicitly restore with a new NativePurchases instance": 0.244303
+    },
+    "validatedAssertions": [
+      "Initial discovery entitlement and empty local transaction history",
+      "Real NativePurchases.purchase() returns ok and grants purchased entitlement",
+      "Exactly one local purchased non-consumable transaction",
+      "Verified current entitlement has environment xcode and no revocation",
+      "Transaction.unfinished is empty after native purchase",
+      "New NativePurchases instance restores through refresh(restore: true)",
+      "Restoration keeps the same transaction identifier without buying again",
+      "Local refund triggers revoked entitlement with owned false and source none",
+      "Refunded local transaction has cancelDate",
+      "Cleanup closes services, clears transactions and resets session settings"
+    ],
+    "cleanupTransactionsEmpty": true
+  },
+  "artifact": {
+    "id": 15921654810,
+    "name": "ScanCam-ios-storekit-6fd6b84fa636f15c0a41374d71c267a172a4d896",
+    "url": "https://github.com/M4D135/ScanCam/actions/runs/47493731972/artifacts/15921654810",
+    "metadataUrl": "https://api.github.com/repos/M4D135/ScanCam/actions/artifacts/15921654810",
+    "zipBytes": 81733,
+    "zipSha256": "33b935e636717037c6e43aa69f77f928ecaf866b1ca38e378ae497437c21d296",
+    "githubDigestMatchesDownloadedZip": true,
+    "createdAtUtc": "2026-12-05T07:33:35Z",
+    "expiresAtUtc": "2027-03-05T07:22:37Z",
+    "logPathInArchive": "tmp/scancam-ios-storekit.log",
+    "logSha256": "4df5074e31e06246dc67384678e188974b7371da2a6fe436057ed7e5273cfec0",
+    "xcresultPathInArchive": "Users/runner/work/ScanCam/ScanCam/build/sim/Logs/Test/Test-ScanCam-2026.12.05_07-30-08-+0000.xcresult"
+  },
+  "sources": [
+    {
+      "path": "ios/ScanCamTests/StoreKitIntegrationTests.swift",
+      "url": "https://github.com/M4D135/ScanCam/blob/6fd6b84fa636f15c0a41374d71c267a172a4d896/ios/ScanCamTests/StoreKitIntegrationTests.swift",
+      "sha256": "6ef8216707a420f2bdc80aaa6d7f96ffcc66cb13dc329b32b8329322c7639c74",
+      "identicalInCi6": true
+    },
+    {
+      "path": "ios/ScanCamTests/Fixtures/ScanCamLocal.storekit",
+      "url": "https://github.com/M4D135/ScanCam/blob/6fd6b84fa636f15c0a41374d71c267a172a4d896/ios/ScanCamTests/Fixtures/ScanCamLocal.storekit",
+      "sha256": "f9d07f37653ea1e345e80183eeb20a5b6e28fbe728b0996d91ee2babdf37582c",
+      "identicalInCi6": true
+    }
+  ],
+  "extraction": {
+    "eventPrefix": "SCANCAM_LOCAL_STOREKIT ",
+    "eventCount": 23,
+    "eventFieldsUnmodified": true,
+    "durationMethod": "For each bounded operation: complete.elapsedSeconds minus start.elapsedSeconds, rounded to six decimal places. XCTest total comes from the passed test result."
+  },
+  "limitations": [
+    "No qualification of the purchase UI or JavaScript-to-native bridge by this Swift service test",
+    "No real App Store sandbox or TestFlight purchase",
+    "No App Store Connect product, price, availability or production payment evidence",
+    "No App Store-signed transaction; environment is explicitly xcode",
+    "No cross-device or cross-account restoration",
+    "No offline-after-store-purchase qualification",
+    "No refusal, pending, cancellation, interrupted purchase or Ask to Buy scenario",
+    "No Google Play or Microsoft Store purchase qualification",
+    "CI5 timeout cause remains unconfirmed"
+  ],
+  "events": [
+    {
+      "elapsedSeconds": 0.019528985023498535,
+      "entitlement": {
+        "applicationActive": true,
+        "applicationState": 0,
+        "askToBuyEnabled": false,
+        "disableDialogs": true,
+        "interruptedPurchasesEnabled": false,
+        "nativeSnapshot": {},
+        "scenes": [
+          {
+            "activationState": 0,
+            "foregroundActive": true,
+            "windows": [
+              {
+                "hidden": false,
+                "key": true,
+                "presentedController": "none",
+                "rootController": "ScannerViewController"
+              }
+            ]
+          }
+        ],
+        "transactions": []
+      },
+      "stage": "local session configured"
+    },
+    {
+      "elapsedSeconds": 0.020187020301818848,
+      "entitlement": {},
+      "stage": "start: Read empty local catalogue and entitlements"
+    },
+    {
+      "elapsedSeconds": 1.8992429971694946,
+      "entitlement": {
+        "owned": false,
+        "source": "none",
+        "state": "discovery"
+      },
+      "stage": "first service entitlement"
+    },
+    {
+      "elapsedSeconds": 2.0252760648727417,
+      "entitlement": {
+        "owned": false,
+        "price": "$0.01",
+        "source": "none",
+        "state": "discovery"
+      },
+      "stage": "first service entitlement"
+    },
+    {
+      "elapsedSeconds": 2.025368094444275,
+      "entitlement": {},
+      "stage": "complete: Read empty local catalogue and entitlements"
+    },
+    {
+      "elapsedSeconds": 2.0332109928131104,
+      "entitlement": {
+        "applicationActive": true,
+        "applicationState": 0,
+        "askToBuyEnabled": false,
+        "disableDialogs": true,
+        "interruptedPurchasesEnabled": false,
+        "nativeSnapshot": {
+          "owned": false,
+          "price": "$0.01",
+          "source": "none",
+          "state": "discovery"
+        },
+        "scenes": [
+          {
+            "activationState": 0,
+            "foregroundActive": true,
+            "windows": [
+              {
+                "hidden": false,
+                "key": true,
+                "presentedController": "none",
+                "rootController": "ScannerViewController"
+              }
+            ]
+          }
+        ],
+        "transactions": []
+      },
+      "stage": "before native purchase"
+    },
+    {
+      "elapsedSeconds": 2.0335830450057983,
+      "entitlement": {},
+      "stage": "start: Purchase the local non-consumable"
+    },
+    {
+      "elapsedSeconds": 2.040535092353821,
+      "entitlement": {
+        "owned": false,
+        "price": "$0.01",
+        "source": "none",
+        "state": "discovery"
+      },
+      "stage": "first service entitlement"
+    },
+    {
+      "elapsedSeconds": 2.1297550201416016,
+      "entitlement": {
+        "owned": false,
+        "price": "$0.01",
+        "source": "none",
+        "state": "discovery"
+      },
+      "stage": "first service entitlement"
+    },
+    {
+      "elapsedSeconds": 2.1298840045928955,
+      "entitlement": {
+        "owned": false,
+        "price": "$0.01",
+        "source": "none",
+        "state": "purchasing"
+      },
+      "stage": "first service entitlement"
+    },
+    {
+      "elapsedSeconds": 2.541669011116028,
+      "entitlement": {
+        "owned": true,
+        "price": "$0.01",
+        "source": "store",
+        "state": "purchased"
+      },
+      "stage": "first service entitlement"
+    },
+    {
+      "elapsedSeconds": 3.116420030593872,
+      "entitlement": {},
+      "stage": "complete: Purchase the local non-consumable"
+    },
+    {
+      "elapsedSeconds": 3.1189850568771362,
+      "entitlement": {},
+      "stage": "start: Verify the local transaction environment"
+    },
+    {
+      "elapsedSeconds": 3.1547449827194214,
+      "entitlement": {},
+      "stage": "complete: Verify the local transaction environment"
+    },
+    {
+      "elapsedSeconds": 3.160328984260559,
+      "entitlement": {},
+      "stage": "start: Verify purchase completion"
+    },
+    {
+      "elapsedSeconds": 3.167145013809204,
+      "entitlement": {},
+      "stage": "complete: Verify purchase completion"
+    },
+    {
+      "elapsedSeconds": 3.1719800233840942,
+      "entitlement": {},
+      "stage": "start: Explicitly restore with a new NativePurchases instance"
+    },
+    {
+      "elapsedSeconds": 3.256829023361206,
+      "entitlement": {
+        "owned": true,
+        "source": "store",
+        "state": "purchased"
+      },
+      "stage": "restored service entitlement"
+    },
+    {
+      "elapsedSeconds": 3.41607403755188,
+      "entitlement": {
+        "owned": true,
+        "price": "$0.01",
+        "source": "store",
+        "state": "purchased"
+      },
+      "stage": "restored service entitlement"
+    },
+    {
+      "elapsedSeconds": 3.4162830114364624,
+      "entitlement": {},
+      "stage": "complete: Explicitly restore with a new NativePurchases instance"
+    },
+    {
+      "elapsedSeconds": 3.9935539960861206,
+      "entitlement": {
+        "owned": false,
+        "price": "$0.01",
+        "source": "none",
+        "state": "revoked"
+      },
+      "stage": "restored service entitlement"
+    },
+    {
+      "elapsedSeconds": 3.9957070350646973,
+      "entitlement": {
+        "applicationActive": true,
+        "applicationState": 0,
+        "askToBuyEnabled": false,
+        "disableDialogs": true,
+        "interruptedPurchasesEnabled": false,
+        "nativeSnapshot": {
+          "owned": false,
+          "price": "$0.01",
+          "source": "none",
+          "state": "revoked"
+        },
+        "scenes": [
+          {
+            "activationState": 0,
+            "foregroundActive": true,
+            "windows": [
+              {
+                "hidden": false,
+                "key": true,
+                "presentedController": "none",
+                "rootController": "ScannerViewController"
+              }
+            ]
+          }
+        ],
+        "transactions": [
+          {
+            "hasPurchaseIssue": false,
+            "id": 0,
+            "pendingAskToBuyConfirmation": false,
+            "product": "fr.estrasse.scancam.unlock",
+            "refunded": true,
+            "state": 1
+          }
+        ]
+      },
+      "stage": "refund received"
+    },
+    {
+      "elapsedSeconds": 4.004101037979126,
+      "entitlement": {
+        "applicationActive": true,
+        "applicationState": 0,
+        "askToBuyEnabled": false,
+        "disableDialogs": false,
+        "interruptedPurchasesEnabled": false,
+        "nativeSnapshot": {},
+        "scenes": [
+          {
+            "activationState": 0,
+            "foregroundActive": true,
+            "windows": [
+              {
+                "hidden": false,
+                "key": true,
+                "presentedController": "none",
+                "rootController": "ScannerViewController"
+              }
+            ]
+          }
+        ],
+        "transactions": []
+      },
+      "stage": "cleanup"
+    }
+  ]
+}

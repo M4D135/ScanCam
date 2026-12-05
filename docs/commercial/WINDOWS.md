@@ -205,8 +205,13 @@ overrides `WEBVIEW2_*` lorsque l'hôte est élevé. Le manifeste `asInvoker` de
 ScanCam hérite normalement du contexte de son appelant.
 
 Si nécessaire, `SaferCreateLevel` / `SaferComputeTokenFromLevel` avec
-`SAFER_LEVELID_NORMALUSER` retirent les droits du jeton courant. Le helper
-abaisse ensuite son intégrité à Medium et la relit, sans jamais l'augmenter.
+`SAFER_LEVELID_NORMALUSER` restreignent le jeton courant. La reprise après
+CI8 ajoute `CreateRestrictedToken` avec `DISABLE_MAX_PRIVILEGE | LUA_TOKEN`
+pour retirer les privilèges restants et demander un jeton LUA. Aucun flag
+`SANDBOX_INERT` ou `MAKE_INERT` n'est utilisé. Le helper abaisse son intégrité
+à Medium et la relit, sans jamais l'augmenter. Le rapport distingue le jeton
+SAFER du jeton final et consigne l'étape exacte atteinte ; tous les critères
+Medium, non administrateur et non élevé restent obligatoires.
 `CreateProcessAsUser` lance Node suspendu dans la même session ; son jeton
 effectif est contrôlé avant de reprendre l'exécution. Aucun compte, registre,
 politique, ACL ou fichier publié n'est modifié. Un job Windows ne contient
@@ -293,6 +298,15 @@ et du pilote et les consigne dans le rapport. La réduction effective des
 privilèges et le parcours restent à confirmer par la relance Windows ciblée.
 Aucune modification du code produit n'a été effectuée pour ce diagnostic.
 
+CI8 confirme la correction des chemins : deux candidats Node étaient
+présents, le premier chemin sélectionné et celui du pilote existent.
+Le jeton SAFER obtenu est **Medium, RID 8192, sans appartenance
+Administrateurs active**, mais `TokenElevation` reste vrai. Le lanceur
+refuse donc ce jeton avant de créer un enfant : aucun garde-fou n'est retiré
+pour obtenir artificiellement un succès. Le filtre LUA supplémentaire
+décrit ci-dessus est développé et attend son exécution ; la qualification
+du contexte standard et les huit contrôles de parcours restent en attente.
+
 Un échec du lancement, de l'isolation, du pont, du sélecteur ou de la
 persistance donne un code de sortie non nul. Les artefacts sont à récupérer
 même en cas d'échec.
@@ -310,7 +324,8 @@ et [InvokePattern](https://learn.microsoft.com/en-us/dotnet/api/system.windows.a
 [privilèges des runners GitHub](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#administrative-privileges),
 [SaferCreateLevel](https://learn.microsoft.com/en-us/windows/win32/api/winsafer/nf-winsafer-safercreatelevel),
 [SaferComputeTokenFromLevel](https://learn.microsoft.com/en-us/windows/win32/api/winsafer/nf-winsafer-safercomputetokenfromlevel)
-et [CreateProcessAsUser](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessasuserw).
+et [CreateProcessAsUser](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessasuserw),
+[CreateRestrictedToken et flags LUA](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-createrestrictedtoken).
 
 ## Validation
 
@@ -374,6 +389,19 @@ publication : **1 764 853 octets**, SHA-256
 `5de2925a7922b00c7020b2440acb4c1154b4471bacf3979f60e856df3b4b5dcc`,
 identique à l'empreinte attendue de ce commit. Les modifications du lanceur
 de test n'affectent ni le HTML ni les binaires distribués.
+
+Le [huitième passage CI, exécution 47494334782](https://github.com/M4D135/ScanCam/actions/runs/47494334782),
+au commit `b699f6ace29ae6c57890e2348cfc25efed01aae9`, cible Windows ; les
+autres plateformes sont explicitement ignorées par le routage des changements.
+Le job `145593977445` construit les deux éditions et réussit le protocole
+et le probe, puis échoue au contrôle du jeton SAFER décrit plus haut.
+L'[artefact 15921748484](https://github.com/M4D135/ScanCam/actions/runs/47494334782/artifacts/15921748484)
+contient uniquement les diagnostics de prérequis et du lanceur pour ce
+parcours : zéro processus enfant, zéro PNG et zéro export. Il a été contrôlé
+avant extraction bornée : **291 324 619 octets**, SHA-256
+`0a6096864fa2ac9e2598d2fbca5b8b56d62f65ada2b464fcf313d8d6aadac070`.
+Les deux HTML embarqués conservent les 1 764 853 octets et l'empreinte
+`5de2925a7922b00c7020b2440acb4c1154b4471bacf3979f60e856df3b4b5dcc` de CI7.
 
 ### Archives finales du candidat, reconstruites le 4 décembre 2026
 

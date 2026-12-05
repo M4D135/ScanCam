@@ -216,8 +216,8 @@ function setControls() {
   ui.cameraToggleLabel.textContent = !active ? 'Activer' : state.running ? 'Arrêter' : 'Annuler';
   const toggleLabel = !active ? 'Activer la caméra' : state.importing ? 'Annuler l’import d’images'
     : state.starting ? 'Annuler l’ouverture de la caméra' : 'Arrêter la caméra';
-  ui.cameraToggle.setAttribute('aria-label', toggleLabel);
-  ui.cameraToggle.title = toggleLabel;
+  ui.cameraToggle.setAttribute('aria-label', t(toggleLabel));
+  ui.cameraToggle.title = t(toggleLabel);
   ui.importImage.disabled = !state.ready || state.importing || state.starting;
   ui.cameraSelect.disabled = state.starting || state.importing;
   ui.formatSelect.disabled = state.importing;
@@ -239,7 +239,7 @@ function setControls() {
   ui.autoPause.setAttribute('aria-pressed', String(state.autoPaused));
   ui.autoPauseLabel.textContent = state.autoPaused ? 'Reprendre' : 'Pause';
   ui.autoPause.classList.toggle('is-paused', state.autoPaused);
-  ui.autoPause.setAttribute('aria-label', state.autoPaused ? 'Reprendre la lecture automatique' : 'Mettre la lecture automatique en pause');
+  ui.autoPause.setAttribute('aria-label', t(state.autoPaused ? 'Reprendre la lecture automatique' : 'Mettre la lecture automatique en pause'));
   ui.manualScan.disabled = !state.running || !manual || reading || state.cameraApplying || ui.video.readyState < 2;
   if (state.storageBlocked || state.ocrAbort) ui.manualScan.disabled = true;
   ui.manualScan.setAttribute('aria-busy', String(reading));
@@ -516,9 +516,9 @@ function loadPreferences() {
 
 function updateThemeLabel() {
   const light = document.documentElement.dataset.theme === 'light';
-  ui.toggleTheme.setAttribute('aria-label', light ? 'Passer au thème sombre' : 'Passer au thème clair');
+  ui.toggleTheme.setAttribute('aria-label', t(light ? 'Passer au thème sombre' : 'Passer au thème clair'));
   ui.toggleTheme.setAttribute('aria-pressed', String(light));
-  ui.toggleTheme.title = light ? 'Thème sombre' : 'Thème clair';
+  ui.toggleTheme.title = t(light ? 'Thème sombre' : 'Thème clair');
   const themeColor = document.querySelector('meta[name="theme-color"]');
   if (themeColor) themeColor.content = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || (light ? '#f4f6fb' : '#101523');
   syncHost();
@@ -777,14 +777,14 @@ function renderLists() {
     const counts = `${plural(stats.unique, 'code')} · ${plural(stats.total, 'lecture')}`;
     const last = stats.lastAt ? `${t('Dernière lecture')} ${shortDateFormat.format(new Date(stats.lastAt))}` : t('Aucune lecture');
     open.append(element('span', 'list-card-name', list.name), element('span', 'list-card-stats', counts), element('span', 'list-card-last', last));
-    open.setAttribute('aria-label', `${list.name}${list === active ? ', liste active' : ''} : ${counts}. ${last}`);
+    open.setAttribute('aria-label', `${list.name}${list === active ? `, ${t('Liste active')}` : ''} : ${counts}. ${last}`);
     open.addEventListener('click', () => openList(list.id));
     const side = element('div', 'list-card-side');
     if (list === active) side.append(element('span', 'badge active-badge', 'Active'));
     const menu = element('button', 'icon-button list-card-menu');
     menu.type = 'button';
     menu.title = 'Actions';
-    menu.setAttribute('aria-label', `Actions pour la liste ${list.name}`);
+    menu.setAttribute('aria-label', getLanguage() === 'en' ? `Actions for list ${list.name}` : `Actions pour la liste ${list.name}`);
     menu.setAttribute('aria-haspopup', 'dialog');
     menu.append(icon('more'));
     menu.addEventListener('click', () => openListActions(list.id));
@@ -826,7 +826,9 @@ function appendJournalRows() {
   const left = entries.length - journalView.shown;
   if (left > 0) {
     const more = element('li', 'journal-more');
-    const button = element('button', 'button button-ghost button-compact', `Afficher ${plural(Math.min(JOURNAL_BATCH, left), 'lecture')} de plus`);
+    const count = Math.min(JOURNAL_BATCH, left);
+    const button = element('button', 'button button-ghost button-compact', getLanguage() === 'en'
+      ? `Show ${count.toLocaleString('en-GB')} more ${t(count === 1 ? 'lecture' : 'lectures')}` : `Afficher ${plural(count, 'lecture')} de plus`);
     button.type = 'button';
     button.addEventListener('click', appendJournalRows);
     more.append(button);
@@ -940,10 +942,11 @@ function deleteSelectedScans() {
   state.pendingDeleteBatch = null;
   const removed = removeHistoryRecords(keys);
   ui.searchHistory.focus({ preventScroll: true });
-  if (removed) toast(`${removed} scan${removed > 1 ? 's supprimés' : ' supprimé'}`);
+  if (removed) toast(getLanguage() === 'en' ? `${removed} scan${removed === 1 ? '' : 's'} deleted` : `${removed} scan${removed > 1 ? 's supprimés' : ' supprimé'}`);
 }
 
 function updateHistorySelection(visible, displayed = visible) {
+  const english = getLanguage() === 'en';
   const { items } = viewedList();
   state.selectedHistory = reconcileHistorySelection(items, state.selectedHistory);
   const selectedCount = state.selectedHistory.size;
@@ -957,7 +960,7 @@ function updateHistorySelection(visible, displayed = visible) {
   ui.selectionSummary.textContent = selectedCount
     ? `${selectedCount} sélectionné${selectedCount > 1 ? 's' : ''}${hiddenCount ? ` · ${hiddenCount} non affiché${hiddenCount > 1 ? 's' : ''}` : ''}`
     : 'Aucune sélection';
-  if (getLanguage() === 'en') ui.selectionSummary.textContent = selectedCount ? `${selectedCount} selected${hiddenCount ? ` · ${hiddenCount} not shown` : ''}` : 'No selection';
+  if (english) ui.selectionSummary.textContent = selectedCount ? `${selectedCount} selected${hiddenCount ? ` · ${hiddenCount} not shown` : ''}` : 'No selection';
   ui.clearSelection.hidden = selectedCount === 0;
   ui.deleteSelection.disabled = selectedCount === 0;
   ui.moveSelection.disabled = selectedCount === 0;
@@ -965,8 +968,9 @@ function updateHistorySelection(visible, displayed = visible) {
     ? (selectedCount === 1 ? 'le scan sélectionné' : `les ${selectedCount} scans sélectionnés`) : 'toute la liste';
   const exportVerb = host ? 'Enregistrer' : 'Exporter';
   ui.exportCsv.querySelector('span').textContent = t(selectedCount ? `${exportVerb} la sélection` : `${exportVerb} CSV`);
-  ui.exportCsv.setAttribute('aria-label', `${exportVerb} ${exportTarget} en CSV${host ? ' sur le téléphone' : ''}`);
-  ui.shareCsv.setAttribute('aria-label', `Partager ${exportTarget} en CSV`);
+  const englishTarget = selectedCount ? `${selectedCount} selected scan${selectedCount === 1 ? '' : 's'}` : 'the entire list';
+  ui.exportCsv.setAttribute('aria-label', english ? `${host ? 'Save' : 'Export'} ${englishTarget} as CSV` : `${exportVerb} ${exportTarget} en CSV${host ? ' sur le téléphone' : ''}`);
+  ui.shareCsv.setAttribute('aria-label', english ? `Share ${englishTarget} as CSV` : `Partager ${exportTarget} en CSV`);
   ui.historyTimezone.textContent = historyClockFormat.resolvedOptions().timeZone;
   if (state.pendingDeleteBatch) {
     state.pendingDeleteBatch = reconcileHistorySelection(items, state.pendingDeleteBatch);
@@ -976,10 +980,12 @@ function updateHistorySelection(visible, displayed = visible) {
   ui.deleteSelectionConfirm.hidden = !deleting;
   ui.deleteSelection.setAttribute('aria-expanded', String(!!deleting));
   if (deleting) {
-    ui.deleteSelectionTitle.textContent = `Supprimer ${deleting} scan${deleting > 1 ? 's sélectionnés' : ' sélectionné'} ?`;
+    ui.deleteSelectionTitle.textContent = english ? `Delete ${deleting} selected scan${deleting === 1 ? '' : 's'}?` : `Supprimer ${deleting} scan${deleting > 1 ? 's sélectionnés' : ' sélectionné'} ?`;
     const hiddenDeleting = deleting - displayed.filter((record) => state.pendingDeleteBatch.has(historyKey(record))).length;
     ui.deleteSelectionHint.textContent = hiddenDeleting
-      ? `${hiddenDeleting} ${hiddenDeleting === 1 ? 'de ces scans n’est pas affiché' : 'de ces scans ne sont pas affichés'} sur cette page.` : 'Seules les lignes sélectionnées seront supprimées.';
+      ? english ? `${hiddenDeleting} of these scans ${hiddenDeleting === 1 ? 'is' : 'are'} not shown on this page.`
+        : `${hiddenDeleting} ${hiddenDeleting === 1 ? 'de ces scans n’est pas affiché' : 'de ces scans ne sont pas affichés'} sur cette page.`
+      : t('Seules les lignes sélectionnées seront supprimées.');
   }
 }
 
@@ -1179,7 +1185,7 @@ function updateScanGuide() {
   const manual = ui.scanMode.value !== 'auto';
   ui.scanGuide.hidden = !state.running || state.scanValidated || workspace?.isScanConfirming ||
     (!manual && ui.scanRegion.value !== 'center') || !width || !height;
-  ui.scanGuideLabel.textContent = manual ? 'Code à viser' : 'Zone de recherche';
+  ui.scanGuideLabel.textContent = t(manual ? 'Code à viser' : 'Zone de recherche');
   if (ui.scanGuide.hidden) return;
   // The camera may expose more pixels than the analysis budget (e.g. 8K).
   // Compute the same crop on the bounded analysis frame, then map it to video.
@@ -1775,8 +1781,8 @@ function renderTorchButton(description = state.cameraController?.describe()) {
   const label = !description?.active ? 'Active la caméra pour utiliser la lampe'
     : !available ? 'Lampe indisponible pour cette caméra ou ce navigateur'
       : on ? 'Éteindre la lampe' : 'Allumer la lampe';
-  ui.torchToggle.title = label;
-  ui.torchToggle.setAttribute('aria-label', label);
+  ui.torchToggle.title = t(label);
+  ui.torchToggle.setAttribute('aria-label', t(label));
 }
 
 function currentShortcut() {
@@ -1795,7 +1801,7 @@ function updateShortcutControls(text) {
   ui.shortcutLearn.textContent = state.shortcutSession === 'learn' ? 'En attente d’un bouton…' : 'Associer un bouton';
   if (text !== undefined) ui.shortcutStatus.textContent = text;
   else ui.shortcutStatus.textContent = binding ? `Bouton configuré : ${binding.label}. Utilisable dans Scanner, caméra active, en mode manuel.` : 'Déclenchement avec le bouton Scanner à l’écran.';
-  ui.manualScan.title = binding ? `Scanner · ${binding.label}` : 'Scanner le code visé';
+  ui.manualScan.title = binding ? `${t('Scanner')} · ${binding.label}` : t('Scanner le code visé');
   syncHost();
 }
 
@@ -2460,7 +2466,7 @@ function mountInventory() {
     openDialog, closeDialog, notify: message,
     getState: () => state, getActiveList: () => activeList(state.store),
     defaultExportScope: () => state.selectedHistory.size ? 'selection' : ui.searchHistory.value.trim() ? 'filtered' : 'current',
-    onLanguage(language) { setLanguage(language); savePreferences(); translateStatic(); inventoryUI.render(); setControls(); },
+    onLanguage(language) { setLanguage(language); savePreferences(); translateStatic(); inventoryUI.render(); setControls(); updateThemeLabel(); updateScanGuide(); },
     beginTextCapture() {
       if (state.storageBlocked) return null;
       manualScanner.cancel();
@@ -2667,8 +2673,8 @@ function openListPicker(mode = 'activate') {
   const transfer = mode === 'transfer';
   state.picker = { mode, fromId: viewedList().id, renameId: null };
   const count = state.selectedHistory.size;
-  ui.listPickerTitle.textContent = transfer ? `${plural(count, 'code')} vers une liste` : 'Liste active';
-  ui.listPickerHint.textContent = transfer ? 'Choisis la liste qui recevra les codes sélectionnés.' : 'Les prochaines lectures iront dans la liste choisie.';
+  ui.listPickerTitle.textContent = transfer ? `${plural(count, 'code')} ${getLanguage() === 'en' ? 'to a list' : 'vers une liste'}` : t('Liste active');
+  ui.listPickerHint.textContent = t(transfer ? 'Choisis la liste qui recevra les codes sélectionnés.' : 'Les prochaines lectures iront dans la liste choisie.');
   ui.listPickerCopyRow.hidden = !transfer;
   ui.listPickerCopy.checked = false;
   ui.listPickerManage.hidden = transfer;
@@ -2697,8 +2703,8 @@ function renderPickerOptions() {
     if (!transfer) {
       const rename = element('button', 'icon-button picker-rename');
       rename.type = 'button';
-      rename.title = 'Renommer';
-      rename.setAttribute('aria-label', `Renommer « ${list.name} »`);
+      rename.title = t('Renommer');
+      rename.setAttribute('aria-label', `${t('Renommer')} « ${list.name} »`);
       rename.append(icon('rename'));
       rename.dataset.renameList = list.id;
       rename.setAttribute('aria-pressed', 'false');
@@ -2714,9 +2720,9 @@ function renderPickerOptions() {
 function updatePickerForm() {
   const list = state.picker.renameId ? findList(state.store, state.picker.renameId) : null;
   ui.listPickerName.value = list ? list.name : '';
-  ui.listPickerName.placeholder = list ? list.name : `Nouvelle liste (${nextListName(state.store)})`;
-  ui.listPickerForm.querySelector('label').textContent = list ? `Nouveau nom de « ${list.name} »` : 'Nom de la nouvelle liste';
-  $('listPickerCreate').replaceChildren(icon(list ? 'check' : 'plus'), element('span', '', list ? 'Renommer' : 'Créer'));
+  ui.listPickerName.placeholder = list ? list.name : `${t('Nouvelle liste')} (${nextListName(state.store)})`;
+  ui.listPickerForm.querySelector('label').textContent = list ? `${getLanguage() === 'en' ? 'New name for' : 'Nouveau nom de'} « ${list.name} »` : t('Nom de la nouvelle liste');
+  $('listPickerCreate').replaceChildren(icon(list ? 'check' : 'plus'), element('span', '', t(list ? 'Renommer' : 'Créer')));
   for (const button of ui.listPickerOptions.querySelectorAll('[data-rename-list]')) {
     button.setAttribute('aria-pressed', String(button.dataset.renameList === list?.id));
   }
@@ -2746,8 +2752,8 @@ function pickList(id) {
     renderScanResult();
     renderActiveList();
     refreshVisibleLists();
-    if (result.transferred) toast(`${plural(result.transferred, 'code')} ${move ? (result.transferred > 1 ? 'déplacés' : 'déplacé') : (result.transferred > 1 ? 'copiés' : 'copié')} vers « ${target.name} »`);
-    if (result.skipped) message(`« ${target.name} » : ${plural(result.skipped, 'code est resté', 'codes sont restés')} dans la liste d’origine (capacité ou informations différentes).`, 'warning');
+    if (result.transferred) toast(getLanguage() === 'en' ? `${plural(result.transferred, 'code')} ${move ? 'moved' : 'copied'} to « ${target.name} »` : `${plural(result.transferred, 'code')} ${move ? (result.transferred > 1 ? 'déplacés' : 'déplacé') : (result.transferred > 1 ? 'copiés' : 'copié')} vers « ${target.name} »`);
+    if (result.skipped) message(getLanguage() === 'en' ? `« ${target.name} »: ${plural(result.skipped, 'code')} remained in the original list (capacity or different information).` : `« ${target.name} » : ${plural(result.skipped, 'code est resté', 'codes sont restés')} dans la liste d’origine (capacité ou informations différentes).`, 'warning');
     if (result.warnings?.length) message('Des fiches ont des informations différentes. Elles sont conservées dans leurs listes d’origine pour éviter une fusion destructive.', 'warning');
     return;
   }
@@ -2783,7 +2789,7 @@ function submitPicker(event) {
   if (!persist()) return;
   renderActiveList();
   refreshVisibleLists();
-  toast(`« ${created.list.name} » créée : les lectures y vont désormais`);
+  toast(getLanguage() === 'en' ? `« ${created.list.name} » created: new readings will go there` : `« ${created.list.name} » créée : les lectures y vont désormais`);
 }
 
 function openNameDialog(action, listId = null) {
@@ -2824,9 +2830,9 @@ function submitName(event) {
 }
 
 function confirmThen({ title, text, accept, run }) {
-  ui.confirmTitle.textContent = title;
-  ui.confirmText.textContent = text;
-  ui.confirmAccept.textContent = accept;
+  ui.confirmTitle.textContent = t(title);
+  ui.confirmText.textContent = t(text);
+  ui.confirmAccept.textContent = t(accept);
   state.confirmRun = run;
   openDialog(ui.confirmDialog, { focus: ui.confirmDialog.querySelector('[data-close-dialog]') });
 }
@@ -2843,7 +2849,7 @@ function openListActions(id) {
   action('share').hidden = !host || host.platform === 'windows';
   for (const name of ['export', 'share', 'clear']) action(name).disabled = list.items.length === 0;
   action('delete').disabled = state.store.lists.length <= 1;
-  action('delete').title = state.store.lists.length <= 1 ? 'Il reste toujours au moins une liste.' : '';
+  action('delete').title = state.store.lists.length <= 1 ? t('Il reste toujours au moins une liste.') : '';
   openDialog(ui.listActions);
 }
 
@@ -2858,8 +2864,8 @@ function runListAction(name) {
   else if (name === 'export' || name === 'share') { closeDialog(); deliverCsv(listCsv(list), { share: name === 'share' }); }
   else if (name === 'clear') {
     confirmThen({
-      title: `Vider « ${list.name} » ?`,
-      text: `${plural(stats.unique, 'code sera retiré', 'codes seront retirés')} de la liste. Le journal garde la trace des lectures.`,
+      title: getLanguage() === 'en' ? `Clear « ${list.name} »?` : `Vider « ${list.name} » ?`,
+      text: getLanguage() === 'en' ? `${plural(stats.unique, 'code')} will be removed from the list. The reading log keeps its history.` : `${plural(stats.unique, 'code sera retiré', 'codes seront retirés')} de la liste. Le journal garde la trace des lectures.`,
       accept: 'Vider la liste',
       run: () => {
         forgetSeen(list.items);
@@ -2869,14 +2875,14 @@ function runListAction(name) {
         renderScanResult();
         renderActiveList();
         refreshVisibleLists();
-        toast(`« ${list.name} » vidée`);
+        toast(getLanguage() === 'en' ? `« ${list.name} » cleared` : `« ${list.name} » vidée`);
       },
     });
   } else if (name === 'delete') {
     const active = id === state.store.activeId;
     confirmThen({
-      title: `Supprimer « ${list.name} » ?`,
-      text: `La liste et ${plural(stats.unique, 'code', 'codes')} seront supprimés de cet appareil.${active ? ' Une autre liste recevra les lectures.' : ''} Le journal garde la trace des lectures.`,
+      title: getLanguage() === 'en' ? `Delete « ${list.name} »?` : `Supprimer « ${list.name} » ?`,
+      text: getLanguage() === 'en' ? `The list and ${plural(stats.unique, 'code')} will be deleted from this device.${active ? ' Another list will receive readings.' : ''} The reading log keeps its history.` : `La liste et ${plural(stats.unique, 'code', 'codes')} seront supprimés de cet appareil.${active ? ' Une autre liste recevra les lectures.' : ''} Le journal garde la trace des lectures.`,
       accept: 'Supprimer la liste',
       run: () => {
         const result = deleteList(state.store, id);
@@ -2888,7 +2894,7 @@ function runListAction(name) {
         renderActiveList();
         if (workspace.screen === 'lists' && workspace.listsPage === id) workspace.navigateLists('home', { replace: true });
         else refreshVisibleLists();
-        toast(`« ${list.name} » supprimée${active ? ` · lectures dans « ${activeList(state.store).name} »` : ''}`);
+        toast(getLanguage() === 'en' ? `« ${list.name} » deleted${active ? ` · readings in « ${activeList(state.store).name} »` : ''}` : `« ${list.name} » supprimée${active ? ` · lectures dans « ${activeList(state.store).name} »` : ''}`);
       },
     });
   }
@@ -2900,7 +2906,7 @@ function deleteCurrentResult() {
   if (!record || !list) return;
   confirmThen({
     title: 'Retirer ce code de la liste ?',
-    text: `Il sera retiré de « ${list.name} » (${plural(record.count || 1, 'lecture')}). Le journal garde la trace des lectures.`,
+    text: getLanguage() === 'en' ? `It will be removed from « ${list.name} » (${plural(record.count || 1, 'lecture')}). The reading log keeps its history.` : `Il sera retiré de « ${list.name} » (${plural(record.count || 1, 'lecture')}). Le journal garde la trace des lectures.`,
     accept: 'Retirer',
     run: () => {
       state.store = removeItems(state.store, list.id, new Set([historyKey(record)])).store;

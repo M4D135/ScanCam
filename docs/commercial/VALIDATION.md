@@ -8,17 +8,30 @@ les captures et les transactions StoreKit locales. Les résultats des passages
 ou un essai dans les magasins réels.
 
 La revue des captures Android de CI 6 a révélé le champ de recherche et le
-compteur de lectures restés en français dans la liste anglaise. Leur correction
-couvre aussi les pluriels, les états vides et les libellés accessibles de cette
-liste. Elle ne modifie aucun texte d'inventaire. Localement, **181 tests passent,
-1 est ignoré et aucun n'échoue** ; le nouvel HTML mesure **1 764 853 octets**, SHA-256
+compteur de lectures restés en français dans la liste anglaise. Le commit
+`6fd6b84fa636f15c0a41374d71c267a172a4d896` les corrige ; les captures Android
+et iPhone de CI 7 confirment les textes anglais dans leurs vraies WebView.
+Son HTML mesure **1 764 853 octets**, SHA-256
 `5de2925a7922b00c7020b2440acb4c1154b4471bacf3979f60e856df3b4b5dcc`.
-Ce nouveau HTML et le lanceur Windows sous jeton standard attendent leur
-qualification commune. Les images de CI 6 représentent le code avant correction.
+
+La revue iPad de CI 7 a ensuite révélé des libellés visibles sur grand écran
+dans les actions de liste et le journal. Ce lot complète les textes essentiels
+de sélection, déplacement, suppression, journal et scanner, y compris les
+noms accessibles réassignés au changement d'état. Aucun texte d'inventaire
+n'est traduit. Localement, **181 tests passent, 1 est ignoré et aucun n'échoue**.
+Le nouvel HTML mesure **1 769 783 octets**, SHA-256
+`362aa8186c202e88c079c48374c1f12d884f39c26a6e0933d468380746c06136`.
+Ce nouveau HTML, la stabilisation des captures de sélecteurs natifs et le jeton
+Windows renforcé attendent leur qualification commune ; les images de CI 7
+conservent leur ancienne empreinte et ne valident pas ces derniers correctifs.
 Le workflow répartit désormais la suite Swift/build appareil, les trois tailles
 de captures et StoreKit sur cinq jobs iOS indépendants, avec échecs bloquants,
 machines neuves et rapports séparés. Une capture lente ne retarde plus les autres
 preuves ; SDK, scénarios, limites et données fictives restent identiques.
+Les relances sont ensuite ciblées par les chemins effectivement modifiés :
+le code commun, les dépendances, le routage, une exécution manuelle ou une
+base inconnue sélectionnent tout. Une correction isolée de test natif ne relance
+que ses preuves ; elle ne transforme pas les autres résultats en réussites nouvelles.
 
 ## Référence antérieure — CI 3 et 4
 
@@ -133,8 +146,42 @@ sont administrateurs. Le nouveau lanceur externe abaisse et contrôle les droits
 avant le pilote, sans modifier l'application, les comptes, le registre ou les ACL.
 Les traces détaillées et sources sont dans [WINDOWS.md](WINDOWS.md).
 
-Les captures iOS et le test StoreKit dédié de CI 6 sont encore en cours lors
-de ce checkpoint ; aucun achat local complet n'est présenté comme acquis.
+Les trois pilotes iOS de CI 6 ont aussi réussi : **27 PNG**, aux dimensions
+1206 × 2622, 1320 × 2868 et 2064 × 2752. Le test StoreKit local a réellement
+réussi : **1 test, 0 échec, 5,510 s**, achat natif, transaction terminée,
+restauration dans une nouvelle instance puis révocation après remboursement
+simulé. La CI 7 reproduit ce parcours sur une VM neuve en **4,578 s**. Voir
+[STOREKIT-LOCAL-VALIDATION.md](STOREKIT-LOCAL-VALIDATION.md) pour les limites,
+la chronologie et les liens de preuve. La sandbox App Store reste non qualifiée.
+
+### CI 7 et relance Windows ciblée
+
+La [CI 7, 47493731972](https://github.com/M4D135/ScanCam/actions/runs/47493731972)
+correspond au code UI `6fd6b84`. Web, Android, suite Swift/build appareil,
+les trois captures iOS et StoreKit sont réussis. Web : **181 tests, 1 ignoré,
+31 contrôles navigateur**, classeur rouvert avec openpyxl 3.1.5 (45 cellules
+texte exactes, 15 compteurs, zéro formule). Le XLSX exporté par l'interface a
+également été rouvert : série corrigée `00000999` de type texte, aucune formule.
+Android : **9 unitaires et 2 instrumentés**, zéro échec ; lint zéro erreur et
+10 avertissements déjà connus. iOS ordinaire : **10 tests réussis**, capture
+ignorée volontairement dans cette suite, build Release appareil non signé réussi.
+
+Les **36 PNG mobiles** de CI 7 sont récupérés avec empreintes et dimensions
+vérifiées. La revue distingue génération d'image et conformité visuelle :
+le sélecteur grand iPhone de CI 6 avait été capturé avant sa barre de nom,
+et l'image Android du sélecteur en CI 7 montrait encore la WebView. Les pilotes
+attendent maintenant la fin de présentation et la stabilisation ; Android exige
+aussi le champ de nom et l'action Save visibles. Aucun clic de sauvegarde n'est
+effectué par ces pilotes et l'enregistrement achevé reste non vérifié.
+
+Windows CI 7 s'est arrêté avant tout enfant à cause de plusieurs chemins Node
+convertis ensemble. La [CI 8 ciblée, 47494334782](https://github.com/M4D135/ScanCam/actions/runs/47494334782)
+au commit `b699f6ace29ae6c57890e2348cfc25efed01aae9` confirme la correction,
+puis refuse le jeton SAFER encore marqué élevé malgré l'intégrité Medium et
+l'absence de groupe administrateur actif. Aucun contenu non isolé n'a été lu.
+Le filtre supplémentaire `CreateRestrictedToken` retire les privilèges restants
+et demande un jeton LUA, sans retirer les assertions ; son exécution reste à prouver.
+Les détails, journaux et empreintes sont dans [WINDOWS.md](WINDOWS.md).
 
 Les résultats de l'inventaire public Android sont consignés dans
 [ANDROID-DISTRIBUTION-INVENTORY.md](ANDROID-DISTRIBUTION-INVENTORY.md).

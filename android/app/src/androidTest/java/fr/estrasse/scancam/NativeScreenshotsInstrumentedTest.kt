@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
 import androidx.test.core.app.ActivityScenario
@@ -79,10 +80,17 @@ class NativeScreenshotsInstrumentedTest {
                 // evidence; no file save or Store purchase is inferred from this image.
                 action(scenario, "export", "")
                 until("Real Android document picker", 15_000) {
-                    instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString()?.contains("documentsui") == true
+                    documentPickerProof() != null
                 }
-                capture(output, "en-native-file-picker", JSONObject().put("language", "en")
-                    .put("nativeDialog", "Android DocumentsUI export selector").put("saveVerified", false), report)
+                // Accessibility can switch to DocumentsUI before its surface
+                // reaches the screen. Wait for its actual controls, an idle
+                // accessibility stream and the system presentation to settle.
+                instrumentation.uiAutomation.waitForIdle(500, 5_000)
+                SystemClock.sleep(2_000)
+                val pickerProof = requireNotNull(documentPickerProof()) { "Native export controls did not remain visible" }
+                    .put("language", "en").put("nativeDialog", "Android DocumentsUI export selector")
+                    .put("settleMilliseconds", 2000).put("saveVerified", false)
+                capture(output, "en-native-file-picker", pickerProof, report)
                 instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
             }
             report.put("status", "passed")
@@ -151,6 +159,31 @@ class NativeScreenshotsInstrumentedTest {
         if (view is WebView) return view
         if (view is ViewGroup) for (index in 0 until view.childCount) findWebView(view.getChildAt(index))?.let { return it }
         return null
+    }
+
+    private fun documentPickerProof(): JSONObject? {
+        val root = instrumentation.uiAutomation.rootInActiveWindow ?: return null
+        val packageName = root.packageName?.toString() ?: return null
+        if (packageName != "com.google.android.documentsui" && packageName != "com.android.documentsui") return null
+        val filenameVisible = containsNode(root) {
+            it.isVisibleToUser && it.className?.toString()?.contains("EditText") == true &&
+                it.text?.toString()?.startsWith("ScanCam-") == true
+        }
+        val saveVisible = containsNode(root) {
+            it.isVisibleToUser && it.isEnabled && it.text?.toString()?.equals("Save", ignoreCase = true) == true
+        }
+        if (!filenameVisible || !saveVisible) return null
+        return JSONObject().put("nativeWindowPackage", packageName)
+            .put("filenameFieldVisible", true).put("saveActionVisible", true)
+    }
+
+    private fun containsNode(node: AccessibilityNodeInfo, predicate: (AccessibilityNodeInfo) -> Boolean): Boolean {
+        if (predicate(node)) return true
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            if (containsNode(child, predicate)) return true
+        }
+        return false
     }
 
     private fun assertOfflineWhenRequested() {

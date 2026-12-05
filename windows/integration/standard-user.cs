@@ -10,9 +10,12 @@ using System.Text;
 
 public static class ScanCamStandardUserLauncher
 {
+    public static ScanCamProcessSecurityStatus SaferToken;
     public static ScanCamProcessSecurityStatus DerivedToken;
     public static int ChildProcessId;
     public static bool TimedOut;
+    public static bool LuaRestrictionApplied;
+    public static string TokenStage;
 
     [StructLayout(LayoutKind.Sequential)] private struct SecurityAttributes { public int length; public IntPtr descriptor; public int inherit; }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -38,6 +41,8 @@ public static class ScanCamStandardUserLauncher
     [DllImport("advapi32.dll", SetLastError = true)] private static extern bool SaferCreateLevel(uint scope, uint level, uint flags, out IntPtr handle, IntPtr reserved);
     [DllImport("advapi32.dll", SetLastError = true)] private static extern bool SaferComputeTokenFromLevel(IntPtr level, IntPtr source, out IntPtr token, uint flags, IntPtr reserved);
     [DllImport("advapi32.dll")] private static extern bool SaferCloseLevel(IntPtr level);
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool CreateRestrictedToken(IntPtr source, uint flags, uint disableSidCount, IntPtr disabledSids, uint deletePrivilegeCount, IntPtr deletedPrivileges, uint restrictSidCount, IntPtr restrictedSids, out IntPtr token);
     [DllImport("advapi32.dll", SetLastError = true)] private static extern bool SetTokenInformation(IntPtr token, int informationClass, IntPtr information, int size);
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool CreateProcessAsUser(IntPtr token, string application, StringBuilder command, IntPtr processAttributes, IntPtr threadAttributes, bool inheritHandles, uint flags, IntPtr environment, string directory, ref StartupInfoEx startup, out ProcessInformation information);
@@ -91,7 +96,8 @@ public static class ScanCamStandardUserLauncher
         IntPtr input = IntPtr.Zero, output = IntPtr.Zero, error = IntPtr.Zero, handles = IntPtr.Zero, attributes = IntPtr.Zero;
         bool initializedAttributes = false, assigned = false;
         ProcessInformation process = new ProcessInformation();
-        DerivedToken = null; ChildProcessId = 0; TimedOut = false;
+        SaferToken = null; DerivedToken = null; ChildProcessId = 0; TimedOut = false;
+        LuaRestrictionApplied = false; TokenStage = "caller-inspected";
         try {
             if (!caller.standardUser) {
                 Check(SaferCreateLevel(2, 0x20000, 1, out level, IntPtr.Zero)); // USER / NORMALUSER / OPEN
@@ -99,9 +105,22 @@ public static class ScanCamStandardUserLauncher
                 Check(SaferComputeTokenFromLevel(level, IntPtr.Zero, out token, 0, IntPtr.Zero));
                 CheckHandle(token);
                 SetMediumIntegrity(token);
+                SaferToken = ScanCamProcessSecurity.DescribeToken(token);
+                TokenStage = "safer-token-created";
+                // SAFER on a UAC-disabled runner can retain TokenElevation=true.
+                // Apply the documented LUA filter and remove all privileges except
+                // SeChangeNotifyPrivilege. Never use SANDBOX_INERT / MAKE_INERT.
+                IntPtr restricted;
+                Check(CreateRestrictedToken(token, 0x1 | 0x4, 0, IntPtr.Zero, 0, IntPtr.Zero, 0, IntPtr.Zero, out restricted)); // DISABLE_MAX_PRIVILEGE | LUA_TOKEN
+                CheckHandle(restricted);
+                Close(ref token); token = restricted;
+                LuaRestrictionApplied = true; TokenStage = "lua-restriction-created";
+                SetMediumIntegrity(token);
                 DerivedToken = ScanCamProcessSecurity.DescribeToken(token);
             } else DerivedToken = caller;
+            TokenStage = "derived-token-inspected";
             if (!DerivedToken.standardUser) throw new InvalidOperationException("The derived token is not Medium integrity without elevation or Administrator membership.");
+            TokenStage = "derived-token-accepted";
 
             var security = new SecurityAttributes { length = Marshal.SizeOf(typeof(SecurityAttributes)), inherit = 1 };
             input = CreateFile("NUL", 0x80000000, 3, ref security, 3, 0x80, IntPtr.Zero); CheckHandle(input);
@@ -136,6 +155,7 @@ public static class ScanCamStandardUserLauncher
             // Nothing executes until the actual child token and its owned lifetime are verified.
             if (!ScanCamProcessSecurity.DescribeProcess(process.processId).standardUser)
                 throw new InvalidOperationException("The child process did not receive the verified standard-user token.");
+            TokenStage = "child-token-accepted";
             Check(AssignProcessToJobObject(job, process.process)); assigned = true;
             if (ResumeThread(process.thread) == 0xffffffff) throw new Win32Exception(Marshal.GetLastWin32Error());
             uint result = WaitForSingleObject(process.process, timeout);
