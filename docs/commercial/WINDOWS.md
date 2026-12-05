@@ -282,10 +282,16 @@ Le test n'a pas interagi avec le contenu du profil non vérifié.
 
 Ce résultat correspond à la restriction Microsoft des overrides en contexte
 élevé, combinée au contexte administrateur documenté du runner ; le premier
-rapport ne mesurait pas encore le jeton du processus. Le lanceur standard
-et les mesures de jeton ajoutés en reprise attendent leur propre exécution
-Windows. Aucune modification du code produit n'a été effectuée pour ce
-diagnostic.
+rapport ne mesurait pas encore le jeton du processus. CI7 mesure désormais
+le jeton de l'appelant : **High, RID 12288, élevé et administrateur**.
+Les helpers C# du lanceur ont compilé sur Windows, mais une erreur de
+résolution du chemin de Node a arrêté ce passage avant toute création de
+jeton dérivé ou lancement d'enfant. Les huit contrôles de parcours n'ont
+donc pas démarré dans CI7. La résolution sélectionne désormais explicitement
+le premier `ApplicationInfo.Path`, vérifie séparément les chemins de Node
+et du pilote et les consigne dans le rapport. La réduction effective des
+privilèges et le parcours restent à confirmer par la relance Windows ciblée.
+Aucune modification du code produit n'a été effectuée pour ce diagnostic.
 
 Un échec du lancement, de l'isolation, du pont, du sélecteur ou de la
 persistance donne un code de sortie non nul. Les artefacts sont à récupérer
@@ -351,6 +357,23 @@ SHA-256 `b39c263f5b9cfaa0c3dfcfea9beb51c29e116729f254e4567108d4a71f36ff7d`,
 vérifié avant extraction bornée. Le HTML embarqué des deux éditions retrouve
 l'empreinte qualifiée `9ab979986a14f73ea3448a56b2d73f81a59329a2cc07b62bfb002e9722b8cbc8`
 après normalisation des fins de ligne à la construction.
+
+Le [septième passage CI, exécution 47493731972](https://github.com/M4D135/ScanCam/actions/runs/47493731972),
+au commit `6fd6b84fa636f15c0a41374d71c267a172a4d896`, a réussi la construction,
+les contrôles de protocole et le probe WebView2. Le job Windows
+`145592023804` s'arrête dans le lanceur externe avant Node, avec zéro enfant,
+zéro parcours exécuté, zéro PNG et zéro export. Le rapport du lanceur
+confirme le contexte élevé décrit ci-dessus ; il n'annonce aucun jeton
+standard obtenu.
+
+L'[artefact 15921473487](https://github.com/M4D135/ScanCam/actions/runs/47493731972/artifacts/15921473487)
+a été vérifié avant extraction bornée : **291 324 503 octets**, SHA-256
+`18f515b5ba02ae3a8c0f2bc4a73a8e5d733ddd4837fa239afc37e22e213f223e`.
+Le HTML actualisé pour les libellés de l'interface a été rouvert dans chaque
+publication : **1 764 853 octets**, SHA-256
+`5de2925a7922b00c7020b2440acb4c1154b4471bacf3979f60e856df3b4b5dcc`,
+identique à l'empreinte attendue de ce commit. Les modifications du lanceur
+de test n'affectent ni le HTML ni les binaires distribués.
 
 ### Archives finales du candidat, reconstruites le 4 décembre 2026
 

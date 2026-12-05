@@ -5,8 +5,11 @@ param([ValidateSet('free', 'store')][string[]]$Edition = @())
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
-$script = Join-Path $PSScriptRoot 'smoke.mjs'
-$node = (Get-Command node.exe -CommandType Application -ErrorAction Stop).Source
+$script = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'smoke.mjs'))
+# -CommandType makes Get-Command enumerate additional PATH matches even without
+# -All. Select one ApplicationInfo before reading its path; never stringify an array.
+$scancamNodeCommands = @(Get-Command node.exe -CommandType Application -ErrorAction Stop)
+$node = [IO.Path]::GetFullPath($scancamNodeCommands[0].Path)
 $output = Join-Path $root 'windows/output/integration'
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 $run = [Guid]::NewGuid().ToString('N')
@@ -20,9 +23,18 @@ $record = [ordered]@{
     timeoutSeconds = 900
     stdout = $stdout
     stderr = $stderr
+    paths = [ordered]@{
+        node = $node
+        script = $script
+        nodeCandidates = $scancamNodeCommands.Count
+        nodeExists = [IO.File]::Exists($node)
+        scriptExists = [IO.File]::Exists($script)
+    }
 }
 $exitCode = 1
 try {
+    if (-not $record.paths.nodeExists) { throw "The selected Node executable does not exist: $node" }
+    if (-not $record.paths.scriptExists) { throw "The smoke script does not exist: $script" }
     Add-Type -Path @((Join-Path $PSScriptRoot 'process-security.cs'), (Join-Path $PSScriptRoot 'standard-user.cs'))
     $record.caller = [ScanCamProcessSecurity]::DescribeProcess($PID)
     $exitCode = [ScanCamStandardUserLauncher]::Run($node, $script, $root, $stdout, $stderr, $Edition, 900000)

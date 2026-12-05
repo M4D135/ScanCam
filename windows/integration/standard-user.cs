@@ -85,7 +85,8 @@ public static class ScanCamStandardUserLauncher
     public static int Run(string node, string script, string directory, string stdout, string stderr, string[] editions, uint timeout) {
         var caller = ScanCamProcessSecurity.DescribeProcess(Process.GetCurrentProcess().Id);
         if (caller.isSystem) throw new InvalidOperationException("This desktop test must not run as SYSTEM.");
-        if (!File.Exists(node) || !File.Exists(script)) throw new FileNotFoundException("Node or the external smoke script is missing.");
+        if (!File.Exists(node)) throw new FileNotFoundException("The selected Node executable is missing.", node);
+        if (!File.Exists(script)) throw new FileNotFoundException("The external smoke script is missing.", script);
         IntPtr level = IntPtr.Zero, token = IntPtr.Zero, job = IntPtr.Zero;
         IntPtr input = IntPtr.Zero, output = IntPtr.Zero, error = IntPtr.Zero, handles = IntPtr.Zero, attributes = IntPtr.Zero;
         bool initializedAttributes = false, assigned = false;
