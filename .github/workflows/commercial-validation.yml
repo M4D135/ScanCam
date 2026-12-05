@@ -14,7 +14,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      web: ${{ steps.scope.outputs.web }}
+      android: ${{ steps.scope.outputs.android }}
+      ios: ${{ steps.scope.outputs.ios }}
+      ios_matrix: ${{ steps.scope.outputs.ios_matrix }}
+      windows: ${{ steps.scope.outputs.windows }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: scope
+        run: python3 scripts/qualification-scope.py
+
   web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -49,6 +67,8 @@ jobs:
             artifacts/SHA256SUMS.txt
 
   android:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -105,29 +125,22 @@ jobs:
           if-no-files-found: warn
 
   ios:
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
     name: ios-${{ matrix.mode }}-${{ matrix.target }}
     strategy:
       # Each native proof remains blocking and keeps its own logs even if
       # another simulator is slow or a StoreKit transaction fails.
       fail-fast: false
-      matrix:
-        include:
-          - mode: build
-            target: iphone-medium
-          - mode: screenshots
-            target: iphone-medium
-          - mode: screenshots
-            target: iphone-large
-          - mode: screenshots
-            target: ipad13
-          - mode: storekit
-            target: iphone-medium
+      matrix: ${{ fromJSON(needs.changes.outputs.ios_matrix) }}
     uses: ./.github/workflows/qualify-ios.yml
     with:
       mode: ${{ matrix.mode }}
       target: ${{ matrix.target }}
 
   windows:
+    needs: changes
+    if: needs.changes.outputs.windows == 'true'
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
