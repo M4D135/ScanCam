@@ -2,7 +2,9 @@
 
 **Lecteur gratuit de Data Matrix, QR codes et codes-barres, toutes marques, avec webcam ou fichier image.**
 
-ScanCam 1.7.2 fonctionne dans un fichier HTML autonome et en **applications Android et iPhone**. Le moteur de lecture est inclus : aucune installation, aucun abonnement, aucun compte et aucun serveur local ne sont nécessaires pour utiliser le fichier téléchargé. Le traitement des images reste sur l’appareil.
+ScanCam 1.7.3 fonctionne dans un fichier HTML autonome et en **applications Android et iPhone**. Le moteur de lecture est inclus : aucune installation, aucun abonnement, aucun compte et aucun serveur local ne sont nécessaires pour utiliser le fichier téléchargé. Le traitement des images reste sur l’appareil.
+
+La version **1.7.3** aide à viser dans le noir et de près. La **lampe automatique**, activée par défaut, s’allume quand l’image reste sombre et s’éteint d’elle-même après 15 secondes sans lecture ou à la **Pause** ; le bouton **Lampe**, plus large, passe au jaune plein quand elle est allumée. Une pastille en bas de l’aperçu conseille d’allumer la lampe ou de refaire la mise au point ; sur Android, toucher l’aperçu fait la mise au point à cet endroit. Sur iPhone, la lampe et le zoom fonctionnent ensemble, et le zoom ×1 correspond à l’objectif principal. Le bouton caméra du haut reste toujours en place, et une caméra relancée sur iPhone remplit de nouveau l’aperçu.
 
 La version **1.7.2** soigne l’écran Scanner sur téléphone. Sur iPhone, l’image de la caméra pouvait rester petite au milieu de l’aperçu jusqu’au redémarrage de l’application ; elle est maintenant redessinée à pleine taille dès que l’aperçu ou le flux de la caméra change de taille. L’interface prend un aspect de verre translucide : barre d’onglets flottante en forme de pilule, en-tête transparent, sélecteur **Manuel / Auto** en pilule, boutons d’outils ronds. Le gros bouton passe de 96 à 64 px de haut (56 px en paysage) et l’aperçu gagne la place : à 390 × 844, il passe de 489 à 523 px de haut.
 
